@@ -1,11 +1,11 @@
 import calendar
 import csv
-from datetime import date, datetime
-from io import StringIO
-from itertools import chain
+import heapq
+from datetime import date, datetime, time, timedelta
+from itertools import islice
 
-from django.db.models import Avg, F, ExpressionWrapper, DurationField, Count, Q
-from django.http import HttpResponse
+from django.db.models import Avg, F, ExpressionWrapper, DurationField, Count, Q, Sum
+from django.http import StreamingHttpResponse
 from django.utils import timezone
 from django.views.generic import TemplateView, View
 
@@ -15,56 +15,76 @@ from operations.models import RegistroActividad
 from planning.models import EstadoOrden, OrdenPreventiva
 
 
-def _get_cerrados_merged(request):
-    """Obtiene y une los registros cerrados de Racks y Plantas aplicándoles filtros."""
+def _filtros(request):
+    """Lee los filtros de Reportes: (tienda_id, fecha_inicio, fecha_fin, tipo_activo)."""
     tienda_id = request.GET.get('tienda', '').strip()
-    fecha_inicio_str = request.GET.get('fecha_inicio', '').strip()
-    fecha_fin_str = request.GET.get('fecha_fin', '').strip()
     tipo_activo = request.GET.get('tipo_activo', 'todos')
-    
-    fecha_inicio = None
-    fecha_fin = None
-    try:
-        if fecha_inicio_str:
-            fecha_inicio = datetime.strptime(fecha_inicio_str, '%Y-%m-%d').date()
-        if fecha_fin_str:
-            fecha_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d').date()
-    except ValueError:
-        pass
+    fechas = []
+    for nombre in ('fecha_inicio', 'fecha_fin'):
+        try:
+            fechas.append(datetime.strptime(request.GET.get(nombre, '').strip(), '%Y-%m-%d').date())
+        except ValueError:
+            fechas.append(None)
+    return tienda_id if tienda_id.isdigit() else '', fechas[0], fechas[1], tipo_activo
 
-    qs_racks = RegistroActividad.objects.none()
-    qs_plantas = RegistroPlanta.objects.none()
 
-    if tipo_activo in ['todos', 'racks']:
-        qs_racks = RegistroActividad.objects.all().select_related('rack', 'rack__tienda', 'tecnico')
-        if tienda_id:
-            qs_racks = qs_racks.filter(rack__tienda_id=tienda_id)
-        if fecha_inicio:
-            qs_racks = qs_racks.filter(hora_inicio__date__gte=fecha_inicio)
-        if fecha_fin:
-            qs_racks = qs_racks.filter(hora_inicio__date__lte=fecha_fin)
-        
-        # Marcamos el tipo para el template
-        for r in qs_racks: r.tipo_equipo = 'Rack'
+def _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo):
+    """Querysets (sin evaluar) de visitas de racks y de plantas con los filtros aplicados.
 
-    if tipo_activo in ['todos', 'plantas']:
-        qs_plantas = RegistroPlanta.objects.all().select_related('planta', 'planta__tienda', 'tecnico')
-        if tienda_id:
-            qs_plantas = qs_plantas.filter(planta__tienda_id=tienda_id)
-        if fecha_inicio:
-            qs_plantas = qs_plantas.filter(hora_inicio__date__gte=fecha_inicio)
-        if fecha_fin:
-            qs_plantas = qs_plantas.filter(hora_inicio__date__lte=fecha_fin)
-            
-        # Marcamos el tipo para el template
-        for p in qs_plantas: p.tipo_equipo = 'Planta'
+    Las fechas se filtran como rango de fecha-hora (no con __date) para que la
+    base de datos use el índice de hora_inicio.
+    """
+    racks = RegistroActividad.objects.all()
+    plantas = RegistroPlanta.objects.all()
+    if tienda_id:
+        racks = racks.filter(rack__tienda_id=tienda_id)
+        plantas = plantas.filter(planta__tienda_id=tienda_id)
+    if fecha_inicio:
+        desde = timezone.make_aware(datetime.combine(fecha_inicio, time.min))
+        racks, plantas = racks.filter(hora_inicio__gte=desde), plantas.filter(hora_inicio__gte=desde)
+    if fecha_fin:
+        hasta = timezone.make_aware(datetime.combine(fecha_fin + timedelta(days=1), time.min))
+        racks, plantas = racks.filter(hora_inicio__lt=hasta), plantas.filter(hora_inicio__lt=hasta)
+    if tipo_activo == 'racks':
+        plantas = plantas.none()
+    elif tipo_activo == 'plantas':
+        racks = racks.none()
+    return racks, plantas
 
-    merged = sorted(
-        chain(qs_racks, qs_plantas),
-        key=lambda x: x.hora_inicio,
-        reverse=True
-    )
-    return merged
+
+# Campos que usan la tabla del historial y el CSV (evita traer los checklists completos).
+_CAMPOS_TECNICO = ('tecnico__id', 'tecnico__username', 'tecnico__first_name', 'tecnico__last_name',
+                   'tecnico__nombre_completo')
+
+
+def _historial(racks, plantas, limite=None):
+    """Visitas de racks y plantas, de la más reciente a la más antigua.
+
+    Cada tabla se ordena (y se limita) en la base de datos y luego se intercalan
+    sin cargar todo en memoria.
+    """
+    racks = (racks.select_related('rack__tienda', 'tecnico').order_by('-hora_inicio')
+             .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'tipo_actividad',
+                   'rack__id_qr', 'rack__tienda__nombre', *_CAMPOS_TECNICO))
+    plantas = (plantas.select_related('planta__tienda', 'tecnico').order_by('-hora_inicio')
+               .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'fecha',
+                     'planta__id_qr', 'planta__tienda__nombre', *_CAMPOS_TECNICO))
+    if limite:
+        racks, plantas = racks[:limite], plantas[:limite]
+
+    def marcar(qs, tipo):
+        for r in qs.iterator(chunk_size=500) if not limite else qs:
+            r.tipo_equipo = tipo
+            yield r
+
+    unidos = heapq.merge(marcar(racks, 'Rack'), marcar(plantas, 'Planta'),
+                         key=lambda r: r.hora_inicio, reverse=True)
+    return list(islice(unidos, limite)) if limite else unidos
+
+
+def _get_cerrados_merged(request, limite=None):
+    """Historial unificado de racks y plantas con los filtros de la petición."""
+    return _historial(*_registros(*_filtros(request)), limite=limite)
 
 
 def _pct(hechos, total):
@@ -162,46 +182,13 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         request = self.request
 
         # Filtros (GET)
-        tienda_id = request.GET.get('tienda', '').strip()
-        fecha_inicio_str = request.GET.get('fecha_inicio', '').strip()
-        fecha_fin_str = request.GET.get('fecha_fin', '').strip()
-        tipo_activo = request.GET.get('tipo_activo', 'todos')
-        
-        fecha_inicio = None
-        fecha_fin = None
-        try:
-            if fecha_inicio_str:
-                fecha_inicio = datetime.strptime(fecha_inicio_str, '%Y-%m-%d').date()
-            if fecha_fin_str:
-                fecha_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d').date()
-        except ValueError:
-            pass
-
-        # Querysets
-        racks_qs = RegistroActividad.objects.all()
-        plantas_qs = RegistroPlanta.objects.all()
-
-        if tienda_id:
-            racks_qs = racks_qs.filter(rack__tienda_id=tienda_id)
-            plantas_qs = plantas_qs.filter(planta__tienda_id=tienda_id)
-        
-        if fecha_inicio:
-            racks_qs = racks_qs.filter(hora_inicio__date__gte=fecha_inicio)
-            plantas_qs = plantas_qs.filter(hora_inicio__date__gte=fecha_inicio)
-        if fecha_fin:
-            racks_qs = racks_qs.filter(hora_inicio__date__lte=fecha_fin)
-            plantas_qs = plantas_qs.filter(hora_inicio__date__lte=fecha_fin)
-            
-        if tipo_activo == 'racks':
-            plantas_qs = plantas_qs.none()
-        elif tipo_activo == 'plantas':
-            racks_qs = racks_qs.none()
+        tienda_id, fecha_inicio, fecha_fin, tipo_activo = _filtros(request)
+        fecha_inicio_str = fecha_inicio.isoformat() if fecha_inicio else ''
+        fecha_fin_str = fecha_fin.isoformat() if fecha_fin else ''
+        racks_qs, plantas_qs = _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo)
 
         # Conteos
-        conteo_racks = racks_qs.count()
-        conteo_plantas = plantas_qs.count()
-        context['visitas_conteo'] = conteo_racks + conteo_plantas
-        
+        context['visitas_conteo'] = racks_qs.count() + plantas_qs.count()
         if tipo_activo == 'racks':
             context['titulo_contador'] = 'Visitas totales (Racks)'
         elif tipo_activo == 'plantas':
@@ -209,28 +196,17 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         else:
             context['titulo_contador'] = 'Visitas totales (Racks + Plantas)'
 
-        # MTTR (Unificado)
-        duracion_expr = ExpressionWrapper(F('hora_fin') - F('hora_inicio'), output_field=DurationField())
-        
-        racks_cerrados = racks_qs.filter(cerrado=True, hora_fin__isnull=False).annotate(dur=duracion_expr)
-        plantas_cerradas = plantas_qs.filter(cerrado=True, hora_fin__isnull=False).annotate(dur=duracion_expr)
-        
-        total_minutos = 0
-        total_cerrados = 0
-        
-        for r in racks_cerrados:
-            if r.dur:
-                total_minutos += r.dur.total_seconds() / 60
-                total_cerrados += 1
-        for p in plantas_cerradas:
-            if p.dur:
-                total_minutos += p.dur.total_seconds() / 60
-                total_cerrados += 1
-        
-        context['mttr_minutos'] = round(total_minutos / total_cerrados, 1) if total_cerrados > 0 else None
+        # MTTR: suma de duraciones y cantidad, calculadas por la base de datos
+        duracion = ExpressionWrapper(F('hora_fin') - F('hora_inicio'), output_field=DurationField())
+        total, cerrados = timedelta(), 0
+        for qs in (racks_qs, plantas_qs):
+            agg = qs.filter(cerrado=True, hora_fin__isnull=False).aggregate(suma=Sum(duracion), n=Count('id'))
+            total += agg['suma'] or timedelta()
+            cerrados += agg['n']
+        context['mttr_minutos'] = round(total.total_seconds() / 60 / cerrados, 1) if cerrados else None
 
-        # Historial unificado
-        context['historial'] = _get_cerrados_merged(request)[:100]
+        # Historial unificado (las 100 visitas más recientes)
+        context['historial'] = _historial(racks_qs, plantas_qs, limite=100)
 
         # Cobertura de preventivos (% PDVs con preventivo — Racks / Plantas)
         cobertura = _calcular_cobertura_preventivos(
@@ -258,39 +234,32 @@ class ExportReportesView(GestionRequiredMixin, View):
     """Exporta el historial unificado en CSV."""
     def get(self, request):
         registros = _get_cerrados_merged(request)
-        buffer = StringIO()
-        writer = csv.writer(buffer)
-        writer.writerow(['Fecha / Hora inicio', 'Técnico', 'Equipo', 'Tienda', 'Tipo Equipo', 'Tipo Actividad', 'Estado', 'Duración (min)'])
-        
-        for r in registros:
-            tecnico = (r.tecnico.get_full_name() or r.tecnico.username) if r.tecnico else '—'
-            es_rack = getattr(r, 'tipo_equipo', '') == 'Rack'
-            
-            equipo = r.rack.id_qr if es_rack else r.planta.id_qr
-            tienda = r.rack.tienda.nombre if es_rack else r.planta.tienda.nombre
-            tipo_act = r.get_tipo_actividad_display() if es_rack else 'Revisión Mensual'
-            
-            # Manejo seguro del método duracion_minutos vs la property duracion_minutos
-            # RegistroActividad usa un método en _models.py o un helper? 
-            # Ivan usó @property def duracion_minutos en RegistroPlanta!
-            # Mientras que en RegistroActividad era un método o no existía.
-            if es_rack:
-                dur = r.duracion_minutos() if hasattr(r.duracion_minutos, '__call__') else r.duracion_minutos
-            else:
-                dur = r.duracion_minutos
-                
-            writer.writerow([
-                r.hora_inicio.strftime('%d/%m/%Y %H:%M') if r.hora_inicio else '',
-                tecnico,
-                equipo,
-                tienda,
-                r.tipo_equipo,
-                tipo_act,
-                'Cerrado' if r.cerrado else 'Abierto',
-                dur if r.hora_fin else '—',
-            ])
-            
-        buffer.seek(0)
-        response = HttpResponse(buffer.getvalue(), content_type='text/csv; charset=utf-8')
-        response['Content-Disposition'] = 'attachment; filename="reporte_unificado_sgmr.csv"'
+
+        class _Eco:
+            def write(self, valor):
+                return valor
+        writer = csv.writer(_Eco())
+
+        def filas():
+            yield '\ufeff'  # BOM: Excel abre bien las tildes
+            yield writer.writerow(['Fecha / Hora inicio', 'Técnico', 'Equipo', 'Tienda', 'Tipo Equipo',
+                                   'Tipo Actividad', 'Estado', 'Duración (min)'])
+            for r in registros:
+                tecnico = (r.tecnico.get_full_name() or r.tecnico.username) if r.tecnico else '—'
+                es_rack = r.tipo_equipo == 'Rack'
+                equipo = r.rack if es_rack else r.planta
+                dur = r.duracion_minutos() if es_rack else r.duracion_minutos
+                yield writer.writerow([
+                    timezone.localtime(r.hora_inicio).strftime('%d/%m/%Y %H:%M') if r.hora_inicio else '',
+                    tecnico,
+                    equipo.id_qr,
+                    equipo.tienda.nombre,
+                    r.tipo_equipo,
+                    r.get_tipo_actividad_display() if es_rack else 'Revisión Mensual',
+                    'Cerrado' if r.cerrado else 'Abierto',
+                    dur if r.hora_fin else '—',
+                ])
+
+        response = StreamingHttpResponse(filas(), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="reporte_unificado_sigma.csv"'
         return response

@@ -14,16 +14,12 @@ def buscar_por_qr(id_qr, excluir=None):
     if not k:
         return None
     for modelo in (Rack, PlantaElectrica):
-        qs = modelo.objects.select_related('tienda')
+        qs = modelo.objects.select_related('tienda').filter(clave_qr=k)  # búsqueda indexada (AB-1 == ab 1)
         if excluir is not None and isinstance(excluir, modelo):
             qs = qs.exclude(pk=excluir.pk)
-        # Filtro rápido por coincidencia exacta y luego comparación por clave (AB-1 == ab 1).
-        exacto = qs.filter(id_qr__iexact=norm.texto(id_qr)).first()
-        if exacto:
-            return exacto
-        for equipo in qs.only('id_qr', 'tienda__nombre'):
-            if norm.clave(equipo.id_qr) == k:
-                return equipo
+        equipo = qs.first()
+        if equipo:
+            return equipo
     return None
 
 
@@ -80,11 +76,10 @@ class EquipoBaseForm(forms.ModelForm):
         modelo_cls = self._meta.model
         # Mismo serial de la misma marca = mismo equipo.
         if marca and serie:
-            k = norm.clave(serie)
-            for otro in modelo_cls.objects.filter(marca=marca).exclude(serie='').select_related('tienda'):
-                if norm.clave(otro.serie) == k:
-                    self.add_error('serie', f'Ya existe un equipo {marca} con el serial {otro.serie}: {_describir(otro)}.')
-                    break
+            otro = (modelo_cls.objects.filter(marca=marca, clave_serie=norm.clave(serie))
+                    .select_related('tienda').first())
+            if otro:
+                self.add_error('serie', f'Ya existe un equipo {marca} con el serial {otro.serie}: {_describir(otro)}.')
         # Sin serial: misma tienda + marca + modelo + ubicación se considera duplicado.
         tienda, modelo = datos.get('tienda'), datos.get('modelo')
         if tienda and marca and modelo and not serie:
@@ -160,7 +155,6 @@ def leer_compresores(data, media, baja):
     Devuelve (lista de dicts, errores). Los seriales no se pueden repetir."""
     filas, errores, vistos = [], [], {}
     total = min((media or 0) + (baja or 0), 2 * MAX_COMPRESORES)
-    existentes = None  # se cargan una sola vez, solo si hay seriales
     for n in range(1, total + 1):
         modelo = norm.texto(data.get(f'comp-{n}-modelo'))
         serie = norm.texto(data.get(f'comp-{n}-serie'))
@@ -171,10 +165,7 @@ def leer_compresores(data, media, baja):
                 errores.append(f'El serial {serie} está repetido en los compresores C{vistos[k]} y C{n}.')
             else:
                 vistos[k] = n
-                if existentes is None:
-                    existentes = {norm.clave(c.serie): c for c in
-                                  Compresor.objects.exclude(serie='').select_related('rack__tienda')}
-                otro = existentes.get(k)
+                otro = Compresor.objects.filter(clave_serie=k).select_related('rack__tienda').first()
                 if otro:
                     errores.append(f'El serial {serie} (C{n}) ya está registrado en el compresor C{otro.numero} '
                                    f'del rack {otro.rack.id_qr} ({otro.rack.tienda.nombre}).')

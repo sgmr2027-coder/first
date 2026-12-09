@@ -27,7 +27,7 @@ from django.contrib import messages  # noqa: E402
 from django.contrib.auth.mixins import LoginRequiredMixin  # noqa: E402
 from django.core.paginator import Paginator  # noqa: E402
 from django.db import transaction  # noqa: E402
-from django.db.models import Q  # noqa: E402
+from django.db.models import Count, Q  # noqa: E402
 from django.shortcuts import redirect, render  # noqa: E402
 from django.views import View  # noqa: E402
 
@@ -145,9 +145,9 @@ class MarcasView(ProgramadorRequiredMixin, View):
     def _render(self, request, form):
         marcas = Marca.objects.all()
         usos = {}
-        for modelo in (Rack, PlantaElectrica):
-            for nombre in modelo.objects.exclude(marca='').values_list('marca', flat=True):
-                usos[nombre] = usos.get(nombre, 0) + 1
+        for modelo in (Rack, PlantaElectrica):  # conteo agrupado en la base de datos
+            for fila in modelo.objects.exclude(marca='').values('marca').annotate(n=Count('id')):
+                usos[fila['marca']] = usos.get(fila['marca'], 0) + fila['n']
         for m in marcas:
             m.equipos = usos.get(m.nombre, 0)
         return render(request, 'inventory/marcas.html', {'form': form, 'marcas': marcas})

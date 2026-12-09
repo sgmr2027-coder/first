@@ -44,6 +44,10 @@ class RegistroActividad(models.Model):
         verbose_name = 'Registro de actividad'
         verbose_name_plural = 'Registros de actividad'
         ordering = ['-hora_inicio']
+        indexes = [
+            models.Index(fields=['-hora_inicio'], name='registro_rack_inicio'),
+            models.Index(fields=['tecnico', 'cerrado'], name='registro_rack_tec_abierto'),
+        ]
 
     def __str__(self):
         return f'{self.get_tipo_actividad_display()} — {self.rack} — {self.tecnico}'

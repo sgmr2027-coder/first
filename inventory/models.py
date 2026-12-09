@@ -114,6 +114,9 @@ class Rack(models.Model):
     activo = models.BooleanField(default=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='racks_registrados')
+    # Claves normalizadas (solo letras y números) para detectar duplicados con un índice.
+    clave_qr = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    clave_serie = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
     registrado_en = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
@@ -134,6 +137,7 @@ class Rack(models.Model):
         self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
         self.refigerante = norm.refrigerante(self.refigerante)
         self.ubicacion = norm.frase(self.ubicacion)
+        self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
         super().save(*args, **kwargs)
 
     @property
@@ -154,6 +158,7 @@ class Compresor(models.Model):
     temperatura = models.CharField(max_length=10, choices=Temperatura.choices)
     modelo = models.CharField(max_length=100, blank=True)
     serie = models.CharField(max_length=100, blank=True, verbose_name='Número de serie')
+    clave_serie = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
 
     class Meta:
         verbose_name = 'Detalle de compresor'
@@ -166,6 +171,7 @@ class Compresor(models.Model):
 
     def save(self, *args, **kwargs):
         self.modelo, self.serie = norm.texto(self.modelo), norm.texto(self.serie)
+        self.clave_serie = norm.clave(self.serie)
         super().save(*args, **kwargs)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -194,6 +200,9 @@ class PlantaElectrica(models.Model):
     activo = models.BooleanField(default=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='plantas_registradas')
+    # Claves normalizadas (solo letras y números) para detectar duplicados con un índice.
+    clave_qr = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    clave_serie = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
     registrado_en = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
@@ -212,6 +221,7 @@ class PlantaElectrica(models.Model):
             self.id_qr = norm.texto(self.id_qr)
         self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
         self.ubicacion = norm.frase(self.ubicacion)
+        self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
         super().save(*args, **kwargs)
 
 
@@ -283,6 +293,10 @@ class RegistroPlanta(models.Model):
         verbose_name = 'Registro de Revisión Planta'
         verbose_name_plural = 'Registros de Revisión Plantas'
         ordering = ['-fecha', '-hora_inicio']
+        indexes = [
+            models.Index(fields=['-hora_inicio'], name='registro_planta_inicio'),
+            models.Index(fields=['tecnico', 'cerrado'], name='registro_planta_tec_abierto'),
+        ]
 
     def __str__(self):
         return f'Rev. {self.planta.id_qr} — {self.fecha}'

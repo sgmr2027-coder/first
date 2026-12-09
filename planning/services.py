@@ -710,11 +710,19 @@ def cumplimiento_por(ordenes, clave, etiqueta, hoy=None):
 def tendencia_mensual(base_qs, meses=6, hoy=None):
     """Cumplimiento y puntualidad de los últimos `meses` meses (incluye el actual)."""
     hoy = hoy or timezone.localdate()
+    primero = _sumar_meses(hoy.replace(day=1), -(meses - 1))
+    fin = _sumar_meses(hoy.replace(day=1), 1)
+    # Una sola consulta para todos los meses, solo con los campos que usan las métricas.
+    ordenes = (base_qs.filter(fecha_programada__gte=primero, fecha_programada__lt=fin)
+               .select_related(None).prefetch_related(None)
+               .only('id', 'estado', 'fecha_programada', 'fecha_limite', 'completada_en'))
+    por_mes = {}
+    for o in ordenes:
+        por_mes.setdefault(o.fecha_programada.replace(day=1), []).append(o)
     salida = []
     for i in range(meses - 1, -1, -1):
         inicio = _sumar_meses(hoy.replace(day=1), -i)
-        fin = _sumar_meses(inicio, 1)
-        m = metricas(base_qs.filter(fecha_programada__gte=inicio, fecha_programada__lt=fin), hoy=hoy)
+        m = metricas(por_mes.get(inicio, []), hoy=hoy)
         m['mes'] = inicio
         salida.append(m)
     return salida

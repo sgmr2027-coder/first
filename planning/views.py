@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
@@ -292,10 +292,15 @@ class PlanesView(GestionRequiredMixin, View):
             planes = planes.filter(rack__isnull=False)
         elif tipo == 'plantas':
             planes = planes.filter(planta__isnull=False)
-        planes = sorted(planes, key=lambda p: (p.tienda.nombre, p.equipo.id_qr))
         hoy = timezone.localdate()
+        planes = planes.prefetch_related(Prefetch(
+            'ordenes', to_attr='proximas',
+            queryset=OrdenPreventiva.objects.abiertas().filter(fecha_programada__gte=hoy)
+            .order_by('fecha_programada').only('id', 'plan_id', 'ticket', 'fecha_programada'),
+        ))
+        planes = sorted(planes, key=lambda p: (p.tienda.nombre, p.equipo.id_qr))
         for p in planes:
-            p.proxima = p.ordenes.abiertas().filter(fecha_programada__gte=hoy).order_by('fecha_programada').first()
+            p.proxima = p.proximas[0] if p.proximas else None
         fuera = set(services.planes_fuera_de_regla().values_list('pk', flat=True))
         for p in planes:
             p.fuera_de_regla = p.pk in fuera
