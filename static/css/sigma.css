@@ -90,7 +90,9 @@ h6, .h6 { font-weight: 640; }
 .cabecera-fila { height: 4rem; }
 .marca { display: flex; align-items: center; gap: .65rem; text-decoration: none; margin-right: 1.75rem; flex-shrink: 0; }
 .marca img { width: 36px; height: 36px; border-radius: 8px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); }
-.marca .wordmark { color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .14em; font-size: 1.2rem; }
+.marca-texto { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.marca .wordmark { color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .14em; font-size: 1.2rem; line-height: 1; }
+.marca .significado { color: rgba(255, 255, 255, .92); font-size: .78rem; font-weight: 500; letter-spacing: .01em; line-height: 1.25; white-space: nowrap; }
 .areas { align-self: stretch; gap: .25rem; }
 .area {
   display: flex; align-items: center; gap: .4rem; padding: 0 1.1rem; color: rgba(255, 255, 255, .86);
@@ -125,7 +127,7 @@ h6, .h6 { font-weight: 640; }
 .usuario .rol { font-size: .78rem; color: rgba(255, 255, 255, .8); }
 .btn-menu {
   background: #fff; color: var(--rojo); border: 0; border-radius: var(--radius);
-  font-weight: 640; padding: .45rem .8rem; min-height: 44px; margin-left: .25rem;
+  font-weight: 640; padding: .45rem .8rem; min-height: 44px; margin-left: .25rem; white-space: nowrap; flex-shrink: 0;
 }
 .dropdown-menu { --bs-dropdown-font-size: 1rem; --bs-dropdown-item-padding-y: .6rem; border-color: var(--rule); }
 
@@ -155,6 +157,13 @@ h6, .h6 { font-weight: 640; }
   color: var(--ink); text-decoration: none; font-size: 1.05rem; border-radius: var(--radius);
 }
 .menu-movil a .bi { font-size: 1.2rem; color: var(--muted); width: 1.4rem; text-align: center; }
+.menu-movil .cuenta { border-top: 1px solid var(--rule); padding-top: 1rem; }
+.menu-movil .cuenta button {
+  display: flex; align-items: center; gap: .8rem; width: 100%; padding: .8rem .6rem; min-height: 48px;
+  background: none; border: 0; color: var(--rojo); font-size: 1.05rem; text-align: left; border-radius: var(--radius);
+}
+.menu-movil .cuenta button .bi { font-size: 1.2rem; width: 1.4rem; text-align: center; }
+@media (max-width: 479.98px) { .usuario-caja { display: none; } .btn-menu { margin-left: auto; } }
 .menu-movil a.activa { background: var(--rojo-tint); color: var(--rojo); font-weight: 640; }
 .menu-movil a.activa .bi { color: var(--rojo); }
 
@@ -274,6 +283,8 @@ h6, .h6 { font-weight: 640; }
 
 /* Celular: las funciones del área siguen visibles bajo la cabecera, desplazables */
 @media (max-width: 767.98px) {
+  .marca { margin-right: .25rem; min-width: 0; }
+  .marca .significado { white-space: normal; font-size: .68rem; max-width: 11.5rem; }
   .funciones { top: 4rem; }
   .funcion { padding: .8rem .7rem .7rem; font-size: .95rem; }
 }
@@ -284,4 +295,5 @@ h6, .h6 { font-weight: 640; }
   .funcion .bi { display: none; }
   .area { padding: 0 .8rem; }
   .marca { margin-right: .75rem; }
+  .marca .significado { white-space: normal; max-width: 12.5rem; font-size: .7rem; }
 }

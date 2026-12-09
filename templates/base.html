@@ -29,7 +29,10 @@
     <div class="cabecera-fila">
       <a class="marca" href="{% url user.pagina_inicio %}" aria-label="SIGMA, ir al inicio">
         <img src="{% static 'icons/sigma-logo.svg' %}" alt="">
-        <span class="wordmark">SIGMA</span>
+        <span class="marca-texto">
+          <span class="wordmark">SIGMA</span>
+          <span class="significado">Sistema Integral de Gestión de Mantenimiento de Activos</span>
+        </span>
       </a>
       <nav class="areas d-none d-md-flex" aria-label="Áreas">
         {% for area in menu_areas %}
@@ -45,7 +48,7 @@
         </div>
         {% endfor %}
       </nav>
-      <div class="dropdown ms-auto">
+      <div class="dropdown ms-auto usuario-caja">
         <button class="usuario" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span class="avatar" aria-hidden="true">{{ nombre|slice:":1"|upper }}</span>
           <span class="d-none d-lg-inline text-start">
@@ -93,6 +96,14 @@
         {% endfor %}
       </div>
       {% endfor %}
+      <div class="grupo cuenta">
+        <div class="grupo-titulo">{{ nombre }} · {{ user.get_rol_display }}</div>
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-gear" aria-hidden="true"></i>Administración</a>{% endif %}
+        <form action="{% url 'users:logout' %}" method="post">
+          {% csrf_token %}
+          <button type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Cerrar sesión</button>
+        </form>
+      </div>
     </div>
   </div>
   {% endwith %}

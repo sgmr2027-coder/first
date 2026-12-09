@@ -31,6 +31,12 @@ class NavegacionTest(TestCase):
         for texto in ('Cumplimiento', 'Planes recurrentes', 'Programación masiva', 'Inventario', 'Marcas'):
             self.assertContains(r, texto)
 
+    def test_cabecera_muestra_el_significado_de_sigma(self):
+        self.client.force_login(self.coord)
+        r = self.client.get(reverse('planning:calendario'))
+        self.assertContains(r, 'Sistema Integral de Gestión de Mantenimiento de Activos')
+        self.assertContains(r, 'Cerrar sesión', count=2)  # menú del usuario y menú del celular
+
     def test_jefe_ve_frecuencias_y_no_programa(self):
         self.client.force_login(self.jefe)
         r = self.client.get(reverse('planning:calendario'))
