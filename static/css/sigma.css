@@ -93,9 +93,17 @@ h6, .h6 { font-weight: 640; }
 .marca .wordmark { color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .14em; font-size: 1.2rem; }
 .areas { align-self: stretch; gap: .25rem; }
 .area {
-  display: flex; align-items: center; padding: 0 1.1rem; color: rgba(255, 255, 255, .86);
+  display: flex; align-items: center; gap: .4rem; padding: 0 1.1rem; color: rgba(255, 255, 255, .86);
   text-decoration: none; font-size: 1.02rem; font-weight: 560; position: relative;
+  background: none; border: 0;
 }
+.area .bi { font-size: .75rem; opacity: .8; }
+.area[aria-expanded="true"] { background: rgba(0, 0, 0, .14); color: #fff; }
+.area-menu { min-width: 16rem; margin-top: 0 !important; border-top-left-radius: 0; border-top-right-radius: 0; padding: .4rem; }
+.area-menu .dropdown-item { display: flex; align-items: center; gap: .7rem; border-radius: var(--radius); padding: .65rem .75rem; }
+.area-menu .dropdown-item .bi { color: var(--muted); font-size: 1.05rem; width: 1.2rem; text-align: center; }
+.area-menu .dropdown-item.active { background: var(--rojo-tint); color: var(--rojo); font-weight: 640; }
+.area-menu .dropdown-item.active .bi { color: var(--rojo); }
 .area:hover { color: #fff; background: rgba(0, 0, 0, .1); }
 .area.activa { color: #fff; font-weight: 660; }
 .area.activa::after {   /* la pestaña activa se une con la barra blanca de abajo */
@@ -123,7 +131,7 @@ h6, .h6 { font-weight: 640; }
 
 /* Barra de funciones del área actual */
 .funciones { background: var(--surface); border-bottom: 1px solid var(--rule); position: sticky; top: 4rem; z-index: 1020; }
-.funciones-fila { gap: .25rem; overflow-x: auto; scrollbar-width: none; }
+.funciones-fila { gap: .25rem; overflow-x: auto; scrollbar-width: thin; }
 .funcion {
   display: flex; align-items: center; gap: .5rem; white-space: nowrap;
   padding: .95rem .9rem .85rem; color: var(--ink-2); text-decoration: none; font-size: .98rem; font-weight: 500;
@@ -262,6 +270,12 @@ h6, .h6 { font-weight: 640; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Celular: las funciones del área siguen visibles bajo la cabecera, desplazables */
+@media (max-width: 767.98px) {
+  .funciones { top: 4rem; }
+  .funcion { padding: .8rem .7rem .7rem; font-size: .95rem; }
 }
 
 /* Pantallas medianas: las funciones quedan solo con texto para que todas se vean completas */

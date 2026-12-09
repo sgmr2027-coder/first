@@ -8,16 +8,17 @@ detalle de una orden mantiene seleccionado el Calendario).
 from django.urls import reverse
 
 
-def _item(etiqueta, icono, vista, activas=(), visible=True):
-    return {'etiqueta': etiqueta, 'icono': icono, 'vista': vista,
-            'activas': (vista, *activas), 'visible': visible}
+def _item(etiqueta, icono, vista, activas=(), visible=True, ancla=''):
+    return {'etiqueta': etiqueta, 'icono': icono, 'vista': vista, 'ancla': ancla,
+            'activas': (vista, *activas) if not ancla else (), 'visible': visible}
 
 
 def _areas(user):
     if user.is_gestion:
         return [
             ('Seguimiento', 'bi-graph-up-arrow', [
-                _item('Reportes e historial', 'bi-file-earmark-text', 'analytics:dashboard'),
+                _item('Reportes', 'bi-file-earmark-text', 'analytics:dashboard'),
+                _item('Historial de visitas (PDF)', 'bi-file-earmark-pdf', 'analytics:dashboard', ancla='#historial'),
                 _item('Cumplimiento', 'bi-graph-up-arrow', 'planning:cumplimiento'),
             ]),
             ('Programación', 'bi-calendar3', [
@@ -61,10 +62,10 @@ def menu(request):
         for it in items:
             if not it['visible']:
                 continue
-            visibles.append({**it, 'url': reverse(it['vista']), 'activo': actual in it['activas']})
+            visibles.append({**it, 'url': reverse(it['vista']) + it['ancla'], 'activo': actual in it['activas']})
         if not visibles:
             continue
-        area = {'titulo': titulo, 'icono': icono, 'items': visibles, 'url': visibles[0]['url'],
+        area = {'titulo': titulo, 'icono': icono, 'items': visibles, 'url': visibles[0]['url'], 'id': f'area-{len(areas)}',
                 'activa': any(i['activo'] for i in visibles)}
         areas.append(area)
         if area['activa'] and area_actual is None:

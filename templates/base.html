@@ -31,22 +31,31 @@
         <img src="{% static 'icons/sigma-logo.svg' %}" alt="">
         <span class="wordmark">SIGMA</span>
       </a>
-      <nav class="areas d-none d-lg-flex" aria-label="Áreas">
+      <nav class="areas d-none d-md-flex" aria-label="Áreas">
         {% for area in menu_areas %}
-        <a href="{{ area.url }}" class="area{% if area.activa %} activa{% endif %}"{% if area.activa %} aria-current="true"{% endif %}>{{ area.titulo }}</a>
+        <div class="dropdown d-flex">
+          <button type="button" class="area{% if area.activa %} activa{% endif %}" data-bs-toggle="dropdown" aria-expanded="false" id="{{ area.id }}">
+            {{ area.titulo }}<i class="bi bi-chevron-down" aria-hidden="true"></i>
+          </button>
+          <div class="dropdown-menu area-menu" aria-labelledby="{{ area.id }}">
+            {% for it in area.items %}
+            <a class="dropdown-item{% if it.activo %} active{% endif %}" href="{{ it.url }}"><i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}</a>
+            {% endfor %}
+          </div>
+        </div>
         {% endfor %}
       </nav>
       <div class="dropdown ms-auto">
         <button class="usuario" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span class="avatar" aria-hidden="true">{{ nombre|slice:":1"|upper }}</span>
-          <span class="d-none d-md-inline text-start">
+          <span class="d-none d-lg-inline text-start">
             <span class="d-block nombre">{{ nombre }}</span>
             <span class="d-block rol">{{ user.get_rol_display }}</span>
           </span>
-          <i class="bi bi-chevron-down d-none d-md-inline" aria-hidden="true"></i>
+          <i class="bi bi-chevron-down d-none d-lg-inline" aria-hidden="true"></i>
         </button>
         <div class="dropdown-menu dropdown-menu-end">
-          <div class="px-3 py-2 d-md-none"><strong>{{ nombre }}</strong><div class="text-muted small">{{ user.get_rol_display }}</div></div>
+          <div class="px-3 py-2 d-lg-none"><strong>{{ nombre }}</strong><div class="text-muted small">{{ user.get_rol_display }}</div></div>
           {% if user.is_staff %}<a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-gear me-2"></i>Administración</a>{% endif %}
           <form action="{% url 'users:logout' %}" method="post">
             {% csrf_token %}
@@ -54,13 +63,13 @@
           </form>
         </div>
       </div>
-      <button class="btn-menu d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu-movil" aria-controls="menu-movil">
+      <button class="btn-menu d-md-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu-movil" aria-controls="menu-movil">
         <i class="bi bi-list" aria-hidden="true"></i> Menú
       </button>
     </div>
   </header>
   {% if menu_area %}
-  <nav class="funciones d-none d-lg-block" aria-label="{{ menu_area.titulo }}">
+  <nav class="funciones" aria-label="{{ menu_area.titulo }}">
     <div class="funciones-fila">
       {% for it in menu_area.items %}
       <a href="{{ it.url }}" class="funcion{% if it.activo %} activa{% endif %}"{% if it.activo %} aria-current="page"{% endif %}>

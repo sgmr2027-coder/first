@@ -23,6 +23,14 @@ class NavegacionTest(TestCase):
         self.assertContains(r, 'class="funcion activa"')
         self.assertNotContains(r, 'Frecuencias</a>')  # solo jefe y transversal
 
+    def test_cada_area_lista_todas_sus_funciones_y_el_historial(self):
+        self.client.force_login(self.coord)
+        r = self.client.get(reverse('planning:calendario'))
+        self.assertContains(r, 'class="dropdown-menu area-menu"', count=3)
+        self.assertContains(r, 'href="/reportes/#historial"')
+        for texto in ('Cumplimiento', 'Planes recurrentes', 'Programación masiva', 'Inventario', 'Marcas'):
+            self.assertContains(r, texto)
+
     def test_jefe_ve_frecuencias_y_no_programa(self):
         self.client.force_login(self.jefe)
         r = self.client.get(reverse('planning:calendario'))
