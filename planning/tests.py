@@ -625,3 +625,13 @@ class HistorialVisitasReportesTest(Base):
         desde = (timezone.localdate() - timedelta(days=5)).isoformat()
         resp = self.client.get(reverse('analytics:dashboard'), {'fecha_inicio': desde})
         self.assertEqual([r.tipo_equipo for r in resp.context['historial']], ['Rack'])
+
+
+class LogoTest(TestCase):
+    def test_logo_en_paginas_y_favicon(self):
+        resp = self.client.get(reverse('users:login'))
+        self.assertContains(resp, 'icons/sgmr-logo.svg')
+        self.assertContains(resp, 'rel="manifest"')
+        resp = self.client.get('/favicon.ico')
+        self.assertEqual(resp.status_code, 301)
+        self.assertIn('icons/favicon', resp['Location'])
