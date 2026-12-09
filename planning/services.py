@@ -6,12 +6,17 @@ Puntos de entrada principales:
   (idempotente; se puede correr a diario por cron o desde el calendario).
 - vincular_inicio_* / vincular_cierre_*: enganchan la ejecución en campo
   (escáner → check-in → cierre) con la orden programada.
-- reprogramar() / cancelar() / asignar_tecnico(): acciones del supervisor.
-- metricas(): KPIs de cumplimiento para el calendario.
+- reprogramar() / cancelar() / asignar_tecnico(): acciones del coordinador.
+- definir_frecuencia(): regla del jefe (frecuencia obligatoria por tipo de equipo).
+- metricas() / cumplimiento_por(): KPIs de cumplimiento.
+
+Toda acción deja un EventoProgramacion: la línea de tiempo es la fuente de
+verdad de quién programó, reasignó, reprogramó o canceló cada ticket.
 """
 import calendar
 from datetime import date, timedelta
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -22,9 +27,14 @@ from .models import (
     ESTADOS_ABIERTOS,
     PASO_FRECUENCIA,
     EstadoOrden,
+    EventoProgramacion,
+    Frecuencia,
     OrdenPreventiva,
     PlanMantenimiento,
+    PoliticaFrecuencia,
+    TipoEvento,
     reservar_tickets,
+    tipo_de,
 )
 
 HORIZONTE_DIAS_DEFECTO = 90
@@ -88,6 +98,108 @@ def tecnico_para(plan):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Línea de tiempo
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _nombre(usuario):
+    return (usuario.get_full_name() or usuario.username) if usuario else 'Sistema'
+
+
+def registrar_evento(tipo, usuario=None, orden=None, plan=None, detalle='', datos=None, momento=None):
+    """Agrega una entrada inmutable a la línea de tiempo."""
+    referencia = orden or plan
+    return EventoProgramacion.objects.create(
+        tipo=tipo,
+        usuario=usuario if getattr(usuario, 'pk', None) else None,
+        orden=orden,
+        plan=plan if plan is not None else getattr(orden, 'plan', None),
+        tipo_equipo=tipo_de(referencia) if referencia is not None else datos.get('tipo_equipo', '') if datos else '',
+        detalle=detalle[:300],
+        datos=datos or {},
+        momento=momento or timezone.now(),
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Frecuencia obligatoria (regla del jefe)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def frecuencia_obligatoria(tipo):
+    """Frecuencia exigida para 'rack' o 'planta', o None si el jefe no la ha definido."""
+    return PoliticaFrecuencia.objects.filter(tipo_equipo=tipo).values_list('frecuencia', flat=True).first()
+
+
+def validar_frecuencia(equipo, frecuencia):
+    """Lanza ValidationError si `frecuencia` no es la que el jefe definió para ese tipo de equipo."""
+    exigida = frecuencia_obligatoria(tipo_de(equipo))
+    if exigida and frecuencia != exigida:
+        etiqueta = Frecuencia(exigida).label.lower()
+        tipo = 'racks' if tipo_de(equipo) == 'rack' else 'plantas eléctricas'
+        raise ValidationError(
+            f'El jefe definió que los {tipo} se programan con frecuencia {etiqueta}. '
+            'No se puede programar con otra frecuencia.'
+        )
+
+
+@transaction.atomic
+def definir_frecuencia(tipo, frecuencia, usuario, ajustar_planes=False):
+    """Fija la frecuencia obligatoria de un tipo de equipo. Si `ajustar_planes`,
+    los planes activos de ese tipo con otra frecuencia se cambian y se replanifican.
+    Devuelve cuántos planes se ajustaron."""
+    politica = PoliticaFrecuencia.objects.select_for_update().filter(tipo_equipo=tipo).first()
+    anterior = politica.frecuencia if politica else None
+    if politica is None:
+        politica = PoliticaFrecuencia(tipo_equipo=tipo)
+    politica.frecuencia = frecuencia
+    politica.actualizada_por = usuario
+    politica.save()
+    if anterior != frecuencia:
+        registrar_evento(
+            TipoEvento.FRECUENCIA_DEFINIDA, usuario,
+            detalle=f'{politica.get_tipo_equipo_display()}: '
+                    f'{Frecuencia(anterior).label if anterior else "sin regla"} → {Frecuencia(frecuencia).label}',
+            datos={'tipo_equipo': tipo, 'antes': anterior, 'despues': frecuencia},
+        )
+    ajustados = 0
+    if ajustar_planes:
+        filtro = {'rack__isnull': False} if tipo == 'rack' else {'planta__isnull': False}
+        for plan in PlanMantenimiento.objects.filter(activo=True, **filtro).exclude(frecuencia=frecuencia):
+            antes = plan.frecuencia
+            plan.frecuencia = frecuencia
+            plan.save(update_fields=['frecuencia'])
+            registrar_evento(
+                TipoEvento.PLAN_MODIFICADO, usuario, plan=plan,
+                detalle=f'Frecuencia {Frecuencia(antes).label} → {Frecuencia(frecuencia).label} (regla del jefe)',
+                datos={'frecuencia': [antes, frecuencia]},
+            )
+            replanificar(plan, usuario=usuario)
+            ajustados += 1
+    return ajustados
+
+
+def planes_fuera_de_regla():
+    """Planes activos cuya frecuencia no coincide con la regla vigente de su tipo."""
+    reglas = dict(PoliticaFrecuencia.objects.values_list('tipo_equipo', 'frecuencia'))
+    qs = PlanMantenimiento.objects.none()
+    if 'rack' in reglas:
+        qs = qs | PlanMantenimiento.objects.filter(activo=True, rack__isnull=False).exclude(frecuencia=reglas['rack'])
+    if 'planta' in reglas:
+        qs = qs | PlanMantenimiento.objects.filter(activo=True, planta__isnull=False).exclude(frecuencia=reglas['planta'])
+    return qs
+
+
+def tecnico_asignado(equipo):
+    """Técnico asignado a la tienda del equipo para su especialidad (sugerencia)."""
+    especialidad = Especialidad.RACKS if isinstance(equipo, Rack) else Especialidad.PLANTAS
+    asignacion = (
+        AsignacionTecnico.objects
+        .filter(tienda=equipo.tienda, especialidad=especialidad, activo=True, tecnico__activo=True)
+        .select_related('tecnico').order_by('id').first()
+    )
+    return asignacion.tecnico if asignacion else None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Generación
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -133,6 +245,20 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
     for orden, ticket in zip(nuevas, reservar_tickets(len(nuevas))):
         orden.ticket = ticket
     OrdenPreventiva.objects.bulk_create(nuevas)
+    # bulk_create no devuelve pk en todos los motores: se releen por ticket.
+    creadas = OrdenPreventiva.objects.filter(ticket__in=[o.ticket for o in nuevas])
+    ahora = timezone.now()
+    tipo = tipo_de(plan)
+    EventoProgramacion.objects.bulk_create([
+        EventoProgramacion(
+            tipo=TipoEvento.PROGRAMADA, momento=ahora, usuario_id=plan.creado_por_id, orden=o, plan=plan,
+            tipo_equipo=tipo,
+            detalle=f'Programado para el {o.fecha_programada:%d/%m/%Y} · técnico {o.tecnico or "sin asignar"} '
+                    f'(plan {plan.get_frecuencia_display().lower()})',
+            datos={'fecha': o.fecha_programada.isoformat(), 'tecnico': o.tecnico_id},
+        )
+        for o in creadas.select_related('tecnico')
+    ])
     return len(nuevas)
 
 
@@ -150,7 +276,7 @@ def generar_ordenes(dias=HORIZONTE_DIAS_DEFECTO, hoy=None, planes=None):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Programación por el supervisor
+# Programación por el coordinador
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _equipo_kwargs(equipo):
@@ -163,10 +289,18 @@ def _equipo_kwargs(equipo):
 
 @transaction.atomic
 def crear_plan(equipo, usuario, dias=HORIZONTE_DIAS_DEFECTO, **datos):
-    """Crea un plan recurrente y programa de inmediato sus órdenes (con ticket)."""
+    """Crea un plan recurrente y programa de inmediato sus órdenes (con ticket).
+    Respeta la frecuencia obligatoria que definió el jefe."""
     plan = PlanMantenimiento(creado_por=usuario, **_equipo_kwargs(equipo), **datos)
+    validar_frecuencia(equipo, plan.frecuencia)
     plan.full_clean()
     plan.save()
+    registrar_evento(
+        TipoEvento.PLAN_CREADO, usuario, plan=plan,
+        detalle=f'Plan {plan.get_frecuencia_display().lower()} desde el {plan.fecha_inicio:%d/%m/%Y} · '
+                f'técnico {plan.tecnico or "según asignación de la tienda"}',
+        datos={'frecuencia': plan.frecuencia, 'fecha_inicio': plan.fecha_inicio.isoformat(), 'tecnico': plan.tecnico_id},
+    )
     hoy = timezone.localdate()
     creadas = generar_ordenes_plan(plan, max(hoy, plan.fecha_inicio) + timedelta(days=dias), hoy=hoy)
     return plan, creadas
@@ -199,7 +333,35 @@ def equipos_sin_plan(tipo='todos', zona=None, tienda=None):
 def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto=20,
                         tecnico=None, tolerancia_dias=3, dias=HORIZONTE_DIAS_DEFECTO):
     """Crea un plan para cada equipo. Las tiendas se reparten entre `dias_reparto`
-    días hábiles; los equipos de una misma tienda caen el mismo día (una sola visita)."""
+    días hábiles; los equipos de una misma tienda caen el mismo día (una sola visita).
+    `tecnico=None` usa el técnico asignado a cada tienda (todos deben tenerlo)."""
+    # Frecuencia: la indicada o, si es None, la regla del jefe de cada tipo de equipo.
+    frecuencias = {}
+    for equipo in equipos:
+        tipo = tipo_de(equipo)
+        if tipo not in frecuencias:
+            frecuencias[tipo] = frecuencia or frecuencia_obligatoria(tipo)
+            if not frecuencias[tipo]:
+                raise ValidationError(
+                    f'El jefe aún no definió la frecuencia de los {"racks" if tipo == "rack" else "plantas eléctricas"}: '
+                    'elige una frecuencia.'
+                )
+        validar_frecuencia(equipo, frecuencias[tipo])
+    # El coordinador decide: un técnico para todo el bloque, o el asignado a cada tienda.
+    tecnicos = {}
+    if tecnico is None:
+        sin_tecnico = []
+        for equipo in equipos:
+            asignado = tecnico_asignado(equipo)
+            if asignado is None:
+                sin_tecnico.append(f'{equipo.tienda.nombre} ({equipo.id_qr})')
+            tecnicos[equipo.pk, type(equipo)] = asignado
+        if sin_tecnico:
+            raise ValidationError(
+                'Estas tiendas no tienen técnico asignado para ese tipo de equipo: '
+                + ', '.join(sin_tecnico[:8]) + ('…' if len(sin_tecnico) > 8 else '')
+                + '. Elige un técnico para el bloque o asígnalos primero.'
+            )
     slots = _dias_habiles(fecha_inicio, max(dias_reparto, 1))
     dia_por_tienda = {}
     planes = 0
@@ -209,9 +371,9 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
             dia_por_tienda[equipo.tienda_id] = slots[len(dia_por_tienda) % len(slots)]
         _, n = crear_plan(
             equipo, usuario, dias=dias,
-            frecuencia=frecuencia,
+            frecuencia=frecuencias[tipo_de(equipo)],
             fecha_inicio=dia_por_tienda[equipo.tienda_id],
-            tecnico=tecnico,
+            tecnico=tecnico or tecnicos[equipo.pk, type(equipo)],
             tolerancia_dias=tolerancia_dias,
         )
         planes += 1
@@ -219,17 +381,12 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
     return planes, ordenes
 
 
+@transaction.atomic
 def crear_orden_puntual(equipo, fecha, usuario, tecnico=None, tolerancia_dias=3, notas=''):
     """Preventivo de una sola vez (sin plan recurrente)."""
     kwargs = _equipo_kwargs(equipo)
     if tecnico is None:
-        especialidad = Especialidad.RACKS if kwargs['rack'] else Especialidad.PLANTAS
-        asignacion = (
-            AsignacionTecnico.objects
-            .filter(tienda=equipo.tienda, especialidad=especialidad, activo=True, tecnico__activo=True)
-            .select_related('tecnico').order_by('id').first()
-        )
-        tecnico = asignacion.tecnico if asignacion else None
+        tecnico = tecnico_asignado(equipo)
     orden = OrdenPreventiva(
         **kwargs,
         tienda=equipo.tienda,
@@ -242,11 +399,17 @@ def crear_orden_puntual(equipo, fecha, usuario, tecnico=None, tolerancia_dias=3,
     if notas:
         _nota(orden, f'Programada: {notas}', usuario)
     orden.save()
+    registrar_evento(
+        TipoEvento.PROGRAMADA, usuario, orden=orden,
+        detalle=f'Preventivo puntual para el {fecha:%d/%m/%Y} · técnico {tecnico or "sin asignar"}'
+                + (f' · {notas}' if notas else ''),
+        datos={'fecha': fecha.isoformat(), 'tecnico': getattr(tecnico, 'pk', None)},
+    )
     return orden
 
 
 @transaction.atomic
-def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None):
+def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None, usuario=None):
     """Tras cambiar frecuencia/fecha de inicio/técnico: cancela las órdenes
     futuras aún no tocadas y las vuelve a generar. No se borran para que el
     consecutivo MP-T nunca tenga huecos sin explicación."""
@@ -261,11 +424,34 @@ def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None):
     ):
         orden.estado = EstadoOrden.CANCELADA
         orden.reemplazada = True
-        orden.notas = f'{orden.notas}\n[{marca} · sistema] Cancelada por cambio en el plan.'.strip()
+        orden.notas = f'{orden.notas}\n[{marca} · {_nombre(usuario)}] Cancelada por cambio en el plan.'.strip()
         orden.save()
+        registrar_evento(TipoEvento.REEMPLAZADA, usuario, orden=orden,
+                         detalle='Cancelado: el plan cambió y se reprogramó con un ticket nuevo.')
     if not plan.activo:
         return 0
     return generar_ordenes_plan(plan, hoy + timedelta(days=dias), hoy=hoy)
+
+
+@transaction.atomic
+def cambiar_tecnico_plan(plan, tecnico, usuario=None, hoy=None):
+    """Cambia el técnico del plan y de sus preventivos futuros aún sin iniciar.
+    Los tickets se conservan (no se replanifica). Devuelve cuántos reasignó."""
+    hoy = hoy or timezone.localdate()
+    anterior = plan.tecnico
+    plan.tecnico = tecnico
+    plan.save(update_fields=['tecnico'])
+    registrar_evento(
+        TipoEvento.PLAN_MODIFICADO, usuario, plan=plan,
+        detalle=f'Técnico del plan: {anterior or "sin asignar"} → {tecnico or "según asignación"}',
+        datos={'tecnico': [getattr(anterior, 'pk', None), getattr(tecnico, 'pk', None)]},
+    )
+    n = 0
+    for orden in plan.ordenes.filter(estado=EstadoOrden.PROGRAMADA, reemplazada=False, fecha_programada__gte=hoy):
+        if orden.tecnico_id != getattr(tecnico, 'pk', None):
+            asignar_tecnico(orden, tecnico, usuario, motivo='Cambio de técnico del plan')
+            n += 1
+    return n
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -302,7 +488,26 @@ def vincular_inicio_rack(registro):
         if orden.tecnico_id is None:
             orden.tecnico = registro.tecnico
         orden.save()
+        _evento_inicio(orden, registro)
     return orden
+
+
+def _evento_inicio(orden, registro):
+    otro = orden.tecnico_id and registro.tecnico_id and orden.tecnico_id != registro.tecnico_id
+    registrar_evento(
+        TipoEvento.INICIADA, registro.tecnico, orden=orden, momento=orden.iniciada_en,
+        detalle=f'Iniciado en campo por {registro.tecnico}'
+                + (f' (estaba asignado a {orden.tecnico})' if otro else ''),
+        datos={'registro': registro.pk},
+    )
+
+
+def _evento_cierre(orden, registro):
+    registrar_evento(
+        TipoEvento.COMPLETADA, registro.tecnico, orden=orden, momento=orden.completada_en,
+        detalle='Completado ' + ('a tiempo' if orden.a_tiempo else f'fuera de plazo (límite {orden.fecha_limite:%d/%m/%Y})'),
+        datos={'registro': registro.pk, 'a_tiempo': orden.a_tiempo},
+    )
 
 
 def vincular_cierre_rack(registro):
@@ -316,6 +521,7 @@ def vincular_cierre_rack(registro):
     orden.estado = EstadoOrden.COMPLETADA
     orden.completada_en = registro.hora_fin or timezone.now()
     orden.save()
+    _evento_cierre(orden, registro)
     return orden
 
 
@@ -332,6 +538,7 @@ def vincular_inicio_planta(registro):
         if orden.tecnico_id is None:
             orden.tecnico = registro.tecnico
         orden.save()
+        _evento_inicio(orden, registro)
     return orden
 
 
@@ -344,16 +551,17 @@ def vincular_cierre_planta(registro):
     orden.estado = EstadoOrden.COMPLETADA
     orden.completada_en = registro.hora_fin or timezone.now()
     orden.save()
+    _evento_cierre(orden, registro)
     return orden
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Acciones del supervisor
+# Acciones del coordinador
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _nota(orden, texto, usuario):
     marca = timezone.localtime().strftime('%d/%m/%Y %H:%M')
-    autor = (usuario.get_full_name() or usuario.username) if usuario else 'sistema'
+    autor = _nombre(usuario)
     linea = f'[{marca} · {autor}] {texto}'
     orden.notas = f'{orden.notas}\n{linea}'.strip()
 
@@ -368,6 +576,11 @@ def reprogramar(orden, nueva_fecha, motivo, usuario=None):
     orden.veces_reprogramada += 1
     _nota(orden, f'Reprogramada {anterior:%d/%m/%Y} → {nueva_fecha:%d/%m/%Y}: {motivo.strip()}', usuario)
     orden.save()
+    registrar_evento(
+        TipoEvento.REPROGRAMADA, usuario, orden=orden,
+        detalle=f'{anterior:%d/%m/%Y} → {nueva_fecha:%d/%m/%Y} · {motivo.strip()}',
+        datos={'fecha': [anterior.isoformat(), nueva_fecha.isoformat()], 'motivo': motivo.strip()},
+    )
     return orden
 
 
@@ -379,15 +592,25 @@ def cancelar(orden, motivo, usuario=None):
     orden.estado = EstadoOrden.CANCELADA
     _nota(orden, f'Cancelada: {motivo.strip()}', usuario)
     orden.save()
+    registrar_evento(TipoEvento.CANCELADA, usuario, orden=orden, detalle=motivo.strip(), datos={'motivo': motivo.strip()})
     return orden
 
 
-def asignar_tecnico(orden, tecnico, usuario=None):
+def asignar_tecnico(orden, tecnico, usuario=None, motivo=''):
+    """Cambia el técnico del preventivo; el ticket se conserva y el cambio queda en la línea de tiempo."""
     if not orden.esta_abierta:
         raise ValueError('Solo se puede reasignar una orden abierta.')
+    anterior = orden.tecnico
+    if anterior == tecnico:
+        return orden
     orden.tecnico = tecnico
-    _nota(orden, f'Asignada a {tecnico}', usuario)
+    texto = f'{anterior or "Sin asignar"} → {tecnico or "Sin asignar"}' + (f' · {motivo.strip()}' if motivo.strip() else '')
+    _nota(orden, f'Técnico: {texto}', usuario)
     orden.save()
+    registrar_evento(
+        TipoEvento.TECNICO_CAMBIADO, usuario, orden=orden, detalle=texto,
+        datos={'tecnico': [getattr(anterior, 'pk', None), getattr(tecnico, 'pk', None)], 'motivo': motivo.strip()},
+    )
     return orden
 
 
@@ -418,3 +641,39 @@ def metricas(ordenes, hoy=None):
         'cumplimiento': round(len(completadas) / len(exigibles) * 100, 1) if exigibles else None,
         'puntualidad': round(len(a_tiempo) / len(completadas) * 100, 1) if completadas else None,
     }
+
+
+def _pct(a, b):
+    return round(a / b * 100, 1) if b else None
+
+
+def cumplimiento_por(ordenes, clave, etiqueta, hoy=None):
+    """Agrupa órdenes por `clave(orden)` y calcula los KPIs de cada grupo,
+    ordenado de peor a mejor cumplimiento (lo que necesita atención, primero)."""
+    grupos = {}
+    for o in ordenes:
+        grupos.setdefault(clave(o), []).append(o)
+    filas = []
+    for k, lista in grupos.items():
+        m = metricas(lista, hoy=hoy)
+        if not m['total']:
+            continue
+        m['clave'] = k
+        m['nombre'] = etiqueta(lista[0])
+        m['avance'] = _pct(m['completadas'], m['total'])
+        filas.append(m)
+    filas.sort(key=lambda f: (f['cumplimiento'] is None, f['cumplimiento'] if f['cumplimiento'] is not None else 0, f['nombre']))
+    return filas
+
+
+def tendencia_mensual(base_qs, meses=6, hoy=None):
+    """Cumplimiento y puntualidad de los últimos `meses` meses (incluye el actual)."""
+    hoy = hoy or timezone.localdate()
+    salida = []
+    for i in range(meses - 1, -1, -1):
+        inicio = _sumar_meses(hoy.replace(day=1), -i)
+        fin = _sumar_meses(inicio, 1)
+        m = metricas(base_qs.filter(fecha_programada__gte=inicio, fecha_programada__lt=fin), hoy=hoy)
+        m['mes'] = inicio
+        salida.append(m)
+    return salida

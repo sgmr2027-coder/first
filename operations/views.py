@@ -402,8 +402,8 @@ def link_callback(uri, rel):
 
 
 def _verificar_acceso_reporte(user, registro):
-    """Supervisores ven todos los reportes; técnicos solo los propios."""
-    if getattr(user, 'rol', None) == Rol.SUPERVISOR or user.is_superuser:
+    """Coordinadores y jefes ven todos los reportes; técnicos solo los propios."""
+    if getattr(user, 'is_gestion', False) or user.is_superuser:
         return
     if registro.tecnico_id != user.id:
         raise PermissionDenied

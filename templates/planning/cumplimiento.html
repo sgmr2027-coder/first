@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% block title %}Cumplimiento de preventivos — SGMR{% endblock %}
+
+{% block extra_css %}
+<style>
+  .kpi { border-radius: .75rem; }
+  .kpi .valor { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+  .kpi .etq { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7da0; font-weight: 700; }
+  .kpi-principal { background: linear-gradient(135deg, #0047BB, #2a6fd6); color: #fff; }
+  .kpi-principal .etq { color: rgba(255,255,255,.8); }
+  .anillo { --p: 0; width: 7.5rem; height: 7.5rem; border-radius: 50%;
+    background: conic-gradient(#fff calc(var(--p) * 1%), rgba(255,255,255,.25) 0); display: grid; place-items: center; }
+  .anillo > div { width: 5.9rem; height: 5.9rem; border-radius: 50%; background: #1d5cc7; display: grid; place-items: center;
+    font-size: 1.6rem; font-weight: 700; }
+  .tendencia { display: flex; align-items: flex-end; gap: .75rem; height: 9rem; }
+  .tendencia .col-t { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .tendencia .barra { width: 100%; max-width: 3rem; border-radius: .35rem .35rem 0 0; min-height: 2px; }
+  .meta-linea { border-top: 2px dashed #198754; position: relative; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='cumplimiento' %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Cumplimiento de preventivos</h1>
+    <div class="text-muted small">{{ titulo }} · corte al {{ hoy|date:"d/m/Y" }} · meta {{ meta }}%</div>
+  </div>
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+    <select name="periodo" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+      {% for v, l in periodos %}<option value="{{ v }}" {% if periodo == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    <input type="month" name="mes" value="{{ mes_actual }}" class="form-control form-control-sm w-auto" onchange="this.form.submit()" aria-label="Mes de referencia">
+    <select name="zona" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+      <option value="">Todas las zonas</option>
+      {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+    </select>
+    <select name="tipo" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+      <option value="">Racks y plantas</option>
+      <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+      <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
+    </select>
+    <noscript><button class="btn btn-sm btn-primary">Ver</button></noscript>
+  </form>
+</div>
+
+<!-- KPIs ejecutivos -->
+<div class="row g-3 mb-3">
+  <div class="col-12 col-lg-4">
+    <div class="card border-0 shadow-sm kpi kpi-principal h-100">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="anillo" style="--p: {{ general.cumplimiento|default:0|stringformat:'.1f' }}"><div>{% if general.cumplimiento is None %}—{% else %}{{ general.cumplimiento|floatformat:0 }}%{% endif %}</div></div>
+        <div>
+          <div class="etq">Tasa de cumplimiento</div>
+          <div class="small mt-1">{{ general.completadas }} completados de {{ general.exigibles }} que ya debían estar hechos.</div>
+          {% if general.cumplimiento is not None %}
+          <div class="small mt-2 fw-semibold">{% if general.cumplimiento >= meta %}<i class="bi bi-check-circle me-1"></i>En meta{% else %}<i class="bi bi-exclamation-triangle me-1"></i>{{ general.cumplimiento|floatformat:1 }}% vs meta {{ meta }}%{% endif %}</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-8">
+    <div class="row g-3 h-100">
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Avance del periodo</div>
+        <div class="valor">{% if general.avance is None %}—{% else %}{{ general.avance|floatformat:0 }}%{% endif %}</div>
+        <div class="progress mt-1" style="height:.4rem"><div class="progress-bar" style="width:{{ general.avance|default:0|stringformat:'.1f' }}%"></div></div>
+        <div class="small text-muted mt-1">{{ general.completadas }} de {{ general.total }} programados</div>
+      </div></div></div>
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Puntualidad</div>
+        <div class="valor">{% if general.puntualidad is None %}—{% else %}{{ general.puntualidad|floatformat:0 }}%{% endif %}</div>
+        <div class="small text-muted">completados dentro de la tolerancia</div>
+      </div></div></div>
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Vencidos</div>
+        <div class="valor {% if general.vencidas %}text-danger{% endif %}">{{ general.vencidas }}</div>
+        <div class="small text-muted">pasaron su fecha límite sin hacerse</div>
+      </div></div></div>
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Pendientes en plazo</div>
+        <div class="valor text-primary">{{ general.pendientes }}</div>
+        <div class="small text-muted">{{ general.en_ejecucion }} en ejecución ahora</div>
+      </div></div></div>
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Reprogramados</div>
+        <div class="valor">{{ general.reprogramadas }}</div>
+        <div class="small text-muted">cambiaron de fecha al menos una vez</div>
+      </div></div></div>
+      <div class="col-6 col-md-4"><div class="card border-0 shadow-sm kpi h-100"><div class="card-body">
+        <div class="etq">Sin técnico</div>
+        <div class="valor {% if general.sin_tecnico %}text-warning{% endif %}">{{ general.sin_tecnico }}</div>
+        <div class="small text-muted">abiertos sin responsable asignado</div>
+      </div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tendencia -->
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-baseline">
+      <h2 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart-line me-1"></i>Tendencia de cumplimiento (6 meses)</h2>
+      <span class="small text-muted"><span class="badge text-bg-success">&nbsp;</span> ≥ {{ meta }}% · <span class="badge text-bg-warning">&nbsp;</span> 80–{{ meta }}% · <span class="badge text-bg-danger">&nbsp;</span> &lt; 80%</span>
+    </div>
+    <div class="tendencia mt-3">
+      {% for t in tendencia %}
+      <div class="col-t" title="{{ t.etiqueta }}: {{ t.completadas }} completados de {{ t.total }}">
+        <div class="small fw-semibold mb-1">{% if t.cumplimiento is None %}—{% else %}{{ t.cumplimiento|floatformat:0 }}%{% endif %}</div>
+        <div class="barra {% if t.cumplimiento is None %}bg-secondary-subtle{% elif t.cumplimiento >= meta %}bg-success{% elif t.cumplimiento >= 80 %}bg-warning{% else %}bg-danger{% endif %}"
+             style="height:{{ t.cumplimiento|default:0|stringformat:'.1f' }}%"></div>
+        <div class="small text-muted mt-1 text-nowrap">{{ t.etiqueta }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-xl-6">{% include 'planning/_tabla_cumplimiento.html' with filas=por_zona titulo='Por zona' icono='bi-geo-alt' %}</div>
+  <div class="col-12 col-xl-6">{% include 'planning/_tabla_cumplimiento.html' with filas=por_tecnico titulo='Por técnico' icono='bi-person-badge' %}</div>
+  <div class="col-12 col-xl-6">{% include 'planning/_tabla_cumplimiento.html' with filas=por_tipo titulo='Por tipo de equipo' icono='bi-cpu' %}</div>
+  <div class="col-12 col-xl-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body">
+        <h2 class="h6 fw-bold"><i class="bi bi-exclamation-octagon text-danger me-1"></i>Vencidos más antiguos del periodo</h2>
+        <ul class="list-unstyled small mb-0">
+          {% for o in criticos %}
+          <li class="d-flex justify-content-between border-bottom py-1">
+            <span><a class="font-monospace" href="{% url 'planning:orden' o.pk %}">{{ o.ticket }}</a> · {{ o.tienda.nombre }} · {{ o.tipo_equipo }} {{ o.equipo.id_qr }}</span>
+            <span class="text-danger text-nowrap">límite {{ o.fecha_limite|date:"d/m" }} · {{ o.tecnico|default:"sin técnico" }}</span>
+          </li>
+          {% empty %}
+          <li class="text-success"><i class="bi bi-check-circle me-1"></i>No hay vencidos en el periodo.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="small text-muted">
+  <strong>Cómo se mide:</strong> cumplimiento = completados ÷ preventivos que ya pasaron su fecha límite (o ya se completaron);
+  así no se castiga lo que todavía está en plazo. Avance = completados ÷ todo lo programado del periodo.
+  Puntualidad = completados dentro de la tolerancia ÷ completados. No cuentan los cancelados.
+</p>
+{% endblock %}

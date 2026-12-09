@@ -4,7 +4,7 @@ from django.contrib import admin, messages
 from django.utils import timezone
 
 from . import services
-from .models import OrdenPreventiva, PlanMantenimiento
+from .models import EventoProgramacion, OrdenPreventiva, PlanMantenimiento, PoliticaFrecuencia
 
 
 @admin.register(PlanMantenimiento)
@@ -13,7 +13,7 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
     list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona')
     search_fields = ('rack__id_qr', 'planta__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre')
     autocomplete_fields = ('rack', 'planta')
-    list_editable = ('frecuencia', 'activo')
+    list_editable = ('activo',)
     actions = ['accion_generar', 'accion_replanificar']
 
     @admin.display(description='Equipo')
@@ -61,3 +61,31 @@ class OrdenPreventivaAdmin(admin.ModelAdmin):
     @admin.display(description='Equipo')
     def equipo_txt(self, obj):
         return obj.equipo.id_qr
+
+
+@admin.register(PoliticaFrecuencia)
+class PoliticaFrecuenciaAdmin(admin.ModelAdmin):
+    list_display = ('tipo_equipo', 'frecuencia', 'actualizada_por', 'actualizada')
+    readonly_fields = ('actualizada_por', 'actualizada')
+
+    def save_model(self, request, obj, form, change):
+        obj.actualizada_por = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(EventoProgramacion)
+class EventoProgramacionAdmin(admin.ModelAdmin):
+    """Solo lectura: la línea de tiempo no se edita."""
+    list_display = ('momento', 'tipo', 'usuario', 'orden', 'plan', 'detalle')
+    list_filter = ('tipo', 'tipo_equipo')
+    search_fields = ('orden__ticket', 'detalle', 'usuario__username')
+    date_hierarchy = 'momento'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

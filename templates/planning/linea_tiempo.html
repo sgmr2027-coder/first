@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Línea de tiempo — SGMR{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='linea' %}
+<h1 class="h4 fw-bold mb-1">Línea de tiempo</h1>
+<p class="text-muted small">Todo lo que pasa con la programación queda registrado: quién programó, cambió de técnico, reprogramó,
+  canceló o ejecutó cada ticket. Los registros no se pueden editar ni borrar.</p>
+
+<form method="get" class="card border-0 shadow-sm mb-3">
+  <div class="card-body row g-2 align-items-end small">
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Ticket</label><input name="ticket" value="{{ f.ticket }}" class="form-control form-control-sm" placeholder="MP-T…"></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Movimiento</label>
+      <select name="tipo" class="form-select form-select-sm"><option value="">Todos</option>
+        {% for v, l in tipos %}<option value="{{ v }}" {% if f.tipo == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-3"><label class="form-label mb-0">Usuario</label>
+      <select name="usuario" class="form-select form-select-sm"><option value="">Todos</option>
+        {% for u in usuarios %}<option value="{{ u.pk }}" {% if f.usuario == u.pk|stringformat:'s' %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Desde</label><input type="date" name="desde" value="{{ f.desde }}" class="form-control form-control-sm"></div>
+    <div class="col-6 col-md-2"><label class="form-label mb-0">Hasta</label><input type="date" name="hasta" value="{{ f.hasta }}" class="form-control form-control-sm"></div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary">Filtrar</button><a class="btn btn-sm btn-light" href="{% url 'planning:linea_tiempo' %}">Limpiar</a>
+      <span class="ms-auto text-muted align-self-center">{{ pagina.paginator.count }} movimiento{{ pagina.paginator.count|pluralize }}</span></div>
+  </div>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    {% include 'planning/_timeline.html' with eventos=pagina.object_list mostrar_ticket=True %}
+  </div>
+  {% if pagina.has_other_pages %}
+  <div class="card-footer bg-white d-flex justify-content-between small">
+    {% if pagina.has_previous %}<a href="?page={{ pagina.previous_page_number }}&{{ query_filtros }}">« Más recientes</a>{% else %}<span></span>{% endif %}
+    <span class="text-muted">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a href="?page={{ pagina.next_page_number }}&{{ query_filtros }}">Anteriores »</a>{% else %}<span></span>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

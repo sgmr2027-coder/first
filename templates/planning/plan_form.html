@@ -8,7 +8,7 @@
     <h1 class="h4 fw-bold mb-1">{% if plan %}Editar plan — {{ plan.equipo.id_qr }}{% else %}Nuevo plan recurrente{% endif %}</h1>
     <p class="text-muted small">
       {% if plan %}{{ plan.tienda.nombre }}. Si cambias la frecuencia, la fecha, el técnico o la tolerancia, los preventivos futuros que nadie ha tocado se
-      cancelan y se vuelven a programar con tickets nuevos.{% else %}Al guardar se programan los preventivos de los próximos 90 días, cada uno con su ticket MP-T.{% endif %}
+      cancelan y se vuelven a programar con tickets nuevos. Si solo cambias el técnico, los tickets se conservan y se reasignan.{% else %}Al guardar se programan los preventivos de los próximos 90 días, cada uno con su ticket MP-T.{% endif %}
     </p>
     <form method="post" class="card border-0 shadow-sm">
       {% csrf_token %}
@@ -17,7 +17,9 @@
         {% if form.equipo %}
         <div class="col-12">{{ form.equipo.label_tag }}{{ form.equipo }}<div class="text-danger small">{{ form.equipo.errors }}</div></div>
         {% endif %}
-        <div class="col-md-6">{{ form.frecuencia.label_tag }}{{ form.frecuencia }}<div class="text-danger small">{{ form.frecuencia.errors }}</div></div>
+        <div class="col-md-6">{{ form.frecuencia.label_tag }}{{ form.frecuencia }}
+          <div class="form-text" id="hint-frecuencia">{% for r in reglas %}{{ r.get_tipo_equipo_display }}: {{ r.get_frecuencia_display|lower }}{% if not forloop.last %} · {% endif %}{% empty %}Sin frecuencias obligatorias definidas.{% endfor %}</div>
+          <div class="text-danger small">{{ form.frecuencia.errors }}</div></div>
         <div class="col-md-6">{{ form.fecha_inicio.label_tag }}{{ form.fecha_inicio }}<div class="form-text">Las siguientes fechas se calculan desde esta (ej. el 15 → todos los 15).</div><div class="text-danger small">{{ form.fecha_inicio.errors }}</div></div>
         <div class="col-md-6">{{ form.tecnico.label_tag }}{{ form.tecnico }}<div class="text-danger small">{{ form.tecnico.errors }}</div></div>
         <div class="col-md-3">{{ form.tolerancia_dias.label_tag }}{{ form.tolerancia_dias }}<div class="text-danger small">{{ form.tolerancia_dias.errors }}</div></div>
@@ -33,6 +35,30 @@
         <button class="btn btn-primary">{% if plan %}Guardar cambios{% else %}Crear y programar{% endif %}</button>
       </div>
     </form>
+    {% if plan %}
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-clock-history me-1"></i>Historial del plan</h2>
+        {% include 'planning/_timeline.html' with eventos=eventos %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Al elegir el equipo, se preselecciona la frecuencia obligatoria de su tipo.
+  (function () {
+    const reglas = { {% for r in reglas %}'{{ r.tipo_equipo }}': '{{ r.frecuencia }}'{% if not forloop.last %}, {% endif %}{% endfor %} };
+    const equipo = document.querySelector('select[name=equipo]');
+    const frecuencia = document.querySelector('select[name=frecuencia]');
+    if (!equipo || !frecuencia) return;
+    equipo.addEventListener('change', function () {
+      const tipo = (equipo.value || '').split(':')[0];
+      if (reglas[tipo]) frecuencia.value = reglas[tipo];
+    });
+  })();
+</script>
 {% endblock %}

@@ -28,6 +28,14 @@
     .navbar-brand {
       font-weight: 600;
     }
+
+    /* Línea de tiempo (programación) */
+    .timeline { position: relative; padding-left: 1.75rem; }
+    .timeline::before { content: ''; position: absolute; left: .55rem; top: .25rem; bottom: .25rem; width: 2px; background: #e3e8f0; }
+    .timeline-item { position: relative; padding-bottom: .9rem; }
+    .timeline-item:last-child { padding-bottom: 0; }
+    .timeline-icon { position: absolute; left: -1.75rem; top: -.1rem; width: 1.15rem; height: 1.15rem; display: flex;
+      align-items: center; justify-content: center; background: #fff; border-radius: 50%; font-size: .95rem; }
   </style>
   {% block extra_css %}{% endblock %}
 </head>
@@ -37,17 +45,21 @@
   <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
     <div class="container-fluid">
       <a class="navbar-brand d-flex align-items-center"
-        href="{% if user.is_supervisor %}{% url 'analytics:dashboard' %}{% else %}{% url 'operations:scanner' %}{% endif %}">
+        href="{% url user.pagina_inicio %}">
         <img src="{% static 'image/logo-olimpica2.png' %}" alt="SGMR" style="height: 35px;"
           onerror="this.style.display='none'; var s=document.createElement('span'); s.textContent='SGMR'; this.parentNode.appendChild(s);">
       </a>
       <span class="navbar-text text-white position-absolute start-50 translate-middle-x d-none d-lg-inline">
         {{ user.get_full_name|default:user.nombre_completo }}
-        {% if user.is_supervisor %}<span class="badge bg-light text-dark ms-1">Supervisor</span>{% endif %}
+        {% if user.is_gestion %}<span class="badge bg-light text-dark ms-1">{{ user.get_rol_display }}</span>{% endif %}
       </span>
       <div class="ms-auto d-flex align-items-center">
-        {% if user.is_supervisor %}
+        {% if user.is_gestion %}
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:cumplimiento' %}"><i class="bi bi-graph-up-arrow me-1"></i>Cumplimiento</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:calendario' %}"><i class="bi bi-calendar3 me-1"></i>Programación</a>
+        {% if user.puede_definir_frecuencias %}
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:frecuencias' %}"><i class="bi bi-sliders me-1"></i>Frecuencias</a>
+        {% endif %}
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'analytics:dashboard' %}">Reportes</a>
         {% else %}
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'operations:scanner' %}">Inicio</a>

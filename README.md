@@ -61,30 +61,44 @@ python manage.py runserver
 ## Programación de preventivos
 
 Pasa de "registrar lo que se hizo" a **planificar lo que se debe hacer** y medir el cumplimiento.
-**Solo los supervisores programan**; los técnicos ven su agenda y ejecutan.
 
-- **Ticket MP-T**: cada preventivo programado recibe un consecutivo único (`MP-T000001`, `MP-T000002`, …)
-  asignado de forma atómica (nunca se repite, ni con dos supervisores programando a la vez). Los preventivos
-  que se cancelan o se reemplazan al cambiar un plan **conservan su ticket** como cancelados, así el
-  consecutivo no tiene huecos sin explicación. El ticket aparece en el calendario, la agenda y los PDF.
-- **Supervisor** → menú *Programación*:
-  - *Calendario*: vista mensual con filtros (técnico, zona, tipo), KPIs de cumplimiento y puntualidad,
-    vencidos, búsqueda por ticket y "+" en cada día para programar.
-  - *Planes recurrentes*: un plan por equipo (frecuencia semanal → anual, primera fecha, tolerancia,
-    técnico o automático según *Asignaciones de preventivos*). Al crearlo se programan los próximos 90 días.
-    Al editar la frecuencia/fecha/técnico, los preventivos futuros no tocados se reemplazan.
-  - *Programación masiva*: crea planes para todos los equipos sin plan de una zona/tienda/tipo,
-    repartiendo las tiendas en N días hábiles (los equipos de una tienda caen el mismo día).
-  - *Preventivo puntual*: uno solo, en una fecha concreta.
-  - Por orden: reprogramar (con motivo), reasignar técnico o cancelar; todo queda en la bitácora.
-- **Técnico** → *Mi agenda*: en curso, vencidos, hoy y próximos 14 días.
-- **Enlace automático con el trabajo de campo**: iniciar un *Preventivo* en un rack (o una revisión de
-  planta) pone el ticket *En ejecución* y al cerrar queda *Completado* con su reporte.
-- Un preventivo está **Vencido** si pasa su fecha límite (fecha + tolerancia) sin completarse.
+### Roles
+
+| Rol | Qué hace |
+|---|---|
+| **Técnico** | Ve *Mi agenda* y ejecuta en campo. |
+| **Coordinador** (antes "Supervisor") | Programa preventivos, elige el técnico y lo cambia cuando haga falta. |
+| **Jefe** | Define la **frecuencia obligatoria por tipo de equipo** (ej. racks mensual), valida el calendario (solo lectura) y ve el cumplimiento. |
+| **Coordinador transversal** | Las dos funciones: programa y define frecuencias. |
+
+Los supervisores existentes pasan automáticamente a **Coordinador** con la migración `users.0002`.
+El rol de cada usuario se asigna en el admin de Django (*Usuarios*).
+
+### Reglas
+
+- **Frecuencia obligatoria**: si el jefe definió "racks → mensual", no se puede crear ni editar un plan de rack
+  con otra frecuencia (ni desde la app ni desde el admin). Al cambiar la regla, el jefe puede ajustar de una vez
+  los planes existentes que no cumplan.
+- **Técnico obligatorio**: el coordinador elige quién hará cada preventivo. Cambiarlo **conserva el ticket**.
+- **Ticket MP-T**: consecutivo único (`MP-T000001`, …) asignado de forma atómica. Los preventivos cancelados
+  o reemplazados conservan su ticket, así el consecutivo no tiene huecos.
+- **Línea de tiempo**: cada acción (programar, cambiar técnico, reprogramar, cancelar, iniciar, completar,
+  cambios de plan y de frecuencia) queda registrada con usuario, fecha, antes/después y motivo. No se puede
+  editar ni borrar. Se ve por ticket, por plan y en *Programación → Línea de tiempo* (con filtros).
+
+### Pantallas (menú *Programación*)
+
+- *Cumplimiento*: dashboard ejecutivo con tasa de cumplimiento, avance, puntualidad, vencidos, reprogramados,
+  tendencia de 6 meses y desglose **por zona, por técnico y por tipo de equipo** (meta 95 %).
+- *Calendario*: vista mensual con filtros, búsqueda por ticket y "+" en cada día para programar.
+- *Planes recurrentes*, *Programación masiva* (respeta la regla del jefe y reparte tiendas en días hábiles),
+  *Preventivo puntual*, *Frecuencias obligatorias* y *Línea de tiempo*.
+
+**Cómo se mide el cumplimiento:** completados ÷ preventivos que ya pasaron su fecha límite (o ya se completaron),
+para no castigar lo que aún está en plazo. Avance = completados ÷ todo lo programado del periodo.
 
 `build.sh` ejecuta `python manage.py generar_programacion` en cada deploy para extender los planes
-existentes a 90 días (no crea planes nuevos). Datos de prueba en local (solo `DEBUG=True`):
-`python manage.py datos_demo`.
+existentes a 90 días. Datos de prueba en local (solo `DEBUG=True`): `python manage.py datos_demo`.
 
 ## Pruebas
 

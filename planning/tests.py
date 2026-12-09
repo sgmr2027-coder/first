@@ -10,7 +10,9 @@ from operations.models import RegistroActividad, TipoActividad
 from users.models import Rol
 
 from . import services
-from .models import EstadoOrden, Frecuencia, OrdenPreventiva, PlanMantenimiento
+from .models import (
+    EstadoOrden, EventoProgramacion, Frecuencia, OrdenPreventiva, PlanMantenimiento, PoliticaFrecuencia, TipoEvento,
+)
 
 User = get_user_model()
 
@@ -22,7 +24,7 @@ class Base(TestCase):
         self.planta = PlantaElectrica.objects.create(id_qr='PL-1', tienda=self.tienda)
         self.tecnico = User.objects.create_user(username='tec', password='x', rol=Rol.TECNICO)
         self.otro = User.objects.create_user(username='tec2', password='x', rol=Rol.TECNICO)
-        self.supervisor = User.objects.create_user(username='sup', password='x', rol=Rol.SUPERVISOR)
+        self.supervisor = User.objects.create_user(username='sup', password='x', rol=Rol.COORDINADOR)
 
     def plan(self, **kw):
         datos = dict(rack=self.rack, frecuencia=Frecuencia.MENSUAL, fecha_inicio=date(2027, 1, 4),
@@ -104,7 +106,8 @@ class GeneracionTest(Base):
         Rack.objects.create(id_qr='RACK-2', tienda=tienda2)
         equipos = services.equipos_sin_plan()
         self.assertEqual(len(equipos), 3)
-        planes, _ = services.programacion_masiva(self.supervisor, equipos, Frecuencia.MENSUAL, date(2027, 1, 4))
+        planes, _ = services.programacion_masiva(self.supervisor, equipos, Frecuencia.MENSUAL, date(2027, 1, 4),
+                                                 tecnico=self.tecnico)
         self.assertEqual(planes, 3)
         fechas = {p.equipo.id_qr: p.fecha_inicio for p in PlanMantenimiento.objects.all()}
         self.assertEqual(fechas['RACK-1'], fechas['PL-1'])        # misma tienda → mismo día
@@ -214,7 +217,7 @@ class ProgramacionSupervisorVistasTest(Base):
         hoy = timezone.localdate()
         resp = self.client.post(reverse('planning:plan_nuevo'), {
             'equipo': f'rack:{self.rack.pk}', 'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(),
-            'tolerancia_dias': 3, 'duracion_estimada_min': 60, 'evitar_domingos': '',
+            'tolerancia_dias': 3, 'duracion_estimada_min': 60, 'evitar_domingos': '', 'tecnico': self.tecnico.pk,
         })
         self.assertRedirects(resp, reverse('planning:planes'), fetch_redirect_response=False)
         plan = PlanMantenimiento.objects.get()
@@ -223,7 +226,7 @@ class ProgramacionSupervisorVistasTest(Base):
         # No permite un segundo plan activo para el mismo equipo.
         resp = self.client.post(reverse('planning:plan_nuevo'), {
             'equipo': f'rack:{self.rack.pk}', 'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(),
-            'tolerancia_dias': 3, 'duracion_estimada_min': 60,
+            'tolerancia_dias': 3, 'duracion_estimada_min': 60, 'tecnico': self.tecnico.pk,
         })
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(PlanMantenimiento.objects.count(), 1)
@@ -236,7 +239,7 @@ class ProgramacionSupervisorVistasTest(Base):
         antes = plan.ordenes.count()
         resp = self.client.post(reverse('planning:plan_editar', args=[plan.pk]), {
             'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(), 'tolerancia_dias': 3,
-            'duracion_estimada_min': 60, 'activo': 'on',
+            'duracion_estimada_min': 60, 'activo': 'on', 'tecnico': self.tecnico.pk,
         })
         self.assertEqual(resp.status_code, 302)
         self.assertLess(plan.ordenes.filter(reemplazada=False, fecha_programada__gt=hoy).count(), antes)
@@ -245,7 +248,7 @@ class ProgramacionSupervisorVistasTest(Base):
         self.client.login(username='sup', password='x')
         resp = self.client.post(reverse('planning:masiva'), {
             'tipo': 'racks', 'frecuencia': Frecuencia.TRIMESTRAL, 'fecha_inicio': timezone.localdate().isoformat(),
-            'dias_reparto': 10, 'tolerancia_dias': 2,
+            'dias_reparto': 10, 'tolerancia_dias': 2, 'tecnico': self.tecnico.pk,
         })
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(PlanMantenimiento.objects.filter(rack=self.rack, frecuencia=Frecuencia.TRIMESTRAL).count(), 1)
@@ -258,6 +261,7 @@ class ProgramacionSupervisorVistasTest(Base):
         self.assertEqual(resp.context['form'].initial['fecha'], manana)
         resp = self.client.post(reverse('planning:orden_puntual'), {
             'equipo': f'planta:{self.planta.pk}', 'fecha': manana.isoformat(), 'tolerancia_dias': 3,
+            'tecnico': self.tecnico.pk,
         })
         orden = OrdenPreventiva.objects.get()
         self.assertRedirects(resp, reverse('planning:orden', args=[orden.pk]), fetch_redirect_response=False)
@@ -341,3 +345,160 @@ class SeguridadReportesTest(Base):
         self.assertEqual(self.client.get(self.url).status_code, 200)
         self.client.login(username='sup', password='x')
         self.assertEqual(self.client.get(self.url).status_code, 200)
+
+
+class RolesTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.jefe = User.objects.create_user(username='jefe', password='x', rol=Rol.JEFE)
+        self.transversal = User.objects.create_user(username='trans', password='x', rol=Rol.COORDINADOR_TRANSVERSAL)
+
+    def test_permisos_por_rol(self):
+        programar = reverse('planning:plan_nuevo')
+        frecuencias = reverse('planning:frecuencias')
+        ver = [reverse('planning:calendario'), reverse('planning:cumplimiento'),
+               reverse('planning:planes'), reverse('planning:linea_tiempo')]
+        casos = {
+            'sup': {'programar': True, 'frecuencias': False},
+            'jefe': {'programar': False, 'frecuencias': True},
+            'trans': {'programar': True, 'frecuencias': True},
+        }
+        for usuario, puede in casos.items():
+            self.client.login(username=usuario, password='x')
+            for url in ver:
+                self.assertEqual(self.client.get(url).status_code, 200, (usuario, url))
+            self.assertEqual(self.client.get(programar).status_code == 200, puede['programar'], usuario)
+            self.assertEqual(self.client.get(frecuencias).status_code == 200, puede['frecuencias'], usuario)
+            self.client.logout()
+
+    def test_jefe_ve_detalle_pero_no_modifica(self):
+        orden = services.crear_orden_puntual(self.rack, timezone.localdate() + timedelta(days=2), self.supervisor,
+                                             tecnico=self.tecnico)
+        self.client.login(username='jefe', password='x')
+        resp = self.client.get(reverse('planning:orden', args=[orden.pk]))
+        self.assertContains(resp, orden.ticket)
+        self.assertNotContains(resp, 'name="accion"')
+        self.client.post(reverse('planning:orden', args=[orden.pk]), {'accion': 'asignar', 'tecnico': self.otro.pk})
+        orden.refresh_from_db()
+        self.assertEqual(orden.tecnico, self.tecnico)
+
+    def test_migracion_supervisor_pasa_a_coordinador(self):
+        from importlib import import_module
+        from django.apps import apps
+        mig = import_module('users.migrations.0002_roles_jefe_coordinador')
+        User.objects.filter(pk=self.supervisor.pk).update(rol='supervisor')
+        mig.supervisor_a_coordinador(apps, None)
+        self.supervisor.refresh_from_db()
+        self.assertEqual(self.supervisor.rol, Rol.COORDINADOR)
+
+
+class FrecuenciaObligatoriaTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.jefe = User.objects.create_user(username='jefe', password='x', rol=Rol.JEFE)
+        services.definir_frecuencia('rack', Frecuencia.MENSUAL, self.jefe)
+
+    def test_no_deja_programar_rack_con_otra_frecuencia(self):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            services.crear_plan(self.rack, self.supervisor, frecuencia=Frecuencia.TRIMESTRAL,
+                                fecha_inicio=date(2027, 1, 4), tecnico=self.tecnico)
+        self.assertFalse(PlanMantenimiento.objects.exists())
+        # Las plantas no tienen regla: cualquier frecuencia sirve.
+        services.crear_plan(self.planta, self.supervisor, frecuencia=Frecuencia.TRIMESTRAL,
+                            fecha_inicio=date(2027, 1, 4), tecnico=self.tecnico)
+
+    def test_pantalla_rechaza_frecuencia_distinta(self):
+        self.client.login(username='sup', password='x')
+        resp = self.client.post(reverse('planning:plan_nuevo'), {
+            'equipo': f'rack:{self.rack.pk}', 'frecuencia': Frecuencia.SEMANAL,
+            'fecha_inicio': timezone.localdate().isoformat(), 'tolerancia_dias': 3,
+            'duracion_estimada_min': 60, 'tecnico': self.tecnico.pk,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'frecuencia obligatoria')
+        self.assertFalse(PlanMantenimiento.objects.exists())
+
+    def test_masiva_usa_la_regla_del_jefe(self):
+        equipos = services.equipos_sin_plan(tipo='racks')
+        services.programacion_masiva(self.supervisor, equipos, None, date(2027, 1, 4), tecnico=self.tecnico)
+        self.assertEqual(PlanMantenimiento.objects.get().frecuencia, Frecuencia.MENSUAL)
+
+    def test_jefe_cambia_regla_y_ajusta_planes(self):
+        plan, _ = services.crear_plan(self.rack, self.supervisor, frecuencia=Frecuencia.MENSUAL,
+                                      fecha_inicio=timezone.localdate(), tecnico=self.tecnico)
+        self.client.login(username='jefe', password='x')
+        resp = self.client.post(reverse('planning:frecuencias'),
+                                {'rack': Frecuencia.TRIMESTRAL, 'planta': '', 'ajustar_planes': 'on'})
+        self.assertEqual(resp.status_code, 302)
+        plan.refresh_from_db()
+        self.assertEqual(plan.frecuencia, Frecuencia.TRIMESTRAL)
+        self.assertTrue(EventoProgramacion.objects.filter(tipo=TipoEvento.FRECUENCIA_DEFINIDA, usuario=self.jefe).exists())
+        self.assertTrue(plan.ordenes.filter(reemplazada=True).exists())
+
+
+class LineaDeTiempoTest(Base):
+    def test_cambio_de_tecnico_conserva_ticket_y_queda_registrado(self):
+        hoy = timezone.localdate()
+        orden = services.crear_orden_puntual(self.rack, hoy + timedelta(days=3), self.supervisor, tecnico=self.tecnico)
+        self.client.login(username='sup', password='x')
+        self.client.post(reverse('planning:orden', args=[orden.pk]),
+                         {'accion': 'asignar', 'tecnico': self.otro.pk, 'motivo': 'Incapacidad'})
+        orden.refresh_from_db()
+        services.reprogramar(orden, hoy + timedelta(days=5), 'Tienda cerrada', self.supervisor)
+        orden.refresh_from_db()
+        self.assertEqual(orden.tecnico, self.otro)
+        self.assertEqual(orden.ticket, 'MP-T000001')
+        tipos = list(orden.eventos.order_by('momento', 'id').values_list('tipo', flat=True))
+        self.assertEqual(tipos, [TipoEvento.PROGRAMADA, TipoEvento.TECNICO_CAMBIADO, TipoEvento.REPROGRAMADA])
+        cambio = orden.eventos.get(tipo=TipoEvento.TECNICO_CAMBIADO)
+        self.assertEqual(cambio.usuario, self.supervisor)
+        self.assertEqual(cambio.datos['tecnico'], [self.tecnico.pk, self.otro.pk])
+        self.assertIn('Incapacidad', cambio.detalle)
+        resp = self.client.get(reverse('planning:linea_tiempo'), {'ticket': '1'})
+        self.assertContains(resp, 'Cambio de técnico')
+
+    def test_cambiar_tecnico_del_plan_reasigna_sin_nuevos_tickets(self):
+        plan, creadas = services.crear_plan(self.rack, self.supervisor, frecuencia=Frecuencia.SEMANAL,
+                                            fecha_inicio=timezone.localdate(), tecnico=self.tecnico, evitar_domingos=False)
+        tickets = set(plan.ordenes.values_list('ticket', flat=True))
+        self.client.login(username='sup', password='x')
+        resp = self.client.post(reverse('planning:plan_editar', args=[plan.pk]), {
+            'frecuencia': Frecuencia.SEMANAL, 'fecha_inicio': plan.fecha_inicio.isoformat(), 'tolerancia_dias': 3,
+            'duracion_estimada_min': 60, 'activo': 'on', 'tecnico': self.otro.pk,
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(set(plan.ordenes.values_list('ticket', flat=True)), tickets)
+        self.assertFalse(plan.ordenes.filter(reemplazada=True).exists())
+        self.assertEqual(plan.ordenes.filter(tecnico=self.otro).count(), creadas)
+        self.assertEqual(EventoProgramacion.objects.filter(tipo=TipoEvento.TECNICO_CAMBIADO).count(), creadas)
+
+    def test_generacion_registra_evento_por_ticket(self):
+        self.plan(creado_por=self.supervisor)
+        services.generar_ordenes(dias=90, hoy=date(2027, 1, 1))
+        self.assertEqual(EventoProgramacion.objects.filter(tipo=TipoEvento.PROGRAMADA, usuario=self.supervisor).count(), 3)
+
+
+class CumplimientoDashboardTest(Base):
+    def test_kpis_por_zona_y_tecnico(self):
+        from inventory.models import Zona
+        norte = Zona.objects.create(nombre='Norte')
+        self.tienda.zona = norte
+        self.tienda.save()
+        hoy = timezone.localdate()
+        pasada = hoy - timedelta(days=10)
+        a = OrdenPreventiva.objects.create(rack=self.rack, tienda=self.tienda, tecnico=self.tecnico,
+                                           fecha_original=pasada, fecha_programada=pasada)
+        OrdenPreventiva.objects.create(planta=self.planta, tienda=self.tienda, tecnico=self.otro,
+                                       fecha_original=pasada, fecha_programada=pasada)
+        a.estado = EstadoOrden.COMPLETADA
+        a.completada_en = timezone.now() - timedelta(days=9)
+        a.save()
+        self.client.login(username='sup', password='x')
+        resp = self.client.get(reverse('planning:cumplimiento'), {'periodo': 'trimestre'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['general']['cumplimiento'], 50.0)
+        self.assertEqual(resp.context['por_zona'][0]['nombre'], 'Norte')
+        por_tecnico = {f['nombre']: f['cumplimiento'] for f in resp.context['por_tecnico']}
+        self.assertEqual(por_tecnico, {'tec': 100.0, 'tec2': 0.0})
+        self.assertEqual(resp.context['por_tecnico'][0]['nombre'], 'tec2')  # peor primero

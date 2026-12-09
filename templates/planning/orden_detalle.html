@@ -2,6 +2,7 @@
 {% block title %}Orden preventiva — SGMR{% endblock %}
 
 {% block content %}
+{% include 'planning/_subnav.html' with activo='calendario' %}
 <div class="row justify-content-center">
   <div class="col-12 col-lg-9">
     <a href="{% url 'planning:calendario' %}?mes={{ orden.fecha_programada|date:'Y-m' }}" class="small text-decoration-none">
@@ -33,7 +34,7 @@
           {% if orden.fecha_programada != orden.fecha_original %}<div class="text-muted">(original {{ orden.fecha_original|date:"d/m/Y" }})</div>{% endif %}</div>
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Fecha límite</div>{{ orden.fecha_limite|date:"d/m/Y" }}</div>
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Origen</div>
-          {% if orden.plan %}<a href="{% url 'planning:plan_editar' orden.plan.pk %}">Plan {{ orden.plan.get_frecuencia_display|lower }}</a> · ~{{ orden.plan.duracion_estimada_min }} min{% else %}Preventivo puntual{% endif %}</div>
+          {% if orden.plan %}{% if user.puede_programar %}<a href="{% url 'planning:plan_editar' orden.plan.pk %}">{% endif %}Plan {{ orden.plan.get_frecuencia_display|lower }}{% if user.puede_programar %}</a>{% endif %} · ~{{ orden.plan.duracion_estimada_min }} min{% else %}Preventivo puntual{% endif %}</div>
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Programado por</div>{{ orden.programada_por|default:"—" }}</div>
         {% if orden.completada_en %}
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Completada</div>{{ orden.completada_en|date:"d/m/Y H:i" }}
@@ -49,7 +50,7 @@
       </div>
     </div>
 
-    {% if orden.esta_abierta %}
+    {% if orden.esta_abierta and user.puede_programar %}
     <div class="row g-3 mb-3">
       <div class="col-md-6">
         <form method="post" class="card border-0 shadow-sm h-100">
@@ -67,9 +68,10 @@
         <form method="post" class="card border-0 shadow-sm mb-3">
           {% csrf_token %}<input type="hidden" name="accion" value="asignar">
           <div class="card-body">
-            <h2 class="h6 fw-bold"><i class="bi bi-person-gear me-1"></i>Asignar técnico</h2>
-            <div class="d-flex gap-2">{{ form_asignar.tecnico }}<button class="btn btn-outline-primary btn-sm">Asignar</button></div>
-            {{ form_asignar.tecnico.errors }}
+            <h2 class="h6 fw-bold"><i class="bi bi-person-gear me-1"></i>Cambiar técnico</h2>
+            <div class="mb-2">{{ form_asignar.tecnico }}{{ form_asignar.tecnico.errors }}</div>
+            <div class="d-flex gap-2">{{ form_asignar.motivo }}<button class="btn btn-outline-primary btn-sm text-nowrap">Cambiar</button></div>
+            <div class="form-text">El ticket se conserva; el cambio queda en la línea de tiempo.</div>
           </div>
         </form>
         <form method="post" class="card border-0 shadow-sm" onsubmit="return confirm('¿Cancelar este preventivo?');">
@@ -84,14 +86,17 @@
     </div>
     {% endif %}
 
-    {% if orden.notas %}
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body">
-        <h2 class="h6 fw-bold">Bitácora de la orden</h2>
-        <pre class="small mb-0" style="white-space:pre-wrap;font-family:inherit;">{{ orden.notas }}</pre>
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-clock-history me-1"></i>Línea de tiempo del ticket</h2>
+        {% include 'planning/_timeline.html' with eventos=eventos %}
+        {% if orden.notas %}
+        <details class="mt-3 small"><summary class="text-muted">Notas de la orden</summary>
+          <pre class="small mb-0 mt-2" style="white-space:pre-wrap;font-family:inherit;">{{ orden.notas }}</pre>
+        </details>
+        {% endif %}
       </div>
     </div>
-    {% endif %}
 
     {% if historial %}
     <div class="card border-0 shadow-sm">

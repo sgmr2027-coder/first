@@ -13,5 +13,8 @@ urlpatterns = [
     path('programacion/nueva/', views.OrdenPuntualView.as_view(), name='orden_puntual'),
     path('programacion/generar/', views.GenerarProgramacionView.as_view(), name='generar'),
     path('programacion/orden/<int:orden_id>/', views.OrdenDetalleView.as_view(), name='orden'),
+    path('programacion/frecuencias/', views.FrecuenciasView.as_view(), name='frecuencias'),
+    path('programacion/linea-de-tiempo/', views.LineaTiempoView.as_view(), name='linea_tiempo'),
+    path('programacion/cumplimiento/', views.CumplimientoView.as_view(), name='cumplimiento'),
     path('mi-agenda/', views.MiAgendaView.as_view(), name='mi_agenda'),
 ]

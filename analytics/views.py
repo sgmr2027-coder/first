@@ -8,7 +8,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 from django.views.generic import TemplateView, View
 
-from users.mixins import SupervisorRequiredMixin
+from users.mixins import GestionRequiredMixin
 from inventory.models import Tienda, Rack, PlantaElectrica, RegistroPlanta, Zona, AsignacionTecnico, Especialidad
 from operations.models import RegistroActividad, TipoActividad
 
@@ -202,7 +202,7 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
     }
 
 
-class DashboardView(SupervisorRequiredMixin, TemplateView):
+class DashboardView(GestionRequiredMixin, TemplateView):
     """Dashboard premium: Visitas totales, MTTR, filtros y soporte para Racks y Plantas."""
     template_name = 'analytics/dashboard.html'
 
@@ -301,7 +301,7 @@ class DashboardView(SupervisorRequiredMixin, TemplateView):
         return context
 
 
-class ExportReportesView(SupervisorRequiredMixin, View):
+class ExportReportesView(GestionRequiredMixin, View):
     """Exporta el historial unificado en CSV."""
     def get(self, request):
         registros = _get_cerrados_merged(request)

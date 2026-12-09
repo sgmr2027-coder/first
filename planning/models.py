@@ -25,7 +25,7 @@ DIGITOS_TICKET = 6
 
 class Consecutivo(models.Model):
     """Contador de tickets. Una fila por prefijo; se bloquea al asignar para que
-    dos supervisores programando a la vez nunca obtengan el mismo número."""
+    dos coordinadores programando a la vez nunca obtengan el mismo número."""
     prefijo = models.CharField(max_length=10, primary_key=True)
     ultimo = models.PositiveIntegerField(default=0)
 
@@ -134,6 +134,15 @@ class PlanMantenimiento(models.Model):
     def clean(self):
         if bool(self.rack_id) == bool(self.planta_id):
             raise ValidationError('El plan debe tener exactamente un equipo: un rack o una planta.')
+        # Regla del jefe (también aplica a ediciones desde el admin).
+        if self.activo and self.frecuencia:
+            tipo = 'rack' if self.rack_id else 'planta'
+            exigida = PoliticaFrecuencia.objects.filter(tipo_equipo=tipo).values_list('frecuencia', flat=True).first()
+            if exigida and exigida != self.frecuencia:
+                raise ValidationError({'frecuencia': (
+                    f'La frecuencia obligatoria para este tipo de equipo es {Frecuencia(exigida).label.lower()} '
+                    '(definida por el jefe).'
+                )})
 
     @property
     def equipo(self):
@@ -288,3 +297,92 @@ class OrdenPreventiva(models.Model):
     @property
     def registro(self):
         return self.registro_rack or self.registro_planta
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Frecuencia obligatoria por tipo de equipo (la define el Jefe)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TipoEquipo(models.TextChoices):
+    RACK = 'rack', 'Racks de refrigeración'
+    PLANTA = 'planta', 'Plantas eléctricas'
+
+
+def tipo_de(equipo_o_plan):
+    """'rack' o 'planta' para un equipo, plan u orden."""
+    if isinstance(equipo_o_plan, Rack) or getattr(equipo_o_plan, 'rack_id', None):
+        return TipoEquipo.RACK
+    return TipoEquipo.PLANTA
+
+
+class PoliticaFrecuencia(models.Model):
+    """Regla del Jefe: con qué frecuencia DEBE programarse cada tipo de equipo.
+    Los coordinadores no pueden crear planes recurrentes con otra frecuencia."""
+    tipo_equipo = models.CharField(max_length=10, choices=TipoEquipo.choices, unique=True)
+    frecuencia = models.CharField(max_length=12, choices=Frecuencia.choices)
+    actualizada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    actualizada = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Frecuencia obligatoria'
+        verbose_name_plural = 'Frecuencias obligatorias'
+        ordering = ['tipo_equipo']
+
+    def __str__(self):
+        return f'{self.get_tipo_equipo_display()}: {self.get_frecuencia_display()}'
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Línea de tiempo (trazabilidad de todo lo que pasa con un ticket o un plan)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TipoEvento(models.TextChoices):
+    PROGRAMADA = 'programada', 'Programado'
+    TECNICO_CAMBIADO = 'tecnico_cambiado', 'Cambio de técnico'
+    REPROGRAMADA = 'reprogramada', 'Reprogramado'
+    INICIADA = 'iniciada', 'Inicio en campo'
+    COMPLETADA = 'completada', 'Completado'
+    CANCELADA = 'cancelada', 'Cancelado'
+    REEMPLAZADA = 'reemplazada', 'Reemplazado por cambio de plan'
+    PLAN_CREADO = 'plan_creado', 'Plan creado'
+    PLAN_MODIFICADO = 'plan_modificado', 'Plan modificado'
+    FRECUENCIA_DEFINIDA = 'frecuencia_definida', 'Frecuencia obligatoria definida'
+
+
+class EventoProgramacion(models.Model):
+    """Una entrada de la línea de tiempo. Nunca se edita ni se borra."""
+    momento = models.DateTimeField(default=timezone.now, db_index=True)
+    tipo = models.CharField(max_length=25, choices=TipoEvento.choices)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='eventos_programacion'
+    )
+    orden = models.ForeignKey(OrdenPreventiva, on_delete=models.CASCADE, null=True, blank=True, related_name='eventos')
+    plan = models.ForeignKey(PlanMantenimiento, on_delete=models.CASCADE, null=True, blank=True, related_name='eventos')
+    tipo_equipo = models.CharField(max_length=10, choices=TipoEquipo.choices, blank=True)
+    detalle = models.CharField(max_length=300, blank=True)
+    datos = models.JSONField(default=dict, blank=True, help_text='Valores antes/después.')
+
+    class Meta:
+        verbose_name = 'Evento de programación'
+        verbose_name_plural = 'Línea de tiempo'
+        ordering = ['momento', 'id']
+
+    def __str__(self):
+        return f'{self.momento:%d/%m/%Y %H:%M} {self.get_tipo_display()}'
+
+    @property
+    def icono(self):
+        return {
+            TipoEvento.PROGRAMADA: 'bi-calendar-plus text-primary',
+            TipoEvento.TECNICO_CAMBIADO: 'bi-person-gear text-info',
+            TipoEvento.REPROGRAMADA: 'bi-calendar-event text-warning',
+            TipoEvento.INICIADA: 'bi-play-circle text-warning',
+            TipoEvento.COMPLETADA: 'bi-check-circle-fill text-success',
+            TipoEvento.CANCELADA: 'bi-x-circle text-danger',
+            TipoEvento.REEMPLAZADA: 'bi-arrow-repeat text-secondary',
+            TipoEvento.PLAN_CREADO: 'bi-plus-square text-primary',
+            TipoEvento.PLAN_MODIFICADO: 'bi-pencil-square text-info',
+            TipoEvento.FRECUENCIA_DEFINIDA: 'bi-sliders text-dark',
+        }.get(self.tipo, 'bi-dot')

@@ -34,6 +34,6 @@ class LoginForm(forms.Form):
             if user is None:
                 raise forms.ValidationError('Usuario o contraseña incorrectos.')
             if not getattr(user, 'activo', True):
-                raise forms.ValidationError('Tu cuenta está desactivada. Contacta al supervisor.')
+                raise forms.ValidationError('Tu cuenta está desactivada. Contacta al coordinador.')
             cleaned['user'] = user
         return cleaned

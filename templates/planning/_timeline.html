@@ -1,0 +1,17 @@
+{# Línea de tiempo vertical. Recibe `eventos` y opcional `mostrar_ticket`. #}
+<ol class="timeline list-unstyled mb-0">
+  {% for e in eventos %}
+  <li class="timeline-item">
+    <span class="timeline-icon"><i class="bi {{ e.icono }}"></i></span>
+    <div class="small">
+      <span class="fw-semibold">{{ e.get_tipo_display }}</span>
+      {% if mostrar_ticket and e.orden %}· <a class="font-monospace" href="{% url 'planning:orden' e.orden.pk %}">{{ e.orden.ticket }}</a>{% endif %}
+      {% if mostrar_ticket and e.plan and not e.orden %}· <span class="text-muted">plan {{ e.plan.equipo.id_qr }}</span>{% endif %}
+      <span class="text-muted">· {{ e.momento|date:"d/m/Y H:i" }} · {{ e.usuario|default:"Sistema" }}</span>
+      {% if e.detalle %}<div class="text-body-secondary">{{ e.detalle }}</div>{% endif %}
+    </div>
+  </li>
+  {% empty %}
+  <li class="text-muted small">Sin movimientos registrados.</li>
+  {% endfor %}
+</ol>

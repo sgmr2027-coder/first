@@ -6,10 +6,10 @@ from .forms import LoginForm
 
 
 class LoginView(View):
-    """Solo usuarios activos pueden ingresar. Supervisor → reportes, Técnico → escáner."""
+    """Solo usuarios activos pueden ingresar. Cada rol entra a su pantalla de inicio."""
     def get(self, request):
         if request.user.is_authenticated:
-            return redirect('analytics:dashboard' if request.user.is_supervisor else 'operations:scanner')
+            return redirect(request.user.pagina_inicio())
         return render(request, 'users/login.html', {'form': LoginForm()})
 
     def post(self, request):
@@ -17,5 +17,5 @@ class LoginView(View):
         if form.is_valid():
             user = form.cleaned_data['user']
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            return redirect('analytics:dashboard' if user.is_supervisor else 'operations:scanner')
+            return redirect(user.pagina_inicio())
         return render(request, 'users/login.html', {'form': form})

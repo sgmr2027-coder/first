@@ -26,13 +26,13 @@ class ScannerViewTest(TestCase):
         resp = self.client.get(reverse('operations:scanner'))
         self.assertEqual(resp.status_code, 302)
 
-    def test_scanner_redirige_supervisor_al_dashboard(self):
+    def test_scanner_redirige_coordinador_a_programacion(self):
         supervisor = get_user_model().objects.create_user(
-            username='super1', password='testpass123', rol=Rol.SUPERVISOR
+            username='super1', password='testpass123', rol=Rol.COORDINADOR
         )
         self.client.login(username='super1', password='testpass123')
         resp = self.client.get(reverse('operations:scanner'))
-        self.assertRedirects(resp, reverse('analytics:dashboard'))
+        self.assertRedirects(resp, reverse('planning:calendario'))
 
     def test_scanner_contexto_incluye_tiendas_y_datos_json(self):
         self.client.login(username='tecnico1', password='testpass123')
@@ -171,13 +171,13 @@ class MisIntervencionesViewTest(TestCase):
         resp = self.client.get(reverse('operations:mis_intervenciones'))
         self.assertEqual(resp.status_code, 302)
 
-    def test_supervisor_redirigido_al_dashboard(self):
+    def test_coordinador_redirigido_a_programacion(self):
         supervisor = get_user_model().objects.create_user(
-            username='super1', password='testpass123', rol=Rol.SUPERVISOR
+            username='super1', password='testpass123', rol=Rol.COORDINADOR
         )
         self.client.login(username='super1', password='testpass123')
         resp = self.client.get(reverse('operations:mis_intervenciones'))
-        self.assertRedirects(resp, reverse('analytics:dashboard'))
+        self.assertRedirects(resp, reverse('planning:calendario'))
 
     def test_lista_cerradas_del_mes_ambos_tipos(self):
         self._registro_rack(cerrado=True, dia_mes=5)

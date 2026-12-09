@@ -1,0 +1,39 @@
+{# Tabla de cumplimiento por grupo. Recibe `filas`, `titulo`, `icono`, `meta`. #}
+<div class="card border-0 shadow-sm h-100">
+  <div class="card-body pb-1">
+    <h2 class="h6 fw-bold mb-0"><i class="bi {{ icono }} me-1"></i>{{ titulo }}</h2>
+    <div class="text-muted small mb-2">Ordenado de menor a mayor cumplimiento</div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead class="table-light"><tr>
+        <th class="ps-3"></th><th style="min-width:9rem">Cumplimiento</th>
+        <th class="text-center" title="Completados / programados del periodo">Avance</th>
+        <th class="text-center" title="Completados dentro de la tolerancia">Puntual</th>
+        <th class="text-center">Vencidos</th>
+      </tr></thead>
+      <tbody>
+      {% for f in filas %}
+        <tr>
+          <td class="ps-3 fw-semibold">{{ f.nombre }}</td>
+          <td>
+            {% if f.cumplimiento is None %}<span class="text-muted">Aún no exigible</span>{% else %}
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress flex-grow-1" style="height:.5rem">
+                <div class="progress-bar {% if f.cumplimiento >= meta %}bg-success{% elif f.cumplimiento >= 80 %}bg-warning{% else %}bg-danger{% endif %}"
+                     style="width:{{ f.cumplimiento|stringformat:'.1f' }}%"></div>
+              </div>
+              <span class="fw-semibold" style="min-width:3rem">{{ f.cumplimiento|floatformat:1 }}%</span>
+            </div>{% endif %}
+          </td>
+          <td class="text-center">{{ f.completadas }}/{{ f.total }}</td>
+          <td class="text-center">{% if f.puntualidad is None %}—{% else %}{{ f.puntualidad|floatformat:0 }}%{% endif %}</td>
+          <td class="text-center">{% if f.vencidas %}<span class="badge text-bg-danger">{{ f.vencidas }}</span>{% else %}<span class="text-muted">0</span>{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-3">Sin preventivos en el periodo.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

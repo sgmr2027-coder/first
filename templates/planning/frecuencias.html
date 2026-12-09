@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Frecuencias obligatorias — SGMR{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='frecuencias' %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-9">
+    <h1 class="h4 fw-bold mb-1">Frecuencias obligatorias</h1>
+    <p class="text-muted small">Define cada cuánto <strong>debe</strong> programarse cada tipo de equipo. Los coordinadores no podrán
+      crear ni editar planes con otra frecuencia.</p>
+
+    <div class="row g-3 mb-3">
+      {% for t in tipos %}
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body">
+            <div class="text-muted small fw-bold text-uppercase"><i class="bi {% if t.valor == 'rack' %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ t.etiqueta }}</div>
+            <div class="h4 fw-bold my-1">{% if t.regla %}{{ t.regla.get_frecuencia_display }}{% else %}<span class="text-muted">Sin regla</span>{% endif %}</div>
+            <div class="small text-muted">
+              {{ t.planes }} plan{{ t.planes|pluralize:"es" }} activo{{ t.planes|pluralize }}
+              {% if t.fuera %}· <span class="text-danger fw-semibold">{{ t.fuera }} fuera de regla</span>{% elif t.regla %}· <span class="text-success">todos cumplen</span>{% endif %}
+              {% if t.regla %}<br>Definida por {{ t.regla.actualizada_por|default:"—" }} el {{ t.regla.actualizada|date:"d/m/Y H:i" }}{% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <form method="post" class="card border-0 shadow-sm mb-3" onsubmit="return !this.ajustar_planes.checked || confirm('Los planes que no cumplan se reprogramarán. ¿Continuar?');">
+      {% csrf_token %}
+      <div class="card-body row g-3">
+        <div class="col-md-6">{{ form.rack.label_tag }}{{ form.rack }}</div>
+        <div class="col-md-6">{{ form.planta.label_tag }}{{ form.planta }}</div>
+        <div class="col-12">
+          <div class="form-check">{{ form.ajustar_planes }} <label class="form-check-label" for="{{ form.ajustar_planes.id_for_label }}">{{ form.ajustar_planes.label }}</label></div>
+          <div class="form-text">{{ form.ajustar_planes.help_text }}</div>
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end"><button class="btn btn-primary">Guardar frecuencias</button></div>
+    </form>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-clock-history me-1"></i>Historial de cambios</h2>
+        {% include 'planning/_timeline.html' with eventos=historial %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

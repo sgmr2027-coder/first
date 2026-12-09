@@ -4,21 +4,33 @@ from django.db import models
 
 class Rol(models.TextChoices):
     TECNICO = 'tecnico', 'Técnico'
-    SUPERVISOR = 'supervisor', 'Supervisor'
+    COORDINADOR = 'coordinador', 'Coordinador'
+    COORDINADOR_TRANSVERSAL = 'coordinador_transversal', 'Coordinador transversal'
+    JEFE = 'jefe', 'Jefe'
+
+
+# ¿Quién puede hacer qué?
+#   Coordinador              → programa preventivos y asigna/cambia técnicos.
+#   Jefe                     → define la frecuencia obligatoria por tipo de equipo; ve el calendario.
+#   Coordinador transversal  → ambas cosas.
+ROLES_PROGRAMAN = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
+ROLES_DEFINEN_FRECUENCIA = (Rol.JEFE, Rol.COORDINADOR_TRANSVERSAL)
+ROLES_GESTION = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL, Rol.JEFE)
 
 
 class Tecnico(AbstractUser):
-    """Perfil de técnico o supervisor. Solo técnicos activos pueden hacer login."""
-    rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.TECNICO)
+    """Usuario de SGMR (técnico, coordinador, coordinador transversal o jefe).
+    Solo usuarios activos pueden hacer login."""
+    rol = models.CharField(max_length=30, choices=Rol.choices, default=Rol.TECNICO)
     activo = models.BooleanField(default=True)
     nombre_completo = models.CharField(max_length=200, blank=True)
 
     class Meta:
-        verbose_name = 'Técnico'
-        verbose_name_plural = 'Técnicos'
+        verbose_name = 'Usuario'
+        verbose_name_plural = 'Usuarios'
 
     def __str__(self):
-        return self.get_full_name() or self.username
+        return self.get_full_name() or self.nombre_completo or self.username
 
     def save(self, *args, **kwargs):
         if not self.nombre_completo and (self.first_name or self.last_name):
@@ -26,5 +38,29 @@ class Tecnico(AbstractUser):
         super().save(*args, **kwargs)
 
     @property
-    def is_supervisor(self):
-        return self.rol == Rol.SUPERVISOR
+    def is_tecnico(self):
+        return self.rol == Rol.TECNICO
+
+    @property
+    def is_gestion(self):
+        """Coordinador, coordinador transversal o jefe."""
+        return self.rol in ROLES_GESTION
+
+    @property
+    def puede_programar(self):
+        return self.rol in ROLES_PROGRAMAN
+
+    @property
+    def puede_definir_frecuencias(self):
+        return self.rol in ROLES_DEFINEN_FRECUENCIA
+
+    @property
+    def is_jefe(self):
+        return self.rol == Rol.JEFE
+
+    def pagina_inicio(self):
+        if self.puede_programar:
+            return 'planning:calendario'
+        if self.is_jefe:
+            return 'planning:cumplimiento'
+        return 'operations:scanner'

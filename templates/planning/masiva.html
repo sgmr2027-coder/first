@@ -10,9 +10,11 @@
       Crea un plan para cada equipo activo <strong>que todavía no tenga uno</strong> ({{ pendientes }} en total).
       Los equipos que ya tienen plan no se tocan.
     </p>
+    <div class="small mb-2">{% for r in reglas %}<span class="badge text-bg-light border me-1">{{ r.get_tipo_equipo_display }}: {{ r.get_frecuencia_display }}</span>{% empty %}<span class="text-muted">El jefe aún no definió frecuencias obligatorias: elige una frecuencia.</span>{% endfor %}</div>
     <form method="post" class="card border-0 shadow-sm" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
       {% csrf_token %}
       <div class="card-body row g-3">
+        {% if form.non_field_errors %}<div class="col-12 alert alert-danger small mb-0">{{ form.non_field_errors }}</div>{% endif %}
         {% for field in form %}
         <div class="{% if field.name == 'dias_reparto' %}col-12{% else %}col-md-6{% endif %}">
           {{ field.label_tag }}{{ field }}
