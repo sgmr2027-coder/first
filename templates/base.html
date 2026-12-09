@@ -41,15 +41,17 @@
         <img src="{% static 'image/logo-olimpica2.png' %}" alt="SGMR" style="height: 35px;"
           onerror="this.style.display='none'; var s=document.createElement('span'); s.textContent='SGMR'; this.parentNode.appendChild(s);">
       </a>
-      <span class="navbar-text text-white position-absolute start-50 translate-middle-x">
+      <span class="navbar-text text-white position-absolute start-50 translate-middle-x d-none d-lg-inline">
         {{ user.get_full_name|default:user.nombre_completo }}
         {% if user.is_supervisor %}<span class="badge bg-light text-dark ms-1">Supervisor</span>{% endif %}
       </span>
       <div class="ms-auto d-flex align-items-center">
         {% if user.is_supervisor %}
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:calendario' %}"><i class="bi bi-calendar3 me-1"></i>Programación</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'analytics:dashboard' %}">Reportes</a>
         {% else %}
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'operations:scanner' %}">Inicio</a>
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:mi_agenda' %}"><i class="bi bi-calendar-check me-1"></i>Mi agenda</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'operations:mis_intervenciones' %}">Tiendas del mes</a>
         {% endif %}
         <form action="{% url 'users:logout' %}" method="post" style="display:inline;">

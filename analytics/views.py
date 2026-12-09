@@ -90,8 +90,9 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
     tiendas_con_plantas = set(plantas_activas_qs.values_list('tienda_id', flat=True))
 
     # Preventivos realizados en el rango de fechas
-    prev_racks_qs = RegistroActividad.objects.filter(tipo_actividad=TipoActividad.PREVENTIVO)
-    prev_plantas_qs = RegistroPlanta.objects.all()
+    # Solo cuentan preventivos terminados: un registro abierto no es un preventivo hecho.
+    prev_racks_qs = RegistroActividad.objects.filter(tipo_actividad=TipoActividad.PREVENTIVO, cerrado=True)
+    prev_plantas_qs = RegistroPlanta.objects.filter(cerrado=True)
     if fecha_inicio:
         prev_racks_qs = prev_racks_qs.filter(hora_inicio__date__gte=fecha_inicio)
         prev_plantas_qs = prev_plantas_qs.filter(hora_inicio__date__gte=fecha_inicio)

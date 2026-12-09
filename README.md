@@ -56,6 +56,43 @@ python manage.py runserver
 | `inventory` | Racks, tiendas, API por ID QR                    |
 | `operations` | Cronómetro, check-in/check-out, bitácora        |
 | `analytics`  | Reportes y MTTR                                 |
+| `planning`   | Programación de preventivos (planes, calendario, agenda) |
+
+## Programación de preventivos
+
+Pasa de "registrar lo que se hizo" a **planificar lo que se debe hacer** y medir el cumplimiento.
+
+- **Plan de mantenimiento** (por rack o planta): frecuencia (semanal → anual), fecha de inicio,
+  tolerancia en días y técnico opcional. Si no se indica técnico se usa el de *Asignaciones de preventivos*.
+- **Orden preventiva**: cada fecha del plan en el calendario. Estados: Programada → En ejecución →
+  Completada (o Cancelada). Es **Vencida** si pasa la fecha límite (fecha + tolerancia) sin completarse.
+- **Enlace automático con el trabajo de campo**: cuando el técnico inicia un *Preventivo* en un rack
+  (o una revisión de planta) la orden pasa a *En ejecución*, y al cerrar queda *Completada* con su reporte.
+- **Supervisor** → `/programacion/`: calendario mensual con filtros (técnico, zona, tipo), KPIs de
+  cumplimiento y puntualidad, lista de vencidas y acciones por orden (reprogramar con motivo, reasignar, cancelar).
+- **Técnico** → `/mi-agenda/`: en curso, vencidas, hoy y próximos 14 días, con botón para iniciar.
+
+Puesta en marcha:
+
+```bash
+python manage.py migrate
+# Crea un plan mensual para cada rack/planta activo sin plan, repartiendo las tiendas en 20 días hábiles
+python manage.py crear_planes_base --inicio 2027-01-04
+# Genera las órdenes de los próximos 90 días (idempotente; build.sh lo corre en cada deploy)
+python manage.py generar_programacion
+```
+
+Los planes se ajustan en el admin (`/admin/planning/planmantenimiento/`); al cambiar la frecuencia o la
+fecha de inicio se reprograman solas las órdenes futuras no tocadas. Recomendado: un **Cron Job** diario
+en Render con `python manage.py generar_programacion`.
+
+Datos de prueba en local (solo `DEBUG=True`): `python manage.py datos_demo`.
+
+## Pruebas
+
+```bash
+python manage.py test --settings=config.test_settings
+```
 
 ## Flujo del técnico
 

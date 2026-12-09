@@ -1,0 +1,61 @@
+from datetime import timedelta
+
+from django.contrib import admin, messages
+from django.utils import timezone
+
+from . import services
+from .models import OrdenPreventiva, PlanMantenimiento
+
+
+@admin.register(PlanMantenimiento)
+class PlanMantenimientoAdmin(admin.ModelAdmin):
+    list_display = ('equipo_txt', 'tienda_txt', 'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'activo')
+    list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona')
+    search_fields = ('rack__id_qr', 'planta__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre')
+    autocomplete_fields = ('rack', 'planta')
+    list_editable = ('frecuencia', 'activo')
+    actions = ['accion_generar', 'accion_replanificar']
+
+    @admin.display(description='Equipo')
+    def equipo_txt(self, obj):
+        return f'{"Rack" if obj.rack_id else "Planta"} {obj.equipo.id_qr}'
+
+    @admin.display(description='Tienda')
+    def tienda_txt(self, obj):
+        return obj.tienda
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        campos_ritmo = {'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'evitar_domingos', 'activo'}
+        if not change:
+            n = services.generar_ordenes_plan(
+                obj, timezone.localdate() + timedelta(days=services.HORIZONTE_DIAS_DEFECTO)
+            )
+            self.message_user(request, f'Plan creado: {n} preventivos programados.', messages.SUCCESS)
+        elif campos_ritmo & set(form.changed_data):
+            n = services.replanificar(obj)
+            self.message_user(request, f'Plan actualizado: se reprogramaron {n} preventivos futuros.', messages.SUCCESS)
+
+    @admin.action(description='Generar programación (próximos 90 días)')
+    def accion_generar(self, request, queryset):
+        n = services.generar_ordenes(planes=queryset.filter(activo=True))
+        self.message_user(request, f'{n} preventivos nuevos programados.', messages.SUCCESS)
+
+    @admin.action(description='Replanificar órdenes futuras')
+    def accion_replanificar(self, request, queryset):
+        total = sum(services.replanificar(plan) for plan in queryset)
+        self.message_user(request, f'{total} preventivos reprogramados.', messages.SUCCESS)
+
+
+@admin.register(OrdenPreventiva)
+class OrdenPreventivaAdmin(admin.ModelAdmin):
+    list_display = ('fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
+    list_filter = ('estado', 'tienda__zona', 'tecnico', 'fecha_programada')
+    search_fields = ('rack__id_qr', 'planta__id_qr', 'tienda__nombre')
+    date_hierarchy = 'fecha_programada'
+    raw_id_fields = ('plan', 'rack', 'planta', 'registro_rack', 'registro_planta')
+    readonly_fields = ('fecha_original', 'fecha_limite', 'iniciada_en', 'completada_en', 'actualizado')
+
+    @admin.display(description='Equipo')
+    def equipo_txt(self, obj):
+        return obj.equipo.id_qr

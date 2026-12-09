@@ -1,0 +1,26 @@
+<div class="card border-0 shadow-sm mb-2 border-start border-4 border-{{ color }}">
+  <div class="card-body py-2 d-flex justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold">
+        <i class="bi {% if o.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ o.tienda.nombre }}
+      </div>
+      <div class="small text-muted">
+        {{ o.tipo_equipo }} {{ o.equipo.id_qr }}{% if o.equipo.ubicacion %} · {{ o.equipo.ubicacion }}{% endif %}
+        · {{ o.fecha_programada|date:"D d/m" }}{% if o.fecha_limite != o.fecha_programada %} (límite {{ o.fecha_limite|date:"d/m" }}){% endif %}
+      </div>
+    </div>
+    {% if o.rack_id %}
+      {% if o.registro_rack and not o.registro_rack.cerrado %}
+      <a class="btn btn-sm btn-warning" href="{% url 'operations:checkout' o.registro_rack.pk %}">Continuar</a>
+      {% else %}
+      <a class="btn btn-sm btn-outline-{{ color }}" href="{% url 'operations:ficha' o.rack_id %}">Iniciar</a>
+      {% endif %}
+    {% else %}
+      {% if o.registro_planta and not o.registro_planta.cerrado %}
+      <a class="btn btn-sm btn-warning" href="{% url 'operations:revision_planta' o.registro_planta.pk %}">Continuar</a>
+      {% else %}
+      <a class="btn btn-sm btn-outline-{{ color }}" href="{% url 'operations:ficha_planta' o.planta_id %}">Iniciar</a>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

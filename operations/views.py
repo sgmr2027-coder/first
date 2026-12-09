@@ -7,8 +7,9 @@ from django.views import View
 from django.utils import timezone
 from django.http import JsonResponse, HttpResponse
 from django.template.loader import get_template
-from django.views.decorators.http import require_GET, require_POST
-from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_GET
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from xhtml2pdf import pisa
 import io
 import os
@@ -24,6 +25,7 @@ from .services import (
     es_duracion_sospechosa,
 )
 from .forms import ParametrosEntradaForm, ParametrosSalidaForm, CierreForm
+from planning import services as programacion
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -57,7 +59,7 @@ class ScannerView(TecnicoRequiredMixin, View):
 class MisIntervencionesView(TecnicoRequiredMixin, View):
     """Listado de tiendas intervenidas por el técnico en el mes actual."""
     def get(self, request):
-        ahora = timezone.now()
+        ahora = timezone.localtime()  # el mes se corta en hora Colombia, no UTC
         inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         mes_siguiente = (inicio_mes + timedelta(days=32)).replace(day=1)
 
@@ -121,6 +123,7 @@ class IniciarActividadView(TecnicoRequiredMixin, View):
             return redirect('operations:ficha', rack_id=rack_id)
         try:
             registro = iniciar_actividad(request.user, rack, tipo)
+            programacion.vincular_inicio_rack(registro)
             return redirect('operations:checkin', registro_id=registro.pk)
         except ValueError as e:
             return render(request, 'operations/ficha_tecnica.html', {
@@ -183,6 +186,7 @@ class CheckOutView(TecnicoRequiredMixin, View):
             registro.observaciones = form_cierre.cleaned_data.get('observaciones', '')
             registro.hora_fin = timezone.now()
             registro.marcar_cerrado()
+            programacion.vincular_cierre_rack(registro)
             minutos = duracion_minutos(registro.hora_inicio, registro.hora_fin)
             alerta_corto = es_duracion_sospechosa(minutos)
             return render(request, 'operations/actividad_cerrada.html', {
@@ -273,11 +277,18 @@ class IniciarRevisionPlantaView(TecnicoRequiredMixin, View):
     """POST: crea un RegistroPlanta abierto y redirige al formulario de revisión."""
     def post(self, request, planta_id):
         planta = get_object_or_404(PlantaElectrica, pk=planta_id, activo=True)
-        registro = RegistroPlanta.objects.create(
-            planta=planta,
-            tecnico=request.user,
-            fecha=timezone.now().date(),
-        )
+        # Si ya hay una revisión abierta del mismo técnico en esta planta, se
+        # retoma en lugar de crear registros huérfanos (doble clic / volver atrás).
+        registro = RegistroPlanta.objects.filter(
+            planta=planta, tecnico=request.user, cerrado=False
+        ).order_by('-hora_inicio').first()
+        if registro is None:
+            registro = RegistroPlanta.objects.create(
+                planta=planta,
+                tecnico=request.user,
+                fecha=timezone.localdate(),
+            )
+            programacion.vincular_inicio_planta(registro)
         return redirect('operations:revision_planta', registro_id=registro.pk)
  
  
@@ -352,6 +363,7 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
         registro.observaciones = request.POST.get('observaciones', '').strip()
         registro.hora_fin = timezone.now()
         registro.marcar_cerrado()
+        programacion.vincular_cierre_planta(registro)
  
         return redirect('operations:pdf_planta', registro_id=registro.pk)
  
@@ -389,6 +401,14 @@ def link_callback(uri, rel):
     return uri
 
 
+def _verificar_acceso_reporte(user, registro):
+    """Supervisores ven todos los reportes; técnicos solo los propios."""
+    if getattr(user, 'rol', None) == Rol.SUPERVISOR or user.is_superuser:
+        return
+    if registro.tecnico_id != user.id:
+        raise PermissionDenied
+
+
 def _corriente_por_fase(datos, i):
     """Devuelve (corriente_1, corriente_2, corriente_3) de un compresor con fallback histórico."""
     c1 = datos.get(f'corriente1_compresor_{i}')
@@ -405,10 +425,11 @@ def _corriente_por_fase(datos, i):
 # PDF — Rack
 # ─────────────────────────────────────────────────────────────────────────────
  
-class IntervencionPDFView(View):
+class IntervencionPDFView(LoginRequiredMixin, View):
     """Genera el reporte PDF de la intervención técnica de un rack."""
     def get(self, request, registro_id):
         registro = get_object_or_404(RegistroActividad, pk=registro_id)
+        _verificar_acceso_reporte(request.user, registro)
         rack = registro.rack
         datos = registro.datos_salida if registro.datos_salida else registro.datos_entrada
  
@@ -482,10 +503,11 @@ class IntervencionPDFView(View):
 # PDF — Planta Eléctrica
 # ─────────────────────────────────────────────────────────────────────────────
  
-class PlantaPDFView(View):
+class PlantaPDFView(LoginRequiredMixin, View):
     """Genera el reporte PDF de la revisión mensual de una planta eléctrica."""
     def get(self, request, registro_id):
         registro = get_object_or_404(RegistroPlanta, pk=registro_id)
+        _verificar_acceso_reporte(request.user, registro)
         planta = registro.planta
  
         ESTADO_LABELS = {'bueno': 'Bueno', 'regular': 'Regular', 'malo': 'Malo', 'na': 'N/A', '': '—'}

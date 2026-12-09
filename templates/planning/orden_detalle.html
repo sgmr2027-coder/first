@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}Orden preventiva — SGMR{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-9">
+    <a href="{% url 'planning:calendario' %}?mes={{ orden.fecha_programada|date:'Y-m' }}" class="small text-decoration-none">
+      <i class="bi bi-arrow-left"></i> Volver al calendario
+    </a>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 mb-3 gap-2">
+      <h1 class="h4 fw-bold mb-0">
+        <i class="bi {% if orden.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>
+        {{ orden.tipo_equipo }} {{ orden.equipo.id_qr }}
+      </h1>
+      {% with ev=orden.estado_visual %}
+      <span class="badge fs-6
+        {% if ev == 'completada' %}text-bg-success{% elif ev == 'vencida' %}text-bg-danger{% elif ev == 'en_ejecucion' %}text-bg-warning{% elif ev == 'cancelada' %}text-bg-secondary{% else %}text-bg-primary{% endif %}">
+        {% if ev == 'vencida' %}Vencida{% else %}{{ orden.get_estado_display }}{% endif %}
+      </span>
+      {% endwith %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body row g-3 small">
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Tienda</div>{{ orden.tienda.nombre }}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Zona</div>{{ orden.tienda.zona|default:"—" }}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Técnico</div>{{ orden.tecnico|default:"Sin asignar" }}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Fecha programada</div>{{ orden.fecha_programada|date:"l d/m/Y" }}
+          {% if orden.fecha_programada != orden.fecha_original %}<div class="text-muted">(original {{ orden.fecha_original|date:"d/m/Y" }})</div>{% endif %}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Fecha límite</div>{{ orden.fecha_limite|date:"d/m/Y" }}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Plan</div>{{ orden.plan.get_frecuencia_display }} · ~{{ orden.plan.duracion_estimada_min }} min</div>
+        {% if orden.completada_en %}
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Completada</div>{{ orden.completada_en|date:"d/m/Y H:i" }}
+          {% if orden.a_tiempo %}<span class="badge text-bg-success">a tiempo</span>{% else %}<span class="badge text-bg-warning">tarde</span>{% endif %}</div>
+        {% endif %}
+        {% if orden.registro_rack %}
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Reporte</div>
+          <a href="{% url 'operations:pdf_rack' orden.registro_rack.pk %}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Ver PDF</a></div>
+        {% elif orden.registro_planta and orden.registro_planta.cerrado %}
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Reporte</div>
+          <a href="{% url 'operations:pdf_planta' orden.registro_planta.pk %}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Ver PDF</a></div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if orden.esta_abierta %}
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <form method="post" class="card border-0 shadow-sm h-100">
+          {% csrf_token %}<input type="hidden" name="accion" value="reprogramar">
+          <div class="card-body">
+            <h2 class="h6 fw-bold"><i class="bi bi-calendar-event me-1"></i>Reprogramar</h2>
+            {{ form_reprogramar.non_field_errors }}
+            <div class="mb-2">{{ form_reprogramar.fecha.label_tag }}{{ form_reprogramar.fecha }}{{ form_reprogramar.fecha.errors }}</div>
+            <div class="mb-2">{{ form_reprogramar.motivo.label_tag }}{{ form_reprogramar.motivo }}{{ form_reprogramar.motivo.errors }}</div>
+            <button class="btn btn-primary btn-sm">Guardar nueva fecha</button>
+          </div>
+        </form>
+      </div>
+      <div class="col-md-6">
+        <form method="post" class="card border-0 shadow-sm mb-3">
+          {% csrf_token %}<input type="hidden" name="accion" value="asignar">
+          <div class="card-body">
+            <h2 class="h6 fw-bold"><i class="bi bi-person-gear me-1"></i>Asignar técnico</h2>
+            <div class="d-flex gap-2">{{ form_asignar.tecnico }}<button class="btn btn-outline-primary btn-sm">Asignar</button></div>
+            {{ form_asignar.tecnico.errors }}
+          </div>
+        </form>
+        <form method="post" class="card border-0 shadow-sm" onsubmit="return confirm('¿Cancelar este preventivo?');">
+          {% csrf_token %}<input type="hidden" name="accion" value="cancelar">
+          <div class="card-body">
+            <h2 class="h6 fw-bold text-danger"><i class="bi bi-x-circle me-1"></i>Cancelar</h2>
+            <div class="d-flex gap-2">{{ form_cancelar.motivo }}<button class="btn btn-outline-danger btn-sm">Cancelar</button></div>
+            {{ form_cancelar.motivo.errors }}
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if orden.notas %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Bitácora de la orden</h2>
+        <pre class="small mb-0" style="white-space:pre-wrap;font-family:inherit;">{{ orden.notas }}</pre>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if historial %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Otras órdenes de este equipo</h2>
+        <ul class="list-unstyled small mb-0">
+          {% for h in historial %}
+          <li><a href="{% url 'planning:orden' h.pk %}">{{ h.fecha_programada|date:"d/m/Y" }}</a> — {% if h.estado_visual == 'vencida' %}Vencida{% else %}{{ h.get_estado_display }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

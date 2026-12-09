@@ -1,0 +1,75 @@
+"""
+Carga datos de demostración para probar la programación en LOCAL.
+Solo funciona con DEBUG=True.
+
+    python manage.py datos_demo
+
+Usuarios creados (contraseña: demo12345):
+    demo_supervisor  (Supervisor)
+    demo_tecnico     (Técnico)
+"""
+import random
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+
+from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack, Tienda, Zona
+from planning import services
+from planning.models import EstadoOrden, Frecuencia, OrdenPreventiva, PlanMantenimiento
+from users.models import Rol
+
+PASSWORD_DEMO = 'demo12345'
+
+
+class Command(BaseCommand):
+    help = 'Crea tiendas, equipos, técnicos y planes de demostración (solo DEBUG).'
+
+    def handle(self, *args, **o):
+        if not settings.DEBUG:
+            raise CommandError('datos_demo solo se puede usar con DEBUG=True.')
+        User = get_user_model()
+        sup, _ = User.objects.get_or_create(username='demo_supervisor', defaults={
+            'rol': Rol.SUPERVISOR, 'first_name': 'Sofía', 'last_name': 'Supervisora', 'is_staff': True, 'is_superuser': True})
+        sup.set_password(PASSWORD_DEMO); sup.save()
+        tec, _ = User.objects.get_or_create(username='demo_tecnico', defaults={
+            'rol': Rol.TECNICO, 'first_name': 'Carlos', 'last_name': 'Técnico'})
+        tec.set_password(PASSWORD_DEMO); tec.save()
+        tec2, _ = User.objects.get_or_create(username='demo_tecnico2', defaults={
+            'rol': Rol.TECNICO, 'first_name': 'Luisa', 'last_name': 'Técnica'})
+        tec2.set_password(PASSWORD_DEMO); tec2.save()
+
+        norte, _ = Zona.objects.get_or_create(nombre='Caribe Norte')
+        sur, _ = Zona.objects.get_or_create(nombre='Caribe Sur')
+        rnd = random.Random(7)
+        hoy = timezone.localdate()
+        inicio = hoy.replace(day=1) - timedelta(days=30)
+        for i in range(1, 13):
+            zona = norte if i <= 6 else sur
+            tienda, _ = Tienda.objects.get_or_create(codigo=f'DEMO{i:02d}', defaults={'nombre': f'Olímpica Demo {i:02d}', 'zona': zona})
+            rack, _ = Rack.objects.get_or_create(id_qr=f'RACK-D{i:02d}', defaults={'tienda': tienda, 'compresores_media': 2, 'compresores_baja': 1})
+            tecnico = tec if i % 2 else tec2
+            AsignacionTecnico.objects.get_or_create(tecnico=tecnico, tienda=tienda, especialidad=Especialidad.RACKS)
+            if not rack.planes.exists():
+                PlanMantenimiento.objects.create(rack=rack, frecuencia=Frecuencia.MENSUAL,
+                                                 fecha_inicio=inicio + timedelta(days=rnd.randint(0, 25)))
+            if i % 3 == 0:
+                planta, _ = PlantaElectrica.objects.get_or_create(id_qr=f'PL-D{i:02d}', defaults={'tienda': tienda})
+                AsignacionTecnico.objects.get_or_create(tecnico=tec, tienda=tienda, especialidad=Especialidad.PLANTAS)
+                if not planta.planes.exists():
+                    PlanMantenimiento.objects.create(planta=planta, frecuencia=Frecuencia.MENSUAL,
+                                                     fecha_inicio=inicio + timedelta(days=rnd.randint(0, 25)))
+
+        # Genera desde el inicio (incluye el mes pasado para ver vencidas/completadas).
+        services.generar_ordenes(dias=120, hoy=inicio)
+        for orden in OrdenPreventiva.objects.filter(fecha_programada__lt=hoy, estado=EstadoOrden.PROGRAMADA):
+            if rnd.random() < 0.7:
+                orden.estado = EstadoOrden.COMPLETADA
+                orden.completada_en = timezone.make_aware(
+                    timezone.datetime.combine(orden.fecha_programada + timedelta(days=rnd.randint(0, 5)), timezone.datetime.min.time())
+                ) + timedelta(hours=10)
+                orden.save()
+        self.stdout.write(self.style.SUCCESS(
+            f'Datos demo listos. Usuarios: demo_supervisor / demo_tecnico (contraseña {PASSWORD_DEMO}).'))

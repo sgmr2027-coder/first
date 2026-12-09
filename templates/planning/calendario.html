@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}Programación de preventivos — SGMR{% endblock %}
+
+{% block extra_css %}
+<style>
+  .kpi { background:#fff; border:1px solid #e3e8f0; border-radius:12px; padding:.9rem 1rem; height:100%; }
+  .kpi .v { font-size:1.6rem; font-weight:700; line-height:1.1; }
+  .kpi .l { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7da0; font-weight:600; }
+  .cal { table-layout:fixed; background:#fff; border-radius:12px; overflow:hidden; }
+  .cal th { font-size:.75rem; text-transform:uppercase; color:#6b7da0; text-align:center; background:#f4f6fa; padding:.5rem; }
+  .cal td { vertical-align:top; height:118px; padding:.3rem; border:1px solid #eef1f6; }
+  .cal td.fuera { background:#fafbfc; }
+  .cal td.fuera .num { color:#c3cad6; }
+  .cal td.hoy { box-shadow: inset 0 0 0 2px #0047BB; }
+  .cal .num { font-size:.8rem; font-weight:700; color:#2e3a4e; }
+  .chip { display:block; font-size:.7rem; line-height:1.25; padding:.15rem .35rem; border-radius:6px; margin-top:.2rem;
+          text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-left:3px solid; }
+  .chip:hover { filter:brightness(.95); }
+  .st-programada   { background:#e8effd; color:#003490; border-color:#0047BB; }
+  .st-en_ejecucion { background:#fff4d6; color:#7a5500; border-color:#e0a400; }
+  .st-completada   { background:#e5f6ea; color:#1d6b35; border-color:#2e9b4f; }
+  .st-vencida      { background:#fdecea; color:#a3000b; border-color:#e30613; }
+  .st-cancelada    { background:#f0f0f0; color:#888; border-color:#bbb; text-decoration:line-through; }
+  .leyenda .chip { display:inline-block; margin:0 .3rem 0 0; }
+  .mas { font-size:.7rem; color:#6b7da0; }
+  @media (max-width: 767px) { .cal-wrap { display:none; } }
+  @media (min-width: 768px) { .lista-movil { display:none; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Programación de preventivos</h1>
+    <div class="text-muted small">Planifica, asigna y controla el cumplimiento del mantenimiento preventivo.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'admin:planning_planmantenimiento_changelist' %}"><i class="bi bi-gear me-1"></i>Planes</a>
+    <form method="post" action="{% url 'planning:generar' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Generar próximos 90 días</button>
+    </form>
+  </div>
+</div>
+
+<!-- KPIs del mes -->
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">Programados</div><div class="v">{{ kpis.total }}</div></div></div>
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">Completados</div><div class="v text-success">{{ kpis.completadas }}</div></div></div>
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">Pendientes</div><div class="v text-primary">{{ kpis.pendientes }}</div></div></div>
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">Vencidos</div><div class="v text-danger">{{ kpis.vencidas }}</div></div></div>
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">Cumplimiento</div><div class="v">{% if kpis.cumplimiento is not None %}{{ kpis.cumplimiento }}%{% else %}—{% endif %}</div></div></div>
+  <div class="col-6 col-md-2"><div class="kpi"><div class="l">A tiempo</div><div class="v">{% if kpis.puntualidad is not None %}{{ kpis.puntualidad }}%{% else %}—{% endif %}</div></div></div>
+</div>
+
+<!-- Filtros + navegación -->
+<form method="get" class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2 d-flex flex-wrap align-items-end gap-2">
+    <input type="hidden" name="mes" value="{{ mes_actual }}">
+    <div>
+      <label class="form-label small text-muted mb-0">Técnico</label>
+      <select name="tecnico" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        <option value="sin" {% if f_tecnico == 'sin' %}selected{% endif %}>Sin asignar</option>
+        {% for t in tecnicos %}<option value="{{ t.pk }}" {% if f_tecnico == t.pk|stringformat:'s' %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label small text-muted mb-0">Zona</label>
+      <select name="zona" class="form-select form-select-sm">
+        <option value="">Todas</option>
+        {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label small text-muted mb-0">Equipo</label>
+      <select name="tipo" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+        <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
+      </select>
+    </div>
+    <button class="btn btn-sm btn-outline-primary">Filtrar</button>
+    <div class="ms-auto d-flex align-items-center gap-1">
+      <a class="btn btn-sm btn-light" href="?mes={{ mes_anterior }}&{{ query_filtros }}" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></a>
+      <span class="fw-bold px-2">{{ titulo_mes }}</span>
+      <a class="btn btn-sm btn-light" href="?mes={{ mes_siguiente }}&{{ query_filtros }}" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></a>
+      {% if mes_actual != mes_hoy %}<a class="btn btn-sm btn-link" href="?mes={{ mes_hoy }}&{{ query_filtros }}">Hoy</a>{% endif %}
+    </div>
+  </div>
+</form>
+
+<div class="leyenda small mb-2">
+  <span class="chip st-programada">Programado</span>
+  <span class="chip st-en_ejecucion">En ejecución</span>
+  <span class="chip st-completada">Completado</span>
+  <span class="chip st-vencida">Vencido</span>
+  <span class="chip st-cancelada">Cancelado</span>
+</div>
+
+<!-- Calendario (escritorio) -->
+<div class="cal-wrap shadow-sm mb-4">
+  <table class="table cal mb-0">
+    <thead><tr>{% for d in dias_semana %}<th>{{ d }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for semana in semanas %}
+      <tr>
+        {% for dia in semana %}
+        <td class="{% if not dia.del_mes %}fuera{% endif %} {% if dia.es_hoy %}hoy{% endif %}">
+          <div class="num">{{ dia.fecha.day }}</div>
+          {% for o in dia.ordenes|slice:":4" %}
+          <a class="chip st-{{ o.estado_visual }}" href="{% url 'planning:orden' o.pk %}"
+             title="{{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}">
+            <i class="bi {% if o.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %}"></i>
+            {{ o.tienda.nombre }}
+          </a>
+          {% endfor %}
+          {% if dia.ordenes|length > 4 %}<div class="mas">+{{ dia.ordenes|length|add:"-4" }} más</div>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Lista (móvil) -->
+<div class="lista-movil mb-4">
+  {% for semana in semanas %}{% for dia in semana %}{% if dia.del_mes and dia.ordenes %}
+  <div class="fw-bold small mt-3 {% if dia.es_hoy %}text-primary{% endif %}">{{ dia.fecha|date:"l d" }}</div>
+  {% for o in dia.ordenes %}
+  <a class="chip st-{{ o.estado_visual }} py-2" href="{% url 'planning:orden' o.pk %}">
+    {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}
+  </a>
+  {% endfor %}
+  {% endif %}{% endfor %}{% endfor %}
+</div>
+
+<!-- Backlog de vencidas -->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-bold"><i class="bi bi-exclamation-triangle text-danger me-1"></i>Preventivos vencidos (todos los meses)</div>
+  {% if backlog %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr><th>Programado</th><th>Límite</th><th>Equipo</th><th>Tienda</th><th>Técnico</th><th></th></tr></thead>
+      <tbody>
+        {% for o in backlog %}
+        <tr>
+          <td>{{ o.fecha_programada|date:"d/m/Y" }}</td>
+          <td class="text-danger">{{ o.fecha_limite|date:"d/m/Y" }}</td>
+          <td>{{ o.tipo_equipo }} {{ o.equipo.id_qr }}</td>
+          <td>{{ o.tienda.nombre }}</td>
+          <td>{{ o.tecnico|default:"—" }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-primary py-0" href="{% url 'planning:orden' o.pk %}">Gestionar</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-muted small">No hay preventivos vencidos. 👏</div>
+  {% endif %}
+</div>
+{% endblock %}

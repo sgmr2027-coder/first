@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Mi agenda — SGMR{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h5 mb-0 fw-bold text-secondary">Mi agenda de preventivos</h1>
+      <a href="{% url 'operations:scanner' %}" class="btn btn-primary btn-sm"><i class="bi bi-upc-scan me-1"></i>Escáner</a>
+    </div>
+
+    <div class="row g-2 mb-3 text-center">
+      <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Este mes</div><div class="fw-bold fs-5">{{ kpis.completadas }}/{{ kpis.total }}</div></div></div>
+      <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Vencidos (total)</div><div class="fw-bold fs-5 text-danger">{{ vencidas|length }}</div></div></div>
+      <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Cumpl. del mes</div><div class="fw-bold fs-5">{% if kpis.cumplimiento is not None %}{{ kpis.cumplimiento }}%{% else %}—{% endif %}</div></div></div>
+    </div>
+
+    {% if en_curso %}
+    <h2 class="h6 fw-bold mt-3 text-warning"><i class="bi bi-play-circle me-1"></i>En curso</h2>
+    {% for o in en_curso %}{% include 'planning/_agenda_item.html' with o=o color='warning' %}{% endfor %}
+    {% endif %}
+
+    {% if vencidas %}
+    <h2 class="h6 fw-bold mt-3 text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Vencidos</h2>
+    {% for o in vencidas %}{% include 'planning/_agenda_item.html' with o=o color='danger' %}{% endfor %}
+    {% endif %}
+
+    <h2 class="h6 fw-bold mt-3 text-primary"><i class="bi bi-calendar-check me-1"></i>Para hoy ({{ hoy|date:"d/m" }})</h2>
+    {% for o in hoy_lista %}{% include 'planning/_agenda_item.html' with o=o color='primary' %}
+    {% empty %}<p class="text-muted small">Nada programado para hoy.</p>{% endfor %}
+
+    <h2 class="h6 fw-bold mt-3 text-secondary"><i class="bi bi-calendar-week me-1"></i>Próximos 14 días</h2>
+    {% for o in proximas %}{% include 'planning/_agenda_item.html' with o=o color='secondary' %}
+    {% empty %}<p class="text-muted small">Sin preventivos próximos.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

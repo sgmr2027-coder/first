@@ -1,17 +1,23 @@
 """
 Django settings for SGMR (Sistema de Gestión de Mantenimiento de Racks).
 """
+import sys
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 env = environ.Env(DEBUG=(bool, False))
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 environ.Env.read_env(BASE_DIR / '.env')
 
-SECRET_KEY = env('SECRET_KEY', default='dev-change-me-in-production')
+_SECRET_KEY_DEV = 'dev-change-me-in-production'
+SECRET_KEY = env('SECRET_KEY', default=_SECRET_KEY_DEV)
 DEBUG = env.bool('DEBUG', default=False)
+# En producción la clave por defecto permitiría falsificar sesiones: se exige una real.
+if not DEBUG and SECRET_KEY in ('', _SECRET_KEY_DEV) and 'test' not in sys.argv:
+    raise ImproperlyConfigured('Define SECRET_KEY en el entorno (DEBUG=False).')
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['localhost', '127.0.0.1', '.onrender.com'])
 # Render inyecta RENDER_EXTERNAL_HOSTNAME; añadirlo si existe
 if env('RENDER_EXTERNAL_HOSTNAME', default=''):
@@ -28,6 +34,7 @@ INSTALLED_APPS = [
     'inventory',
     'operations',
     'analytics',
+    'planning',
 ]
 
 MIDDLEWARE = [
@@ -65,7 +72,11 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').exists() else []
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Django 5.1+ ya no lee STATICFILES_STORAGE: se usa STORAGES.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

@@ -139,7 +139,7 @@ class MisIntervencionesViewTest(TestCase):
         )
 
     def _fin_dentro_del_mes(self, dia):
-        ahora = timezone.now()
+        ahora = timezone.localtime()
         inicio_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return inicio_mes + timedelta(days=dia - 1, hours=12)
 
@@ -201,7 +201,7 @@ class MisIntervencionesViewTest(TestCase):
         self.assertEqual(resp.context['intervenciones'], [])
 
     def test_excluye_mes_anterior(self):
-        inicio_mes = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        inicio_mes = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         self._registro_rack(cerrado=True, fin=inicio_mes - timedelta(days=1))
         self._registro_planta(cerrado=True, fin=inicio_mes - timedelta(days=1))
         self.client.login(username='tecnico1', password='testpass123')
@@ -209,7 +209,7 @@ class MisIntervencionesViewTest(TestCase):
         self.assertEqual(resp.context['intervenciones'], [])
 
     def test_excluye_frontera_mes_siguiente(self):
-        inicio_mes = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        inicio_mes = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         mes_siguiente = (inicio_mes + timedelta(days=32)).replace(day=1)
         self._registro_rack(cerrado=True, fin=mes_siguiente)
         self.client.login(username='tecnico1', password='testpass123')
