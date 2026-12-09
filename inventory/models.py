@@ -1,5 +1,58 @@
-from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from . import normalizacion as norm
+
+
+class TipoEquipoMarca(models.TextChoices):
+    RACK = 'rack', 'Racks de refrigeración'
+    PLANTA = 'planta', 'Plantas eléctricas'
+    AMBOS = 'ambos', 'Racks y plantas'
+
+
+class Marca(models.Model):
+    """Catálogo estandarizado de marcas. Lo administra el coordinador; los
+    formularios de registro solo permiten marcas de este listado."""
+    nombre = models.CharField(max_length=100, unique=True, help_text='Se guarda en MAYÚSCULAS.')
+    tipo_equipo = models.CharField(max_length=10, choices=TipoEquipoMarca.choices, default=TipoEquipoMarca.AMBOS,
+                                   verbose_name='Aplica a')
+    activo = models.BooleanField(default=True)
+    creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    creada = models.DateTimeField(auto_now_add=True, null=True)
+
+    class Meta:
+        verbose_name = 'Marca'
+        verbose_name_plural = 'Marcas'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+    def clean(self):
+        self.nombre = norm.texto(self.nombre)
+        if not self.nombre:
+            raise ValidationError({'nombre': 'Escribe el nombre de la marca.'})
+        k = norm.clave(self.nombre)
+        for otra in Marca.objects.exclude(pk=self.pk).only('nombre'):
+            if norm.clave(otra.nombre) == k:
+                raise ValidationError({'nombre': f'Ya existe la marca {otra.nombre}.'})
+
+    def save(self, *args, **kwargs):
+        self.nombre = norm.texto(self.nombre)
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def para(cls, tipo):
+        """Marcas activas que aplican a 'rack' o 'planta'."""
+        return cls.objects.filter(activo=True, tipo_equipo__in=[tipo, TipoEquipoMarca.AMBOS])
+
+
+def validar_marca(marca, tipo):
+    if marca and not Marca.para(tipo).filter(nombre=norm.texto(marca)).exists():
+        raise ValidationError({'marca': f'La marca "{marca}" no está en el listado de marcas. '
+                                        'Pide al coordinador que la agregue.'})
 
 
 class Zona(models.Model):
@@ -47,9 +100,11 @@ class Rack(models.Model):
     id_qr = models.CharField(max_length=100, unique=True, db_index=True,
                              help_text='ID único en el código QR del rack')
     tienda = models.ForeignKey(Tienda, on_delete=models.PROTECT, related_name='racks')
-    marca = models.CharField(max_length=100, blank=True)
+    marca = models.CharField(max_length=100, blank=True, help_text='Del listado de marcas (MAYÚSCULAS).')
     modelo = models.CharField(max_length=100, blank=True)
-    refigerante = models.CharField(max_length=100, blank=True)
+    serie = models.CharField(max_length=100, blank=True, verbose_name='Número de serie')
+    refigerante = models.CharField(max_length=100, blank=True, verbose_name='Refrigerante',
+                                   choices=norm.REFRIGERANTE_CHOICES)
     ubicacion = models.CharField(max_length=200, blank=True,
                                  help_text='Ej: Bodega norte, Pasillo 3')
     compresores_media = models.PositiveSmallIntegerField(default=0,
@@ -57,6 +112,9 @@ class Rack(models.Model):
     compresores_baja = models.PositiveSmallIntegerField(default=0,
                                                         verbose_name='Cantidad compresores baja')
     activo = models.BooleanField(default=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='racks_registrados')
+    registrado_en = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         verbose_name = 'Rack'
@@ -65,6 +123,18 @@ class Rack(models.Model):
 
     def __str__(self):
         return f'{self.id_qr} — {self.tienda.nombre}'
+
+    def clean(self):
+        validar_marca(self.marca, 'rack')
+
+    def save(self, *args, **kwargs):
+        # Estandarización. El código QR solo se normaliza al crear (los ya impresos no se tocan).
+        if self.pk is None:
+            self.id_qr = norm.texto(self.id_qr)
+        self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
+        self.refigerante = norm.refrigerante(self.refigerante)
+        self.ubicacion = norm.frase(self.ubicacion)
+        super().save(*args, **kwargs)
 
     @property
     def total_compresores(self):
@@ -94,6 +164,10 @@ class Compresor(models.Model):
     def __str__(self):
         return f'C{self.numero} ({self.get_temperatura_display()}) — {self.rack.id_qr}'
 
+    def save(self, *args, **kwargs):
+        self.modelo, self.serie = norm.texto(self.modelo), norm.texto(self.serie)
+        super().save(*args, **kwargs)
+
 # ─────────────────────────────────────────────────────────────────────────────
 # PLANTA ELÉCTRICA
 # ─────────────────────────────────────────────────────────────────────────────
@@ -118,6 +192,9 @@ class PlantaElectrica(models.Model):
     ubicacion = models.CharField(max_length=200, blank=True,
                                  help_text='Ej: Patio trasero, Cuarto de máquinas')
     activo = models.BooleanField(default=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='plantas_registradas')
+    registrado_en = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         verbose_name = 'Planta Eléctrica'
@@ -126,6 +203,16 @@ class PlantaElectrica(models.Model):
 
     def __str__(self):
         return f'{self.id_qr} — {self.tienda.nombre}'
+
+    def clean(self):
+        validar_marca(self.marca, 'planta')
+
+    def save(self, *args, **kwargs):
+        if self.pk is None:
+            self.id_qr = norm.texto(self.id_qr)
+        self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
+        self.ubicacion = norm.frase(self.ubicacion)
+        super().save(*args, **kwargs)
 
 
 class RegistroPlanta(models.Model):

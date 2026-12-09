@@ -1,8 +1,11 @@
 from django.urls import path
+
 from . import views
 
 app_name = 'inventory'
-# urlpatterns = [
-#     path('api/rack/<str:id_qr>/', views.rack_by_qr, name='rack_by_qr'),
-# ]
-urlpatterns = []
+urlpatterns = [
+    path('equipos/', views.EquiposView.as_view(), name='equipos'),
+    path('equipos/registrar/', views.RegistrarEquipoView.as_view(), name='registrar'),
+    path('equipos/verificar-codigo/', views.VerificarCodigoView.as_view(), name='verificar_codigo'),
+    path('equipos/marcas/', views.MarcasView.as_view(), name='marcas'),
+]

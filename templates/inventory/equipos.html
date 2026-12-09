@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Equipos registrados — SIGMA{% endblock %}
+
+{% block content %}
+{% include 'inventory/_subnav.html' with activo='equipos' %}
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h1 class="h4 fw-bold mb-0">Equipos registrados</h1>
+  <a class="btn btn-primary btn-sm" href="{% url 'inventory:registrar' %}"><i class="bi bi-plus-circle me-1"></i>Registrar equipo</a>
+</div>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-5"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Buscar código, marca, modelo, serial o tienda"></div>
+  <div class="col-6 col-md-2">
+    <select class="form-select form-select-sm" name="tipo">
+      <option value="">Todos los tipos</option>
+      <option value="rack" {% if f_tipo == 'rack' %}selected{% endif %}>Racks</option>
+      <option value="planta" {% if f_tipo == 'planta' %}selected{% endif %}>Plantas</option>
+    </select>
+  </div>
+  <div class="col-6 col-md-3">
+    <select class="form-select form-select-sm" name="tienda">
+      <option value="">Todas las tiendas</option>
+      {% for t in tiendas %}<option value="{{ t.pk }}" {% if f_tienda == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.nombre }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2 d-grid"><button class="btn btn-outline-primary btn-sm"><i class="bi bi-search me-1"></i>Filtrar</button></div>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Tipo</th><th>Código</th><th>Tienda</th><th>Marca</th><th>Modelo</th><th>Serial</th><th>Detalle</th><th>Registrado por</th></tr>
+      </thead>
+      <tbody>
+        {% for e in pagina %}
+        <tr>
+          <td>{% if e.tipo == 'rack' %}<i class="bi bi-snow text-info"></i> Rack{% else %}<i class="bi bi-lightning-charge text-warning"></i> Planta{% endif %}</td>
+          <td class="fw-semibold">{{ e.id_qr }}</td>
+          <td>{{ e.tienda.nombre }}{% if e.tienda.zona %}<div class="text-muted">{{ e.tienda.zona }}</div>{% endif %}</td>
+          <td>{{ e.marca|default:"—" }}</td>
+          <td>{{ e.modelo|default:"—" }}</td>
+          <td>{{ e.serie|default:"—" }}</td>
+          <td>{% if e.tipo == 'rack' %}{{ e.refigerante|default:"—" }} · {{ e.total_compresores }} comp.{% else %}{% if e.capacidad_kva %}{{ e.capacidad_kva|floatformat:"-2" }} kVA{% else %}—{% endif %}{% endif %}</td>
+          <td>{% if e.registrado_por %}{{ e.registrado_por.get_full_name|default:e.registrado_por.username }}<div class="text-muted">{{ e.registrado_en|date:"d/m/Y" }}</div>{% else %}<span class="text-muted">Carga inicial</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No hay equipos con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if pagina.has_other_pages %}
+<nav class="mt-2 d-flex justify-content-between align-items-center small">
+  <span class="text-muted">{{ pagina.paginator.count }} equipos</span>
+  <div class="btn-group btn-group-sm">
+    {% if pagina.has_previous %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+    <span class="btn btn-outline-secondary disabled">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endblock %}

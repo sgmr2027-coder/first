@@ -18,3 +18,155 @@ def rack_by_qr(request, id_qr):
         'compresores_baja': rack.compresores_baja,
         'total_compresores': rack.total_compresores,
     })
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Registro de equipos (cualquier usuario) y catálogo de marcas (coordinador)
+# ─────────────────────────────────────────────────────────────────────────────
+from django.contrib import messages  # noqa: E402
+from django.contrib.auth.mixins import LoginRequiredMixin  # noqa: E402
+from django.core.paginator import Paginator  # noqa: E402
+from django.db import transaction  # noqa: E402
+from django.db.models import Q  # noqa: E402
+from django.shortcuts import redirect, render  # noqa: E402
+from django.views import View  # noqa: E402
+
+from users.mixins import ProgramadorRequiredMixin  # noqa: E402
+
+from . import normalizacion as norm  # noqa: E402
+from .forms import MarcaForm, PlantaForm, RackForm, buscar_por_qr, leer_compresores  # noqa: E402
+from .models import Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
+
+FORMS = {'rack': RackForm, 'planta': PlantaForm}
+
+
+class EquiposView(LoginRequiredMixin, View):
+    """Listado de equipos registrados (racks y plantas) con búsqueda."""
+
+    def get(self, request):
+        q = norm.frase(request.GET.get('q'))
+        tipo = request.GET.get('tipo', '')
+        tienda = request.GET.get('tienda', '')
+        filas = []
+        for clave, modelo in (('rack', Rack), ('planta', PlantaElectrica)):
+            if tipo and tipo != clave:
+                continue
+            qs = modelo.objects.filter(activo=True).select_related('tienda__zona', 'registrado_por')
+            if tienda.isdigit():
+                qs = qs.filter(tienda_id=tienda)
+            if q:
+                qs = qs.filter(Q(id_qr__icontains=q) | Q(marca__icontains=q) | Q(modelo__icontains=q)
+                               | Q(serie__icontains=q) | Q(tienda__nombre__icontains=q))
+            for e in qs:
+                e.tipo = clave
+                filas.append(e)
+        filas.sort(key=lambda e: (e.registrado_en is None, -(e.registrado_en.timestamp() if e.registrado_en else 0),
+                                  e.tienda.nombre, e.id_qr))
+        pagina = Paginator(filas, 50).get_page(request.GET.get('page'))
+        filtros = request.GET.copy()
+        filtros.pop('page', None)
+        return render(request, 'inventory/equipos.html', {
+            'pagina': pagina, 'q': q, 'f_tipo': tipo, 'f_tienda': tienda,
+            'tiendas': Tienda.objects.order_by('nombre'), 'query_filtros': filtros.urlencode(),
+        })
+
+
+class RegistrarEquipoView(LoginRequiredMixin, View):
+    """Formulario de alta que se adapta al tipo de equipo (rack o planta)."""
+
+    def _render(self, request, tipo, form, compresores=None, errores_compresores=None):
+        return render(request, 'inventory/registrar_equipo.html', {
+            'tipo': tipo, 'form': form,
+            'compresores': compresores or [],
+            'errores_compresores': errores_compresores or [],
+            'puede_agregar_marcas': getattr(request.user, 'puede_programar', False) or request.user.is_superuser,
+        })
+
+    def get(self, request):
+        tipo = request.GET.get('tipo')
+        if tipo not in FORMS:
+            return render(request, 'inventory/registrar_equipo.html', {'tipo': None})
+        initial = {'tienda': request.GET.get('tienda')} if request.GET.get('tienda', '').isdigit() else {}
+        return self._render(request, tipo, FORMS[tipo](initial=initial))
+
+    def post(self, request):
+        tipo = request.POST.get('tipo')
+        if tipo not in FORMS:
+            return redirect('inventory:registrar')
+        form = FORMS[tipo](request.POST)
+        valido = form.is_valid()
+        compresores, errores = [], []
+        if tipo == 'rack':
+            media = form.cleaned_data.get('compresores_media') if valido else _entero(request.POST.get('compresores_media'))
+            baja = form.cleaned_data.get('compresores_baja') if valido else _entero(request.POST.get('compresores_baja'))
+            compresores, errores = leer_compresores(request.POST, media, baja)
+        if not valido or errores:
+            return self._render(request, tipo, form, compresores, errores)
+        with transaction.atomic():
+            # Revalida dentro de la transacción (dos personas registrando el mismo equipo a la vez).
+            if buscar_por_qr(form.cleaned_data['id_qr']):
+                form.add_error('id_qr', 'Ese código acaba de ser registrado por otra persona.')
+                return self._render(request, tipo, form, compresores, errores)
+            equipo = form.save(commit=False)
+            equipo.registrado_por = request.user
+            equipo.full_clean()
+            equipo.save()
+            for c in compresores:
+                Compresor.objects.create(rack=equipo, **c)
+        nombre = 'Rack' if tipo == 'rack' else 'Planta eléctrica'
+        messages.success(request, f'{nombre} {equipo.id_qr} registrado en {equipo.tienda.nombre}.')
+        return redirect(f"{request.path}?tipo={tipo}&tienda={equipo.tienda_id}")
+
+
+def _entero(valor):
+    try:
+        return max(int(valor), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+class VerificarCodigoView(LoginRequiredMixin, View):
+    """GET ?id_qr=… → ¿está libre ese código? (validación mientras se escribe)."""
+
+    def get(self, request):
+        valor = norm.texto(request.GET.get('id_qr'))
+        existente = buscar_por_qr(valor) if valor else None
+        return JsonResponse({
+            'normalizado': valor,
+            'disponible': bool(valor) and existente is None,
+            'mensaje': (f'Ya registrado: {"Rack" if isinstance(existente, Rack) else "Planta"} '
+                        f'{existente.id_qr} en {existente.tienda.nombre}') if existente else '',
+        })
+
+
+class MarcasView(ProgramadorRequiredMixin, View):
+    """Catálogo de marcas: el coordinador agrega, activa o desactiva."""
+
+    def _render(self, request, form):
+        marcas = Marca.objects.all()
+        usos = {}
+        for modelo in (Rack, PlantaElectrica):
+            for nombre in modelo.objects.exclude(marca='').values_list('marca', flat=True):
+                usos[nombre] = usos.get(nombre, 0) + 1
+        for m in marcas:
+            m.equipos = usos.get(m.nombre, 0)
+        return render(request, 'inventory/marcas.html', {'form': form, 'marcas': marcas})
+
+    def get(self, request):
+        return self._render(request, MarcaForm())
+
+    def post(self, request):
+        if request.POST.get('accion') == 'alternar':
+            marca = get_object_or_404(Marca, pk=request.POST.get('marca'))
+            marca.activo = not marca.activo
+            marca.save(update_fields=['activo'])
+            messages.info(request, f'Marca {marca.nombre} {"activada" if marca.activo else "desactivada"}.')
+            return redirect('inventory:marcas')
+        form = MarcaForm(request.POST)
+        if form.is_valid():
+            marca = form.save(commit=False)
+            marca.creada_por = request.user
+            marca.save()
+            messages.success(request, f'Marca {marca.nombre} agregada.')
+            return redirect('inventory:marcas')
+        return self._render(request, form)

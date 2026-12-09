@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% block title %}Registrar equipo — SIGMA{% endblock %}
+
+{% block content %}
+{% include 'inventory/_subnav.html' with activo='registrar' %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <h1 class="h4 fw-bold mb-1">Registrar equipo</h1>
+    <p class="text-muted small mb-3">Los datos se estandarizan al guardar: código, marca, modelo y seriales en <strong>MAYÚSCULAS</strong>.
+      El sistema no deja registrar un equipo que ya existe.</p>
+
+    <div class="row g-2 mb-3">
+      <div class="col-6">
+        <a href="?tipo=rack" class="card text-decoration-none h-100 {% if tipo == 'rack' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3">
+            <i class="bi bi-snow fs-3 {% if tipo == 'rack' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Rack</div><div class="small text-muted">Refrigeración</div>
+          </div>
+        </a>
+      </div>
+      <div class="col-6">
+        <a href="?tipo=planta" class="card text-decoration-none h-100 {% if tipo == 'planta' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3">
+            <i class="bi bi-lightning-charge fs-3 {% if tipo == 'planta' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Planta</div><div class="small text-muted">Eléctrica</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    {% if not tipo %}
+    <div class="alert alert-light border small mb-0"><i class="bi bi-hand-index me-1"></i>Elige el tipo de equipo para ver su formulario.</div>
+    {% else %}
+    <form method="post" class="card border-0 shadow-sm" id="form-equipo" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="tipo" value="{{ tipo }}">
+      <div class="card-body">
+        {% if form.non_field_errors %}<div class="alert alert-danger small">{% for e in form.non_field_errors %}{{ e }}<br>{% endfor %}</div>{% endif %}
+        {% if errores_compresores %}<div class="alert alert-danger small">{% for e in errores_compresores %}{{ e }}<br>{% endfor %}</div>{% endif %}
+
+        <h2 class="h6 fw-bold text-uppercase text-muted small">Ubicación e identificación</h2>
+        <div class="row g-3 mb-3">
+          {% for f in form %}{% if f.name in 'tienda id_qr ubicacion' %}
+          <div class="{% if f.name == 'ubicacion' %}col-12{% else %}col-md-6{% endif %}">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+            {{ f }}
+            {% if f.name == 'id_qr' %}<div id="estado-codigo" class="form-text"></div>{% endif %}
+            {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% elif f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+          </div>
+          {% endif %}{% endfor %}
+        </div>
+
+        <h2 class="h6 fw-bold text-uppercase text-muted small">Datos técnicos</h2>
+        <div class="row g-3">
+          {% for f in form %}{% if f.name not in 'tienda id_qr ubicacion compresores_media compresores_baja' %}
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+            {{ f }}
+            {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+            {% if f.name == 'marca' %}<div class="form-text">¿No está la marca?
+              {% if puede_agregar_marcas %}<a href="{% url 'inventory:marcas' %}" target="_blank">Agrégala al listado</a>.{% else %}Pide al coordinador que la agregue.{% endif %}</div>{% endif %}
+          </div>
+          {% endif %}{% endfor %}
+        </div>
+
+        {% if tipo == 'rack' %}
+        <h2 class="h6 fw-bold text-uppercase text-muted small mt-4">Compresores</h2>
+        <div class="row g-3 mb-2">
+          {% for f in form %}{% if f.name in 'compresores_media compresores_baja' %}
+          <div class="col-6">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+            {{ f }}
+            {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+          </div>
+          {% endif %}{% endfor %}
+        </div>
+        <div class="form-text mb-2">Modelo y serial de cada compresor (opcionales, en MAYÚSCULAS). Un serial no puede repetirse.</div>
+        <div id="compresores"></div>
+        {% endif %}
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <span class="small text-muted"><span class="text-danger">*</span> obligatorio</span>
+        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% else %}planta{% endif %}</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if tipo %}
+{{ compresores|json_script:"compresores-previos" }}
+<script>
+(function () {
+  // Mayúsculas mientras se escribe.
+  document.querySelectorAll('#form-equipo .text-uppercase').forEach(function (el) {
+    el.addEventListener('input', function () {
+      var p = el.selectionStart; el.value = el.value.toUpperCase(); try { el.setSelectionRange(p, p); } catch (e) {}
+    });
+  });
+
+  // Aviso inmediato si el código ya existe.
+  var codigo = document.getElementById('id_id_qr'), estado = document.getElementById('estado-codigo'), t;
+  if (codigo) codigo.addEventListener('input', function () {
+    clearTimeout(t);
+    var v = codigo.value.trim();
+    if (!v) { estado.textContent = ''; return; }
+    t = setTimeout(function () {
+      fetch('{% url "inventory:verificar_codigo" %}?id_qr=' + encodeURIComponent(v))
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          estado.className = 'form-text ' + (d.disponible ? 'text-success' : 'text-danger fw-semibold');
+          estado.innerHTML = d.disponible ? '<i class="bi bi-check-circle"></i> Código disponible: ' + d.normalizado
+                                          : '<i class="bi bi-x-circle"></i> ' + d.mensaje;
+        });
+    }, 350);
+  });
+
+  // Filas de compresores según las cantidades.
+  var cont = document.getElementById('compresores');
+  if (!cont) return;
+  var previos = {};
+  JSON.parse(document.getElementById('compresores-previos').textContent).forEach(function (c) { previos[c.numero] = c; });
+  var media = document.getElementById('id_compresores_media'), baja = document.getElementById('id_compresores_baja');
+  function valor(n) { var x = parseInt(n.value, 10); return isNaN(x) || x < 0 ? 0 : Math.min(x, 20); }
+  function pintar() {
+    // Conserva lo escrito al cambiar las cantidades.
+    cont.querySelectorAll('input').forEach(function (i) {
+      var m = i.name.match(/^comp-(\d+)-(modelo|serie)$/);
+      if (m) { previos[m[1]] = previos[m[1]] || {}; previos[m[1]][m[2]] = i.value; }
+    });
+    var nm = valor(media), nb = valor(baja), html = '';
+    for (var n = 1; n <= nm + nb; n++) {
+      var p = previos[n] || {}, temp = n <= nm ? 'Media' : 'Baja';
+      html += '<div class="row g-2 align-items-center mb-2">' +
+        '<div class="col-3 col-md-2 small fw-semibold">C' + n + ' <span class="badge ' + (n <= nm ? 'bg-info-subtle text-info-emphasis' : 'bg-primary-subtle text-primary-emphasis') + '">' + temp + '</span></div>' +
+        '<div class="col"><input class="form-control form-control-sm text-uppercase" name="comp-' + n + '-modelo" placeholder="Modelo" value="' + (p.modelo || '').replace(/"/g, '&quot;') + '"></div>' +
+        '<div class="col"><input class="form-control form-control-sm text-uppercase" name="comp-' + n + '-serie" placeholder="Serial" value="' + (p.serie || '').replace(/"/g, '&quot;') + '"></div></div>';
+    }
+    cont.innerHTML = html || '<div class="small text-muted">Indica cuántos compresores tiene el rack.</div>';
+    cont.querySelectorAll('input').forEach(function (el) {
+      el.addEventListener('input', function () { el.value = el.value.toUpperCase(); });
+    });
+  }
+  media.addEventListener('input', pintar); baja.addEventListener('input', pintar);
+  pintar();
+})();
+</script>
+{% endif %}
+{% endblock %}

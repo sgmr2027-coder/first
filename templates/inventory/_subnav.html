@@ -1,0 +1,7 @@
+<ul class="nav nav-pills small mb-3 gap-1">
+  <li class="nav-item"><a class="nav-link {% if activo == 'equipos' %}active{% endif %}" href="{% url 'inventory:equipos' %}"><i class="bi bi-hdd-stack me-1"></i>Equipos registrados</a></li>
+  <li class="nav-item"><a class="nav-link {% if activo == 'registrar' %}active{% endif %}" href="{% url 'inventory:registrar' %}"><i class="bi bi-plus-circle me-1"></i>Registrar equipo</a></li>
+  {% if user.puede_programar or user.is_superuser %}
+  <li class="nav-item"><a class="nav-link {% if activo == 'marcas' %}active{% endif %}" href="{% url 'inventory:marcas' %}"><i class="bi bi-tags me-1"></i>Marcas</a></li>
+  {% endif %}
+</ul>

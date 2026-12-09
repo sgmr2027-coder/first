@@ -1,8 +1,16 @@
 from django.contrib import admin
 from .models import (
-    Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
+    Marca, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
     AsignacionTecnico,
 )
+
+
+@admin.register(Marca)
+class MarcaAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'tipo_equipo', 'activo', 'creada_por', 'creada')
+    list_filter = ('tipo_equipo', 'activo')
+    search_fields = ('nombre',)
+    readonly_fields = ('creada_por', 'creada')
 
 
 @admin.register(Zona)
@@ -45,16 +53,18 @@ class CompresorInline(admin.TabularInline):
 
 @admin.register(Rack)
 class RackAdmin(admin.ModelAdmin):
-    list_display = ('id_qr', 'tienda', 'marca', 'refigerante', 'ubicacion', 'compresores_media', 'compresores_baja', 'activo')
-    list_filter = ('tienda', 'activo')
-    search_fields = ('id_qr', 'marca', 'tienda__nombre')
+    list_display = ('id_qr', 'tienda', 'marca', 'modelo', 'serie', 'refigerante', 'compresores_media', 'compresores_baja', 'activo', 'registrado_por')
+    list_filter = ('marca', 'refigerante', 'activo', 'tienda')
+    search_fields = ('id_qr', 'marca', 'modelo', 'serie', 'tienda__nombre')
+    readonly_fields = ('registrado_por', 'registrado_en')
     inlines = [CompresorInline]
 
 
 @admin.register(PlantaElectrica)
 class PlantaElectricaAdmin(admin.ModelAdmin):
-    list_display = ('id_qr', 'tienda', 'marca', 'modelo', 'capacidad_kva', 'ubicacion', 'activo')
-    list_filter = ('activo', 'tienda')
+    list_display = ('id_qr', 'tienda', 'marca', 'modelo', 'serie', 'capacidad_kva', 'ubicacion', 'activo', 'registrado_por')
+    list_filter = ('marca', 'activo', 'tienda')
+    readonly_fields = ('registrado_por', 'registrado_en')
     search_fields = ('id_qr', 'marca', 'modelo', 'serie')
     list_editable = ('activo',)
 
