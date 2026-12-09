@@ -8,7 +8,7 @@
 </style>
 {% endblock %}
 
-{% block title %}Ingreso | SGMR Olímpica{% endblock %}
+{% block title %}Ingreso | SIGMA · Mantenimiento Olímpica{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center align-items-center" style="min-height: 70vh;">
@@ -19,7 +19,11 @@
             <div class="card-body p-5">
                 <div class="text-center mb-4">
                     <img src="{% static 'image/logo_olimpica.jpg' %}" alt="Logo Olímpica" class="img-fluid" style="max-height: 80px;" onerror="this.style.display='none'">
-                    <h4 class="mt-3 fw-bold text-secondary">Monitoreo y Reparación de Activos</h4>
+                    <div class="d-flex align-items-center justify-content-center gap-2 mt-3">
+                        <img src="{% static 'icons/sigma-logo.svg' %}" alt="" width="40" height="40">
+                        <span class="h3 fw-bold mb-0" style="color:#175aa5; letter-spacing:.06em;">SIGMA</span>
+                    </div>
+                    <p class="fw-semibold text-secondary small mb-0 mt-1">Sistema Integral de Gestión de Mantenimiento de Activos</p>
                     <p class="text-muted small">Dirección de Ingeniería y Mantenimiento</p>
                 </div>
 

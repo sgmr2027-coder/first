@@ -1,10 +1,14 @@
 """
-URL configuration for SGMR.
+URL configuration for SIGMA.
 """
 from django.contrib import admin
 from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import path, include
+
+admin.site.site_header = 'SIGMA · Administración'
+admin.site.site_title = 'SIGMA'
+admin.site.index_title = 'Mantenimiento Olímpica'
 
 urlpatterns = [
     # Navegadores y el admin piden /favicon.ico directamente.

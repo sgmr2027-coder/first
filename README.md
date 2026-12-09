@@ -1,4 +1,7 @@
-# SGMR — Sistema de Gestión de Mantenimiento de Racks
+# SIGMA — Sistema Integral de Gestión de Mantenimiento de Activos
+
+> Antes llamado SGMR (Sistema de Gestión de Mantenimiento de Racks). El repositorio y la configuración
+> técnica conservan el nombre `SGMR`; el nombre visible para los usuarios es **SIGMA**.
 
 Aplicación web **móvil-first** para técnicos de refrigeración: registro en tiempo real de mantenimientos, trazabilidad y cálculo de MTTR.
 
@@ -107,6 +110,29 @@ para no castigar lo que aún está en plazo. Avance = completados ÷ todo lo pro
 
 `build.sh` ejecuta `python manage.py generar_programacion` en cada deploy para extender los planes
 existentes a 90 días. Datos de prueba en local (solo `DEBUG=True`): `python manage.py datos_demo`.
+
+## Registro de equipos
+
+Cualquier usuario (técnico, coordinador, jefe) registra equipos en **Equipos → Registrar equipo**
+(`/equipos/registrar/`). El formulario cambia según el tipo:
+
+- **Rack:** tienda, código QR, marca, modelo, serial (opcional), refrigerante, ubicación y cantidad de
+  compresores de media y baja, con modelo y serial de cada compresor.
+- **Planta eléctrica:** tienda, código QR, marca, modelo, serial y capacidad (kVA), todos obligatorios, y ubicación.
+
+Estandarización (`inventory/normalizacion.py`):
+
+- Código, marca, modelo y seriales se guardan en **MAYÚSCULAS** y sin espacios sobrantes.
+- El refrigerante se elige de una lista estándar (R-404A, R-744…); escrituras como `r404a` se llevan a `R-404A`.
+- La marca se elige del **listado de marcas**, que administran los coordinadores en `/equipos/marcas/`.
+
+No se pueden repetir equipos:
+
+- El código QR es único entre racks y plantas, sin importar guiones, espacios o mayúsculas.
+- No se repite un serial de la misma marca ni el serial de un compresor.
+- Sin serial, la misma tienda, marca, modelo y ubicación se toma como el mismo equipo.
+
+La migración `inventory.0007` estandarizó los datos existentes y armó el listado inicial de marcas.
 
 ## Pruebas
 

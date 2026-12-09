@@ -19,7 +19,7 @@ ROLES_GESTION = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL, Rol.JEFE)
 
 
 class Tecnico(AbstractUser):
-    """Usuario de SGMR (técnico, coordinador, coordinador transversal o jefe).
+    """Usuario de SIGMA (técnico, coordinador, coordinador transversal o jefe).
     Solo usuarios activos pueden hacer login."""
     rol = models.CharField(max_length=30, choices=Rol.choices, default=Rol.TECNICO)
     activo = models.BooleanField(default=True)

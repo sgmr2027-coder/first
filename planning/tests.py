@@ -630,7 +630,7 @@ class HistorialVisitasReportesTest(Base):
 class LogoTest(TestCase):
     def test_logo_en_paginas_y_favicon(self):
         resp = self.client.get(reverse('users:login'))
-        self.assertContains(resp, 'icons/sgmr-logo.svg')
+        self.assertContains(resp, 'icons/sigma-logo.svg')
         self.assertContains(resp, 'rel="manifest"')
         resp = self.client.get('/favicon.ico')
         self.assertEqual(resp.status_code, 301)

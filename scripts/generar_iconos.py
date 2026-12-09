@@ -1,5 +1,5 @@
 # Regenera los PNG/ICO del logo: python scripts/generar_iconos.py static/icons
-"""Dibuja el logo SGMR (mismo diseño que sgmr-logo.svg) en PNG/ICO con Pillow."""
+"""Dibuja el logo SIGMA (mismo diseño que static/icons/sigma-logo.svg) en PNG/ICO con Pillow."""
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw

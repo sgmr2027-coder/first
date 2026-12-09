@@ -5,9 +5,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}SGMR{% endblock %}</title>
+  <title>{% block title %}SIGMA · Mantenimiento Olímpica{% endblock %}</title>
   <!-- Logo de la app (pestaña del navegador y acceso directo en el celular) -->
-  <link rel="icon" href="{% static 'icons/sgmr-logo.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'icons/sigma-logo.svg' %}" type="image/svg+xml">
   <link rel="icon" href="{% static 'icons/favicon-32.png' %}" sizes="32x32" type="image/png">
   <link rel="icon" href="{% static 'icons/favicon-16.png' %}" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
@@ -53,8 +53,8 @@
     <div class="container-fluid">
       <a class="navbar-brand d-flex align-items-center"
         href="{% url user.pagina_inicio %}">
-        <img src="{% static 'image/logo-olimpica2.png' %}" alt="SGMR" style="height: 35px;"
-          onerror="this.style.display='none'; var s=document.createElement('span'); s.textContent='SGMR'; this.parentNode.appendChild(s);">
+        <img src="{% static 'image/logo-olimpica2.png' %}" alt="SIGMA · Mantenimiento Olímpica" style="height: 35px;"
+          onerror="this.style.display='none'; var s=document.createElement('span'); s.textContent='SIGMA'; this.parentNode.appendChild(s);">
       </a>
       <span class="navbar-text text-white position-absolute start-50 translate-middle-x d-none d-lg-inline">
         {{ user.get_full_name|default:user.nombre_completo }}
@@ -67,11 +67,13 @@
         {% if user.puede_definir_frecuencias %}
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:frecuencias' %}"><i class="bi bi-sliders me-1"></i>Frecuencias</a>
         {% endif %}
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'inventory:equipos' %}"><i class="bi bi-hdd-stack me-1"></i>Equipos</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'analytics:dashboard' %}">Reportes</a>
         {% else %}
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'operations:scanner' %}">Inicio</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'planning:mi_agenda' %}"><i class="bi bi-calendar-check me-1"></i>Mi agenda</a>
         <a class="btn btn-outline-light btn-sm me-2" href="{% url 'operations:mis_intervenciones' %}">Tiendas del mes</a>
+        <a class="btn btn-outline-light btn-sm me-2" href="{% url 'inventory:registrar' %}"><i class="bi bi-plus-circle me-1"></i>Registrar equipo</a>
         {% endif %}
         <form action="{% url 'users:logout' %}" method="post" style="display:inline;">
           {% csrf_token %}

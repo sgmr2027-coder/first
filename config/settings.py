@@ -1,5 +1,6 @@
 """
-Django settings for SGMR (Sistema de Gestión de Mantenimiento de Racks).
+Django settings for SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos).
+El proyecto y el repositorio conservan el nombre técnico "SGMR".
 """
 import sys
 from pathlib import Path
