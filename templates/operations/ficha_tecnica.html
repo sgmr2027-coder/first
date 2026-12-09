@@ -13,13 +13,19 @@
         <p><strong>Compresores:</strong> Media {{ rack.compresores_media }}, Baja {{ rack.compresores_baja }}</p>
       </div>
     </div>
+    {% if preventivo %}
+    <div class="alert {% if preventivo.orden %}alert-success{% elif preventivo.exige %}alert-warning{% else %}alert-info{% endif %} small py-2">
+      <i class="bi {% if preventivo.orden %}bi-calendar-check{% else %}bi-info-circle{% endif %} me-1"></i>{{ preventivo.mensaje }}
+    </div>
+    {% endif %}
     <p class="mb-2">Selecciona el tipo de actividad (se inicia el cronómetro):</p>
     <form method="post" action="{% url 'operations:iniciar' rack_id=rack.pk %}">
       {% csrf_token %}
       <div class="d-grid gap-2">
         {% for value, label in tipos %}
-          <button type="submit" name="tipo_actividad" value="{{ value }}" class="btn btn-primary btn-tipo">
-            {{ label }}
+          <button type="submit" name="tipo_actividad" value="{{ value }}" class="btn btn-primary btn-tipo"
+            {% if value == 'preventivo' and not preventivo.permitido %}disabled title="No hay preventivo programado"{% endif %}>
+            {{ label }}{% if value == 'preventivo' and preventivo.orden %} · {{ preventivo.orden.ticket }}{% endif %}
           </button>
         {% endfor %}
       </div>

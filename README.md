@@ -79,6 +79,14 @@ El rol de cada usuario se asigna en el admin de Django (*Usuarios*).
 - **Frecuencia obligatoria**: si el jefe definió "racks → mensual", no se puede crear ni editar un plan de rack
   con otra frecuencia (ni desde la app ni desde el admin). Al cambiar la regla, el jefe puede ajustar de una vez
   los planes existentes que no cumplan.
+- **Dos veces al mes**: regla inicial para racks y plantas (frecuencia "Dos veces al mes": el día de inicio y
+  15 días después, siempre dentro del mismo mes). Los planes existentes con otra frecuencia aparecen como
+  "fuera de regla" hasta que el jefe los ajuste.
+- **Solo lo programado desde el 1 de enero de 2027**: hasta esa fecha el técnico puede hacer un preventivo cuando
+  quiera; desde entonces solo si el equipo tiene un preventivo programado en su ventana (fecha ± tolerancia).
+  Correctivos y emergencias no cambian. La fecha se cambia con la variable `PREVENTIVO_SOLO_PROGRAMADO_DESDE`.
+- **Reportes → Cumplimiento por zona y por técnico** se calcula con los preventivos programados (completados vs.
+  los que ya debían hacerse); sin fechas usa el mes en curso.
 - **Técnico obligatorio**: el coordinador elige quién hará cada preventivo. Cambiarlo **conserva el ticket**.
 - **Ticket MP-T**: consecutivo único (`MP-T000001`, …) asignado de forma atómica. Los preventivos cancelados
   o reemplazados conservan su ticket, así el consecutivo no tiene huecos.

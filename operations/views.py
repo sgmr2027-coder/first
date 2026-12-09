@@ -111,6 +111,7 @@ class FichaTecnicaView(TecnicoRequiredMixin, View):
         return render(request, 'operations/ficha_tecnica.html', {
             'rack': rack,
             'tipos': TipoActividad.choices,
+            'preventivo': programacion.estado_preventivo(rack),
         })
  
  
@@ -121,6 +122,11 @@ class IniciarActividadView(TecnicoRequiredMixin, View):
         tipo = request.POST.get('tipo_actividad')
         if not tipo:
             return redirect('operations:ficha', rack_id=rack_id)
+        preventivo = programacion.estado_preventivo(rack)
+        if tipo == TipoActividad.PREVENTIVO and not preventivo['permitido']:
+            return render(request, 'operations/ficha_tecnica.html', {
+                'rack': rack, 'tipos': TipoActividad.choices, 'preventivo': preventivo, 'error': preventivo['mensaje'],
+            })
         try:
             registro = iniciar_actividad(request.user, rack, tipo)
             programacion.vincular_inicio_rack(registro)
@@ -129,6 +135,7 @@ class IniciarActividadView(TecnicoRequiredMixin, View):
             return render(request, 'operations/ficha_tecnica.html', {
                 'rack': rack,
                 'tipos': TipoActividad.choices,
+                'preventivo': preventivo,
                 'error': str(e),
             })
  
@@ -270,6 +277,7 @@ class FichaPlantaView(TecnicoRequiredMixin, View):
         return render(request, 'operations/ficha_planta.html', {
             'planta': planta,
             'ultimo_registro': ultimo_registro,
+            'preventivo': programacion.estado_preventivo(planta),
         })
  
  
@@ -283,6 +291,14 @@ class IniciarRevisionPlantaView(TecnicoRequiredMixin, View):
             planta=planta, tecnico=request.user, cerrado=False
         ).order_by('-hora_inicio').first()
         if registro is None:
+            preventivo = programacion.estado_preventivo(planta)
+            if not preventivo['permitido']:
+                return render(request, 'operations/ficha_planta.html', {
+                    'planta': planta,
+                    'ultimo_registro': planta.registros.order_by('-fecha').first(),
+                    'preventivo': preventivo,
+                    'error': preventivo['mensaje'],
+                })
             registro = RegistroPlanta.objects.create(
                 planta=planta,
                 tecnico=request.user,

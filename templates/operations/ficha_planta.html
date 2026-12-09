@@ -50,12 +50,16 @@
     <div class="card shadow-sm border-0 bg-light">
       <div class="card-body text-center p-4">
         <h5 class="fw-bold mb-3">Iniciar Revisión Mensual</h5>
-        <p class="text-muted small mb-4">Se iniciará el cronómetro y se creará un nuevo registro de revisión para esta planta.</p>
+        <p class="text-muted small mb-3">Se iniciará el cronómetro y se creará un nuevo registro de revisión para esta planta.</p>
+        {% if error %}<div class="alert alert-danger small">{{ error }}</div>{% elif preventivo %}
+        <div class="alert {% if preventivo.orden %}alert-success{% elif preventivo.exige %}alert-warning{% else %}alert-info{% endif %} small py-2 text-start">
+          <i class="bi {% if preventivo.orden %}bi-calendar-check{% else %}bi-info-circle{% endif %} me-1"></i>{{ preventivo.mensaje }}
+        </div>{% endif %}
         
         <form method="post" action="{% url 'operations:iniciar_planta' planta_id=planta.pk %}">
           {% csrf_token %}
           <div class="d-grid gap-2">
-            <button type="submit" class="btn btn-primary py-3 fw-bold">
+            <button type="submit" class="btn btn-primary py-3 fw-bold" {% if not preventivo.permitido %}disabled{% endif %}>
               <i class="bi bi-play-fill me-1"></i> INICIAR REVISIÓN MENSUAL
             </button>
           </div>

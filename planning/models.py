@@ -57,6 +57,7 @@ def reservar_tickets(cantidad, prefijo=PREFIJO_TICKET):
 class Frecuencia(models.TextChoices):
     SEMANAL = 'semanal', 'Semanal'
     QUINCENAL = 'quincenal', 'Quincenal (cada 14 días)'
+    DOS_POR_MES = 'dos_por_mes', 'Dos veces al mes'
     MENSUAL = 'mensual', 'Mensual'
     BIMESTRAL = 'bimestral', 'Bimestral'
     TRIMESTRAL = 'trimestral', 'Trimestral'
@@ -64,10 +65,11 @@ class Frecuencia(models.TextChoices):
     ANUAL = 'anual', 'Anual'
 
 
-# Paso de cada frecuencia: ('dias', n) o ('meses', n)
+# Paso de cada frecuencia: ('dias', n), ('meses', n) o ('medio_mes', 1)
 PASO_FRECUENCIA = {
     Frecuencia.SEMANAL: ('dias', 7),
     Frecuencia.QUINCENAL: ('dias', 14),
+    Frecuencia.DOS_POR_MES: ('medio_mes', 1),
     Frecuencia.MENSUAL: ('meses', 1),
     Frecuencia.BIMESTRAL: ('meses', 2),
     Frecuencia.TRIMESTRAL: ('meses', 3),

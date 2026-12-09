@@ -4,6 +4,8 @@ Django settings for SGMR (Sistema de Gestión de Mantenimiento de Racks).
 import sys
 from pathlib import Path
 
+from datetime import date
+
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
@@ -66,6 +68,11 @@ LOGOUT_REDIRECT_URL = 'users:login'
 
 LANGUAGE_CODE = 'es-co'
 TIME_ZONE = 'America/Bogota'
+
+# Desde esta fecha, un preventivo (rack o planta) solo se puede iniciar si el
+# equipo tiene un preventivo programado en su ventana (fecha ± tolerancia).
+# Antes de esa fecha se permite hacerlo cuando sea. Formato AAAA-MM-DD.
+PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
 USE_I18N = True
 USE_TZ = True
 

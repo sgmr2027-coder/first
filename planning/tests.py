@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -25,6 +25,8 @@ class Base(TestCase):
         self.tecnico = User.objects.create_user(username='tec', password='x', rol=Rol.TECNICO)
         self.otro = User.objects.create_user(username='tec2', password='x', rol=Rol.TECNICO)
         self.supervisor = User.objects.create_user(username='sup', password='x', rol=Rol.COORDINADOR)
+        # La migración 0006 deja la regla "dos veces al mes"; cada prueba parte sin reglas.
+        PoliticaFrecuencia.objects.all().delete()
 
     def plan(self, **kw):
         datos = dict(rack=self.rack, frecuencia=Frecuencia.MENSUAL, fecha_inicio=date(2027, 1, 4),
@@ -502,3 +504,95 @@ class CumplimientoDashboardTest(Base):
         por_tecnico = {f['nombre']: f['cumplimiento'] for f in resp.context['por_tecnico']}
         self.assertEqual(por_tecnico, {'tec': 100.0, 'tec2': 0.0})
         self.assertEqual(resp.context['por_tecnico'][0]['nombre'], 'tec2')  # peor primero
+
+
+class DosVecesAlMesTest(Base):
+    def test_dos_por_mes_calendario(self):
+        plan = self.plan(frecuencia=Frecuencia.DOS_POR_MES, fecha_inicio=date(2027, 1, 5))
+        fechas = [services.fecha_ocurrencia(plan, n) for n in range(4)]
+        self.assertEqual(fechas, [date(2027, 1, 5), date(2027, 1, 20), date(2027, 2, 5), date(2027, 2, 20)])
+
+    def test_dos_por_mes_no_se_sale_del_mes(self):
+        plan = self.plan(frecuencia=Frecuencia.DOS_POR_MES, fecha_inicio=date(2027, 1, 20))
+        fechas = [services.fecha_ocurrencia(plan, n) for n in range(4)]
+        self.assertEqual(fechas, [date(2027, 1, 20), date(2027, 1, 31), date(2027, 2, 20), date(2027, 2, 28)])
+
+    def test_generacion_dos_por_mes_idempotente_desde_mitad(self):
+        self.plan(frecuencia=Frecuencia.DOS_POR_MES, fecha_inicio=date(2026, 11, 3))
+        services.generar_ordenes(dias=60, hoy=date(2027, 1, 10))
+        fechas = list(OrdenPreventiva.objects.order_by('fecha_programada').values_list('fecha_programada', flat=True))
+        self.assertEqual(fechas, [date(2027, 1, 18), date(2027, 2, 3), date(2027, 2, 18), date(2027, 3, 3)])
+        self.assertEqual(services.generar_ordenes(dias=60, hoy=date(2027, 1, 10)), 0)
+
+    def test_migracion_deja_regla_dos_por_mes(self):
+        from importlib import import_module
+        from django.apps import apps
+        import_module('planning.migrations.0006_frecuencia_dos_por_mes').regla_dos_por_mes(apps, None)
+        self.assertEqual(services.frecuencia_obligatoria('rack'), Frecuencia.DOS_POR_MES)
+        self.assertEqual(services.frecuencia_obligatoria('planta'), Frecuencia.DOS_POR_MES)
+
+
+class SoloProgramadoTest(Base):
+    """Desde la fecha de corte, el preventivo solo se inicia si está programado."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.login(username='tec', password='x')
+
+    @override_settings(PREVENTIVO_SOLO_PROGRAMADO_DESDE=date(2099, 1, 1))
+    def test_antes_del_corte_se_permite_sin_programacion(self):
+        self.client.post(reverse('operations:iniciar', args=[self.rack.pk]), {'tipo_actividad': TipoActividad.PREVENTIVO})
+        self.assertEqual(RegistroActividad.objects.count(), 1)
+
+    @override_settings(PREVENTIVO_SOLO_PROGRAMADO_DESDE=date(2000, 1, 1))
+    def test_despues_del_corte_bloquea_sin_programacion(self):
+        resp = self.client.post(reverse('operations:iniciar', args=[self.rack.pk]),
+                                {'tipo_actividad': TipoActividad.PREVENTIVO})
+        self.assertContains(resp, 'no tiene un preventivo programado')
+        self.assertEqual(RegistroActividad.objects.count(), 0)
+        # Correctivos y emergencias no dependen de la programación.
+        self.client.post(reverse('operations:iniciar', args=[self.rack.pk]), {'tipo_actividad': TipoActividad.CORRECTIVO})
+        self.assertEqual(RegistroActividad.objects.count(), 1)
+
+    @override_settings(PREVENTIVO_SOLO_PROGRAMADO_DESDE=date(2000, 1, 1))
+    def test_despues_del_corte_permite_si_esta_programado(self):
+        orden = services.crear_orden_puntual(self.rack, timezone.localdate(), self.supervisor, tecnico=self.tecnico)
+        resp = self.client.get(reverse('operations:ficha', args=[self.rack.pk]))
+        self.assertContains(resp, orden.ticket)
+        self.client.post(reverse('operations:iniciar', args=[self.rack.pk]), {'tipo_actividad': TipoActividad.PREVENTIVO})
+        orden.refresh_from_db()
+        self.assertEqual(orden.estado, EstadoOrden.EN_EJECUCION)
+
+    @override_settings(PREVENTIVO_SOLO_PROGRAMADO_DESDE=date(2000, 1, 1))
+    def test_planta_sin_programacion_bloqueada(self):
+        resp = self.client.post(reverse('operations:iniciar_planta', args=[self.planta.pk]))
+        self.assertContains(resp, 'no tiene un preventivo programado')
+        self.assertEqual(RegistroPlanta.objects.count(), 0)
+
+
+class ReportesCumplimientoTest(Base):
+    def test_zona_y_tecnico_salen_de_la_programacion(self):
+        from inventory.models import Zona
+        self.tienda.zona = Zona.objects.create(nombre='Costa 1 - Norte')
+        self.tienda.save()
+        hoy = timezone.localdate()
+        pasada = hoy.replace(day=1)
+        if pasada >= hoy - timedelta(days=3):
+            pasada = hoy - timedelta(days=4)  # que ya esté vencida (tolerancia 3)
+        hecha = OrdenPreventiva.objects.create(rack=self.rack, tienda=self.tienda, tecnico=self.tecnico,
+                                               fecha_original=pasada, fecha_programada=pasada)
+        hecha.estado = EstadoOrden.COMPLETADA
+        hecha.completada_en = timezone.now()
+        hecha.save()
+        OrdenPreventiva.objects.create(planta=self.planta, tienda=self.tienda, tecnico=self.otro,
+                                       fecha_original=pasada, fecha_programada=pasada)
+        self.client.login(username='sup', password='x')
+        resp = self.client.get(reverse('analytics:dashboard'), {
+            'fecha_inicio': pasada.isoformat(), 'fecha_fin': hoy.isoformat()})
+        zona = resp.context['cobertura_por_zona'][0]
+        self.assertEqual((zona['zona'], zona['racks_hechos'], zona['racks_total'], zona['racks_pct']),
+                         ('Costa 1 - Norte', 1, 1, 100.0))
+        self.assertEqual((zona['plantas_hechos'], zona['plantas_total'], zona['plantas_pct']), (0, 1, 0.0))
+        tecnicos = {str(t['tecnico']): (t['racks_programados'], t['plantas_programados'])
+                    for t in resp.context['cobertura_por_tecnico']}
+        self.assertEqual(tecnicos, {'tec': (1, 0), 'tec2': (0, 1)})

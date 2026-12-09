@@ -582,10 +582,10 @@
   <div class="section-header-bar">
     <div class="d-flex align-items-center gap-2">
       <div class="section-header-icon"><i class="bi bi-pie-chart-fill"></i></div>
-      <span class="section-header-title">Cobertura de Preventivos por PDV</span>
+      <span class="section-header-title">Cumplimiento de la Programación de Preventivos</span>
     </div>
     <span style="font-size:11px;color:rgba(255,255,255,.8);font-weight:600;">
-      % de puntos de venta con preventivo realizado
+      Completados vs. programados por los coordinadores · {{ cobertura_desde|date:"d/m/Y" }} – {{ cobertura_hasta|date:"d/m/Y" }}
     </span>
   </div>
   <div class="gold-accent-line"></div>
@@ -595,17 +595,17 @@
     <div class="row g-3">
       <div class="col-12 col-md-6">
         <div class="cov-card racks">
-          <div class="cov-label"><i class="bi bi-hdd-stack"></i> Racks — Total PDVs</div>
+          <div class="cov-label"><i class="bi bi-hdd-stack"></i> Racks — Cumplimiento</div>
           <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
-          <div class="cov-sub">{{ cobertura_global.racks.hechos }} de {{ cobertura_global.racks.total }} PDVs con preventivo realizado</div>
+          <div class="cov-sub">{{ cobertura_global.racks.hechos }} completados de {{ cobertura_global.racks.total }} que ya debían hacerse · {{ cobertura_global.racks.programados }} programados{% if cobertura_global.racks.en_plazo %} ({{ cobertura_global.racks.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.racks.vencidos %} · <b style="color:#c62828">{{ cobertura_global.racks.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.racks.pct|default:0|unlocalize }}%;"></span></div>
         </div>
       </div>
       <div class="col-12 col-md-6">
         <div class="cov-card plantas">
-          <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas — Total PDVs</div>
+          <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas — Cumplimiento</div>
           <div class="cov-pct">{{ cobertura_global.plantas.pct|default:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
-          <div class="cov-sub">{{ cobertura_global.plantas.hechos }} de {{ cobertura_global.plantas.total }} PDVs con preventivo realizado</div>
+          <div class="cov-sub">{{ cobertura_global.plantas.hechos }} completados de {{ cobertura_global.plantas.total }} que ya debían hacerse · {{ cobertura_global.plantas.programados }} programados{% if cobertura_global.plantas.en_plazo %} ({{ cobertura_global.plantas.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.plantas.vencidos %} · <b style="color:#c62828">{{ cobertura_global.plantas.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.plantas.pct|default:0|unlocalize }}%;"></span></div>
         </div>
       </div>
@@ -644,14 +644,14 @@
             {% for z in cobertura_por_zona %}
             <tr>
               <td><span class="zona-pill"><i class="bi bi-geo-alt-fill me-1"></i>{{ z.zona }}</span></td>
-              <td style="font-size:12px;color:var(--gray-500);">{{ z.racks_hechos }} / {{ z.racks_total }} PDVs</td>
+              <td style="font-size:12px;color:var(--gray-500);">{% if z.racks_programados %}{{ z.racks_hechos }} / {{ z.racks_total }} exigibles<br><span style="font-size:11px;">{{ z.racks_programados }} programados{% if z.racks_vencidos %} · {{ z.racks_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}</td>
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar racks"><span style="width:{{ z.racks_pct|default:0|unlocalize }}%;"></span></span>
                   <span class="pct-num">{{ z.racks_pct|default:"—" }}{% if z.racks_pct != None %}%{% endif %}</span>
                 </div>
               </td>
-              <td style="font-size:12px;color:var(--gray-500);">{{ z.plantas_hechos }} / {{ z.plantas_total }} PDVs</td>
+              <td style="font-size:12px;color:var(--gray-500);">{% if z.plantas_programados %}{{ z.plantas_hechos }} / {{ z.plantas_total }} exigibles<br><span style="font-size:11px;">{{ z.plantas_programados }} programados{% if z.plantas_vencidos %} · {{ z.plantas_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}</td>
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar plantas"><span style="width:{{ z.plantas_pct|default:0|unlocalize }}%;"></span></span>
@@ -664,7 +664,7 @@
               <td colspan="5">
                 <div class="empty-state">
                   <i class="bi bi-geo-alt"></i>
-                  <p>No hay zonas con puntos de venta registrados. Configura las zonas y asigna tiendas desde el panel de administración.</p>
+                  <p>No hay preventivos programados en este periodo. Los coordinadores programan desde Programación.</p>
                 </div>
               </td>
             </tr>
@@ -681,9 +681,9 @@
           <thead>
             <tr>
               <th>Técnico</th>
-              <th>Racks (asignados)</th>
+              <th>Racks (programados)</th>
               <th></th>
-              <th>Plantas (asignadas)</th>
+              <th>Plantas (programadas)</th>
               <th></th>
             </tr>
           </thead>
@@ -692,13 +692,13 @@
             <tr>
               <td>
                 <i class="bi bi-person-circle me-1" style="color:var(--gray-500);"></i>
-                {{ tec.tecnico.nombre_completo|default:tec.tecnico.username }}
+                {{ tec.tecnico|default:"Sin técnico asignado" }}
               </td>
               <td style="font-size:12px;color:var(--gray-500);">
-                {% if tec.racks_total %}{{ tec.racks_hechos }} / {{ tec.racks_total }} PDVs{% else %}Sin PDVs asignados{% endif %}
+                {% if tec.racks_programados %}{{ tec.racks_hechos }} / {{ tec.racks_total }} exigibles<br><span style="font-size:11px;">{{ tec.racks_programados }} programados{% if tec.racks_vencidos %} · {{ tec.racks_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}
               </td>
               <td>
-                {% if tec.racks_total %}
+                {% if tec.racks_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar racks"><span style="width:{{ tec.racks_pct|default:0|unlocalize }}%;"></span></span>
                   <span class="pct-num">{{ tec.racks_pct|default:"—" }}{% if tec.racks_pct != None %}%{% endif %}</span>
@@ -706,10 +706,10 @@
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
               <td style="font-size:12px;color:var(--gray-500);">
-                {% if tec.plantas_total %}{{ tec.plantas_hechos }} / {{ tec.plantas_total }} PDVs{% else %}Sin PDVs asignados{% endif %}
+                {% if tec.plantas_programados %}{{ tec.plantas_hechos }} / {{ tec.plantas_total }} exigibles<br><span style="font-size:11px;">{{ tec.plantas_programados }} programados{% if tec.plantas_vencidos %} · {{ tec.plantas_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}
               </td>
               <td>
-                {% if tec.plantas_total %}
+                {% if tec.plantas_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar plantas"><span style="width:{{ tec.plantas_pct|default:0|unlocalize }}%;"></span></span>
                   <span class="pct-num">{{ tec.plantas_pct|default:"—" }}{% if tec.plantas_pct != None %}%{% endif %}</span>
@@ -722,7 +722,7 @@
               <td colspan="5">
                 <div class="empty-state">
                   <i class="bi bi-person-badge"></i>
-                  <p>No hay técnicos con puntos de venta asignados. Crea las asignaciones desde el panel de administración.</p>
+                  <p>No hay preventivos programados en este periodo.</p>
                 </div>
               </td>
             </tr>

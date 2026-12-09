@@ -60,6 +60,13 @@ def fecha_ocurrencia(plan, n, ajustar=True):
     unidad, paso = PASO_FRECUENCIA[plan.frecuencia]
     if unidad == 'dias':
         fecha = plan.fecha_inicio + timedelta(days=paso * n)
+    elif unidad == 'medio_mes':
+        # Exactamente 2 por mes calendario: el día de inicio y 15 días después
+        # (sin salirse del mes: si no cabe, el último día del mes).
+        fecha = _sumar_meses(plan.fecha_inicio, n // 2)
+        if n % 2:
+            ultimo = calendar.monthrange(fecha.year, fecha.month)[1]
+            fecha = fecha.replace(day=min(fecha.day + 15, ultimo))
     else:
         fecha = _sumar_meses(plan.fecha_inicio, paso * n)
     if ajustar and plan.evitar_domingos and fecha.weekday() == 6:
@@ -75,6 +82,9 @@ def _primera_ocurrencia_desde(plan, desde):
     if unidad == 'dias':
         dias = (desde - plan.fecha_inicio).days
         n = dias // paso
+    elif unidad == 'medio_mes':
+        meses = (desde.year - plan.fecha_inicio.year) * 12 + desde.month - plan.fecha_inicio.month
+        n = max(meses * 2 - 2, 0)
     else:
         meses = (desde.year - plan.fecha_inicio.year) * 12 + desde.month - plan.fecha_inicio.month
         n = max(meses // paso - 1, 0)
@@ -471,6 +481,37 @@ def _orden_pendiente(filtro_equipo, hoy):
             return orden
         break  # ordenadas por fecha: si la primera no está en ventana, ninguna lo está
     return None
+
+
+def solo_programado(hoy=None):
+    """¿Ya rige la regla de 'solo preventivos programados'?"""
+    from django.conf import settings
+    hoy = hoy or timezone.localdate()
+    desde = getattr(settings, 'PREVENTIVO_SOLO_PROGRAMADO_DESDE', None)
+    return bool(desde) and hoy >= desde
+
+
+def estado_preventivo(equipo, hoy=None):
+    """Si el técnico puede iniciar hoy un preventivo en este equipo, y por qué."""
+    hoy = hoy or timezone.localdate()
+    filtro = {'rack': equipo} if isinstance(equipo, Rack) else {'planta': equipo}
+    orden = _orden_pendiente(filtro, hoy)
+    proxima = None
+    if orden is None:
+        proxima = (OrdenPreventiva.objects.filter(estado=EstadoOrden.PROGRAMADA, fecha_programada__gt=hoy, **filtro)
+                   .order_by('fecha_programada').first())
+    exige = solo_programado(hoy)
+    if orden:
+        mensaje = f'Preventivo programado: {orden.ticket} ({orden.fecha_programada:%d/%m/%Y}).'
+    elif exige:
+        mensaje = ('Este equipo no tiene un preventivo programado para hoy. '
+                   + (f'El próximo es {proxima.ticket} el {proxima.fecha_programada:%d/%m/%Y}.' if proxima
+                      else 'Pide al coordinador que lo programe.'))
+    else:
+        from django.conf import settings
+        mensaje = (f'Sin preventivo programado. Hasta el {settings.PREVENTIVO_SOLO_PROGRAMADO_DESDE:%d/%m/%Y} '
+                   'se permite hacerlo igual; después solo se podrá según la programación.')
+    return {'permitido': bool(orden) or not exige, 'orden': orden, 'proxima': proxima, 'exige': exige, 'mensaje': mensaje}
 
 
 def vincular_inicio_rack(registro):
