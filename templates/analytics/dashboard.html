@@ -3,36 +3,28 @@
 {% block title %}Dashboard — SIGMA{% endblock %}
 
 {% block extra_css %}
-<link
-  href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap"
-  rel="stylesheet">
 <style>
   :root {
-    --ol-blue: #0047BB;
-    --ol-blue-dark: #003490;
-    --ol-blue-light: #E8EFFD;
-    --ol-red: #E30613;
-    --ol-red-light: #FDECEA;
+    --ol-blue: var(--azul);
+    --ol-blue-dark: var(--azul-hover);
+    --ol-blue-light: var(--azul-tint);
+    --ol-red: var(--rojo);
+    --ol-red-light: var(--rojo-tint);
     --gold: #C8972A;
     --gold-light: #E8B84B;
     --gold-pale: #FDF6E3;
     --gold-border: #E2C97A;
-    --charcoal: #2E3A4E;
-    --charcoal-dark: #1A2333;
+    --charcoal: var(--ink-2);
+    --charcoal-dark: var(--ink);
     --charcoal-light: #EDF0F4;
-    --gray-50: #F7F9FC;
+    --gray-50: var(--surface-2);
     --gray-100: #EEF2F8;
-    --gray-200: #D8E0EE;
-    --gray-500: #6B7DA0;
-    --gray-800: #1E2A45;
+    --gray-200: var(--rule);
+    --gray-500: var(--muted);
+    --gray-800: var(--ink);
     --white: #FFFFFF;
   }
 
-  body {
-    font-family: 'Barlow', sans-serif;
-    background: var(--gray-50);
-    color: var(--gray-800);
-  }
 
   /* ── KPI ── */
   .kpi-card {
@@ -100,7 +92,7 @@
   }
 
   .kpi-value {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 40px;
     font-weight: 800;
     line-height: 1;
@@ -149,7 +141,7 @@
   }
 
   .section-header-title {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 14px;
     font-weight: 700;
     letter-spacing: .7px;
@@ -184,7 +176,7 @@
 
   .filter-body .form-control,
   .filter-body .form-select {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--gray-50);
@@ -202,7 +194,7 @@
     background: linear-gradient(135deg, var(--ol-blue-dark), var(--ol-blue));
     border: none;
     color: var(--white);
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 700;
     border-radius: 6px;
@@ -221,7 +213,7 @@
     background: var(--white);
     border: 1.5px solid var(--gray-200);
     color: var(--gray-500);
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 600;
     border-radius: 6px;
@@ -241,7 +233,7 @@
     background: linear-gradient(135deg, #1a6b3a, #22883f);
     border: none;
     color: var(--white);
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 700;
     border-radius: 6px;
@@ -327,14 +319,14 @@
   }
 
   .dur-value {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 16px;
     font-weight: 700;
     color: var(--gray-800);
   }
 
   .rack-code {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-weight: 700;
     font-size: 14px;
     color: var(--ol-blue);
@@ -442,7 +434,7 @@
   }
 
   .cov-card .cov-pct {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 40px;
     font-weight: 800;
     line-height: 1.1;
@@ -450,7 +442,7 @@
   }
 
   .cov-card.racks .cov-pct { color: var(--ol-blue); }
-  .cov-card.plantas .cov-pct { color: var(--gold); }
+  .cov-card.plantas .cov-pct { color: var(--ink-2); }
 
   .cov-card .cov-sub {
     font-size: 12px;
@@ -502,7 +494,7 @@
   }
 
   .pct-num {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-weight: 700;
     font-size: 14px;
     color: var(--gray-800);
@@ -521,7 +513,7 @@
   }
 
   .cov-tabs .nav-link {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 700;
     color: var(--gray-500);
@@ -536,6 +528,31 @@
     border-bottom-color: var(--ol-blue);
     background: transparent;
   }
+
+  /* ── Ajuste al sistema visual SIGMA: superficies planas, sin degradados ── */
+  .kpi-card, .section-card { border-radius: var(--radius-panel); box-shadow: none; }
+  .kpi-card:hover { transform: none; box-shadow: none; }
+  .kpi-card::before { display: none; }
+  .kpi-label { text-transform: none; letter-spacing: .005em; font-size: .8rem; font-weight: 520; }
+  .kpi-value { font-weight: 640; font-size: 2.1rem; letter-spacing: -.01em; }
+  .kpi-icon { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }
+  .section-header-bar, .section-header-bar.charcoal { background: var(--surface); border-bottom: 1px solid var(--rule); padding: .8rem 1.1rem; }
+  .section-header-title { color: var(--ink); text-transform: none; letter-spacing: -.005em; font-size: 1rem; font-weight: 640; }
+  .section-header-icon { background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--rule); }
+  .section-header-bar > span[style] { color: var(--muted) !important; font-weight: 500 !important; }
+  .gold-accent-line, .charcoal-accent-line { display: none; }
+  .filter-body .form-label, .hist-table thead th { text-transform: none; letter-spacing: .005em; font-size: .78rem; font-weight: 560; }
+  .btn-filtrar { background: var(--azul); }
+  .btn-filtrar:hover, .btn-exportar:hover { transform: none; box-shadow: none; filter: brightness(.92); }
+  .btn-exportar { background: var(--verde); }
+  .supervisor-badge { text-transform: none; letter-spacing: 0; }
+  .cov-card { border-radius: var(--radius-panel); }
+  .cov-card.racks .cov-bar > span { background: var(--azul); }
+  .cov-card.plantas .cov-bar > span { background: var(--ink-2); }
+  .cov-card .cov-label { text-transform: none; letter-spacing: .005em; font-size: .84rem; }
+  .cov-card .cov-pct { font-weight: 640; }
+  .tipo-pill { text-transform: none; }
+  .dash-titulo { font-stretch: 118%; font-weight: 660; font-size: clamp(1.35rem, 1.1rem + .8vw, 1.7rem); margin: 0; color: var(--ink); }
 </style>
 {% endblock %}
 
@@ -543,14 +560,10 @@
 
 <!-- HEADER -->
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
-  <h2
-    style="font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:var(--ol-blue);margin:0;display:flex;align-items:center;gap:10px;">
-    <i class="bi bi-bar-chart-line"></i>
-    Dashboard de Supervisión
-    <span class="ms-1" style="font-size: 16px; font-weight: 500; color: var(--gray-500);">·
-      {{user.nombre_completo|default:user.username}}</span>
-    <span class="supervisor-badge">{{ user.get_rol_display }}</span>
-  </h2>
+  <div>
+    <h1 class="dash-titulo">Reportes e historial</h1>
+    <div class="text-muted small">Intervenciones, cumplimiento de la programación e historial de visitas con sus PDF.</div>
+  </div>
   <div class="icontec-chip">
     <i class="bi bi-patch-check-fill"></i>
     Sello ORO ICONTEC · CER-88-25-047
@@ -562,7 +575,7 @@
   <div class="col-12 col-sm-6 col-md-4">
     <div class="kpi-card blue">
       <div class="kpi-icon"><i class="bi bi-activity"></i></div>
-      <div class="kpi-label">{{ titulo_contador|upper|default:"VISITAS" }}</div>
+      <div class="kpi-label">{{ titulo_contador|default:"Visitas" }}</div>
       <div class="kpi-value">{{ visitas_conteo }}</div>
       <div class="kpi-sub">intervenciones totales</div>
     </div>
@@ -570,7 +583,7 @@
   <div class="col-12 col-sm-6 col-md-4">
     <div class="kpi-card red">
       <div class="kpi-icon"><i class="bi bi-stopwatch"></i></div>
-      <div class="kpi-label">TIEMPO PROMEDIO (MTTR)</div>
+      <div class="kpi-label">Tiempo promedio de intervención (MTTR)</div>
       <div class="kpi-value">{{ mttr_minutos|default:"—" }}</div>
       <div class="kpi-sub">minutos por intervención</div>
     </div>
@@ -582,7 +595,7 @@
   <div class="section-header-bar">
     <div class="d-flex align-items-center gap-2">
       <div class="section-header-icon"><i class="bi bi-pie-chart-fill"></i></div>
-      <span class="section-header-title">Cumplimiento de la Programación de Preventivos</span>
+      <span class="section-header-title">Cumplimiento de la programación</span>
     </div>
     <span style="font-size:11px;color:rgba(255,255,255,.8);font-weight:600;">
       Completados vs. programados por los coordinadores · {{ cobertura_desde|date:"d/m/Y" }} – {{ cobertura_hasta|date:"d/m/Y" }}
@@ -595,7 +608,7 @@
     <div class="row g-3">
       <div class="col-12 col-md-6">
         <div class="cov-card racks">
-          <div class="cov-label"><i class="bi bi-hdd-stack"></i> Racks — Cumplimiento</div>
+          <div class="cov-label"><i class="bi bi-hdd-stack"></i> Racks</div>
           <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.racks.hechos }} completados de {{ cobertura_global.racks.total }} que ya debían hacerse · {{ cobertura_global.racks.programados }} programados{% if cobertura_global.racks.en_plazo %} ({{ cobertura_global.racks.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.racks.vencidos %} · <b style="color:#c62828">{{ cobertura_global.racks.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.racks.pct|default:0|unlocalize }}%;"></span></div>
@@ -603,7 +616,7 @@
       </div>
       <div class="col-12 col-md-6">
         <div class="cov-card plantas">
-          <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas — Cumplimiento</div>
+          <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas eléctricas</div>
           <div class="cov-pct">{{ cobertura_global.plantas.pct|default:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.plantas.hechos }} completados de {{ cobertura_global.plantas.total }} que ya debían hacerse · {{ cobertura_global.plantas.programados }} programados{% if cobertura_global.plantas.en_plazo %} ({{ cobertura_global.plantas.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.plantas.vencidos %} · <b style="color:#c62828">{{ cobertura_global.plantas.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.plantas.pct|default:0|unlocalize }}%;"></span></div>
@@ -757,7 +770,7 @@
           </select>
         </div>
         <div class="col-12 col-sm-6 col-md-auto">
-          <label for="select-tipo" class="form-label">Tipo de Activo</label>
+          <label for="select-tipo" class="form-label">Tipo de equipo</label>
           <select name="tipo_activo" id="select-tipo" class="form-select form-select-sm" style="min-width:10rem;"
             data-selected="{{ tipo_activo_seleccionado }}" onchange="this.form.submit()">
             <option value="todos">Racks + Plantas</option>
@@ -791,7 +804,7 @@
   <div class="section-header-bar">
     <div class="d-flex align-items-center gap-2">
       <div class="section-header-icon"><i class="bi bi-clock-history"></i></div>
-      <span class="section-header-title">Historial de Visitas</span>
+      <span class="section-header-title">Historial de visitas</span>
     </div>
     <a href="{% url 'analytics:exportar' %}?tienda={{ tienda_seleccionada }}&tipo_activo={{ tipo_activo_seleccionado }}&fecha_inicio={{ fecha_inicio_seleccionada }}&fecha_fin={{ fecha_fin_seleccionada }}"
       class="btn-exportar">

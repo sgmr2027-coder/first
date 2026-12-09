@@ -52,6 +52,7 @@ class EquipoBaseForm(forms.ModelForm):
         self.fields['id_qr'].help_text = 'Tal como aparece en la etiqueta. Se guarda en MAYÚSCULAS.'
         self.fields['modelo'].required = True
         self.fields['ubicacion'].widget.attrs.update({'class': 'form-control'})
+        self.fields['ubicacion'].help_text = ''
         for campo in ('id_qr', 'modelo', 'serie'):
             self.fields[campo].widget.attrs.update(_MAYUS)
 
@@ -103,7 +104,7 @@ class RackForm(EquipoBaseForm):
         model = Rack
         fields = ['tienda', 'id_qr', 'marca', 'modelo', 'serie', 'refigerante', 'ubicacion',
                   'compresores_media', 'compresores_baja']
-        labels = {'refigerante': 'Refrigerante', 'serie': 'Serial (opcional)',
+        labels = {'refigerante': 'Refrigerante', 'serie': 'Serial (opcional)', 'ubicacion': 'Ubicación',
                   'compresores_media': 'Compresores de media temperatura',
                   'compresores_baja': 'Compresores de baja temperatura'}
         widgets = {
@@ -135,7 +136,7 @@ class PlantaForm(EquipoBaseForm):
     class Meta:
         model = PlantaElectrica
         fields = ['tienda', 'id_qr', 'marca', 'modelo', 'serie', 'capacidad_kva', 'ubicacion']
-        labels = {'serie': 'Serial', 'capacidad_kva': 'Capacidad (kVA)'}
+        labels = {'serie': 'Serial', 'capacidad_kva': 'Capacidad (kVA)', 'ubicacion': 'Ubicación'}
         widgets = {
             'capacidad_kva': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'step': '0.01'}),
             'ubicacion': forms.TextInput(attrs={'placeholder': 'Ej: Patio trasero, cuarto de planta'}),

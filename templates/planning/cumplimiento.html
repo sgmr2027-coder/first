@@ -3,24 +3,20 @@
 
 {% block extra_css %}
 <style>
-  .kpi { border-radius: .75rem; }
-  .kpi .valor { font-size: 2rem; font-weight: 700; line-height: 1.1; }
-  .kpi .etq { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7da0; font-weight: 700; }
-  .kpi-principal { background: linear-gradient(135deg, #0047BB, #2a6fd6); color: #fff; }
-  .kpi-principal .etq { color: rgba(255,255,255,.8); }
+  .kpi-principal { background: var(--ink) !important; color: #fff; border-color: var(--ink) !important; }
+  .kpi-principal .etq { color: #a9b3c1; }
   .anillo { --p: 0; width: 7.5rem; height: 7.5rem; border-radius: 50%;
     background: conic-gradient(#fff calc(var(--p) * 1%), rgba(255,255,255,.25) 0); display: grid; place-items: center; }
-  .anillo > div { width: 5.9rem; height: 5.9rem; border-radius: 50%; background: #1d5cc7; display: grid; place-items: center;
+  .anillo > div { width: 5.9rem; height: 5.9rem; border-radius: 50%; background: var(--ink); display: grid; place-items: center;
     font-size: 1.6rem; font-weight: 700; }
   .tendencia { display: flex; align-items: flex-end; gap: .75rem; height: 9rem; }
   .tendencia .col-t { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
   .tendencia .barra { width: 100%; max-width: 3rem; border-radius: .35rem .35rem 0 0; min-height: 2px; }
-  .meta-linea { border-top: 2px dashed #198754; position: relative; }
+  .meta-linea { border-top: 1px dashed var(--verde); position: relative; }
 </style>
 {% endblock %}
 
 {% block content %}
-{% include 'planning/_subnav.html' with activo='cumplimiento' %}
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>

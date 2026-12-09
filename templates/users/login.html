@@ -1,63 +1,96 @@
 {% extends "base.html" %}
 {% load static %}
 
+{% block title %}Ingreso | SIGMA · Mantenimiento Olímpica{% endblock %}
+
 {% block extra_css %}
 <style>
-  :root { --olimpica-red: #c30110; }
-  body { background-color: var(--olimpica-red) !important; }
+  .ingreso { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--surface); }
+  .ingreso-plano {
+    position: relative; overflow: hidden;
+    background-color: var(--ink); color: #c9d1dc;
+    background-image:
+      linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 96px 96px, 96px 96px, 12px 12px, 12px 12px;
+    padding: clamp(2rem, 5vw, 4.5rem);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .ingreso-plano .marca { display: flex; align-items: center; gap: .9rem; }
+  .ingreso-plano .marca img { width: 48px; height: 48px; border-radius: 11px; }
+  .ingreso-plano .marca span { color: #8f9aab; font-size: .85rem; }
+  .ingreso-nombre {
+    font-stretch: 125%; font-weight: 780; color: #fff;
+    font-size: clamp(3.2rem, 7vw, 6.4rem); letter-spacing: .12em; line-height: .95; margin: 0;
+  }
+  .ingreso-sigla { margin-top: 1.4rem; max-width: 26rem; font-size: 1.05rem; line-height: 1.55; color: #c9d1dc; }
+  .ingreso-sigla b { color: #fff; font-weight: 640; }
+  /* Cota de plano bajo el nombre: el ancho del nombre, acotado como en un dibujo técnico */
+  .cota { position: relative; height: 14px; margin-top: 1.1rem; max-width: 30rem; border-top: 1px solid rgba(255,255,255,.28); }
+  .cota::before, .cota::after { content: ''; position: absolute; top: -7px; width: 1px; height: 13px; background: rgba(255,255,255,.45); }
+  .cota::before { left: 0; } .cota::after { right: 0; }
+  .ingreso-pie { font-size: .8rem; color: #7f8a9c; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .ingreso-form { display: flex; align-items: center; justify-content: center; padding: 2.5rem clamp(1.5rem, 5vw, 4rem); }
+  .ingreso-form .caja { width: 100%; max-width: 22rem; }
+  .ingreso-form h1 { font-size: 1.6rem; margin-bottom: .35rem; }
+  .ingreso-form .olimpica { height: 34px; margin-bottom: 2.25rem; }
+  .ingreso-form .form-control { padding: .62rem .8rem; }
+  @media (max-width: 860px) {
+    .ingreso { grid-template-columns: 1fr; }
+    .ingreso-plano { min-height: auto; gap: 2.5rem; padding-bottom: 2.25rem; }
+    .ingreso-nombre { font-size: 3.4rem; }
+    .ingreso-pie { display: none; }
+    .ingreso-form { align-items: flex-start; padding-top: 2rem; }
+    .ingreso-form .olimpica { display: none; }
+  }
 </style>
 {% endblock %}
 
-{% block title %}Ingreso | SIGMA · Mantenimiento Olímpica{% endblock %}
-
-{% block content %}
-<div class="row justify-content-center align-items-center" style="min-height: 70vh;">
-    <div class="col-md-5 col-lg-4">
-        <div class="card border-0 shadow-lg">
-            <div style="height: 5px; background-color: #175aa5; border-radius: 5px 5px 0 0;"></div>
-
-            <div class="card-body p-5">
-                <div class="text-center mb-4">
-                    <img src="{% static 'image/logo_olimpica.jpg' %}" alt="Logo Olímpica" class="img-fluid" style="max-height: 80px;" onerror="this.style.display='none'">
-                    <div class="d-flex align-items-center justify-content-center gap-2 mt-3">
-                        <img src="{% static 'icons/sigma-logo.svg' %}" alt="" width="40" height="40">
-                        <span class="h3 fw-bold mb-0" style="color:#175aa5; letter-spacing:.06em;">SIGMA</span>
-                    </div>
-                    <p class="fw-semibold text-secondary small mb-0 mt-1">Sistema Integral de Gestión de Mantenimiento de Activos</p>
-                    <p class="text-muted small">Dirección de Ingeniería y Mantenimiento</p>
-                </div>
-
-                <form method="post" action="{% url 'users:login' %}">
-                    {% csrf_token %}
-
-                    {% if form.non_field_errors %}
-                    <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
-                    {% endif %}
-
-                    <div class="mb-3">
-                        <label for="id_username" class="form-label small fw-bold">Usuario</label>
-                        {{ form.username }}
-                        {% if form.username.errors %}<div class="invalid-feedback d-block small">{{ form.username.errors.0 }}</div>{% endif %}
-                    </div>
-
-                    <div class="mb-4">
-                        <label for="id_password" class="form-label small fw-bold">Contraseña</label>
-                        {{ form.password }}
-                        {% if form.password.errors %}<div class="invalid-feedback d-block small">{{ form.password.errors.0 }}</div>{% endif %}
-                    </div>
-
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-primary btn-lg shadow-sm">
-                            Iniciar Sesión
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <p class="text-center mt-4 small" style="color: rgba(255,255,255,0.9);">
-            &copy; 2026 Olímpica S.A. - Todos los derechos reservados.
-        </p>
+{% block content_publico %}
+<div class="ingreso">
+  <section class="ingreso-plano" aria-label="SIGMA">
+    <div class="marca">
+      <img src="{% static 'icons/sigma-logo.svg' %}" alt="">
+      <span>Dirección de Ingeniería y Mantenimiento</span>
     </div>
+    <div>
+      <p class="ingreso-nombre">SIGMA</p>
+      <div class="cota" aria-hidden="true"></div>
+      <p class="ingreso-sigla"><b>S</b>istema <b>I</b>ntegral de <b>G</b>estión de <b>M</b>antenimiento de <b>A</b>ctivos.
+        Programación, ejecución en campo y cumplimiento de los preventivos de racks y plantas eléctricas.</p>
+    </div>
+    <div class="ingreso-pie">
+      <span>Sello Oro ICONTEC, CER-88-25-047</span>
+      <span>&copy; {% now "Y" %} Olímpica S.A.</span>
+    </div>
+  </section>
+
+  <section class="ingreso-form">
+    <div class="caja">
+      <img src="{% static 'image/logo-olimpica2.png' %}" alt="Olímpica" class="olimpica" onerror="this.remove()">
+      <h1>Ingresar</h1>
+      <p class="text-muted mb-4">Usa el usuario y la contraseña que te asignó tu coordinador.</p>
+
+      <form method="post" action="{% url 'users:login' %}">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="mb-3">
+          <label for="id_username" class="form-label">Usuario</label>
+          {{ form.username }}
+          {% if form.username.errors %}<div class="invalid-feedback d-block small">{{ form.username.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="mb-4">
+          <label for="id_password" class="form-label">Contraseña</label>
+          {{ form.password }}
+          {% if form.password.errors %}<div class="invalid-feedback d-block small">{{ form.password.errors.0 }}</div>{% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg w-100">Ingresar</button>
+      </form>
+    </div>
+  </section>
 </div>
 {% endblock %}

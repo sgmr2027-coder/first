@@ -203,11 +203,11 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['visitas_conteo'] = conteo_racks + conteo_plantas
         
         if tipo_activo == 'racks':
-            context['titulo_contador'] = 'Visitas Totales (Racks)'
+            context['titulo_contador'] = 'Visitas totales (Racks)'
         elif tipo_activo == 'plantas':
-            context['titulo_contador'] = 'Visitas Totales (Plantas)'
+            context['titulo_contador'] = 'Visitas totales (Plantas)'
         else:
-            context['titulo_contador'] = 'Visitas Totales (Racks + Plantas)'
+            context['titulo_contador'] = 'Visitas totales (Racks + Plantas)'
 
         # MTTR (Unificado)
         duracion_expr = ExpressionWrapper(F('hora_fin') - F('hora_inicio'), output_field=DurationField())

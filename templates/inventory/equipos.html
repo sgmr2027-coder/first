@@ -2,7 +2,6 @@
 {% block title %}Equipos registrados — SIGMA{% endblock %}
 
 {% block content %}
-{% include 'inventory/_subnav.html' with activo='equipos' %}
 <div class="d-flex justify-content-between align-items-center mb-2">
   <h1 class="h4 fw-bold mb-0">Equipos registrados</h1>
   <a class="btn btn-primary btn-sm" href="{% url 'inventory:registrar' %}"><i class="bi bi-plus-circle me-1"></i>Registrar equipo</a>

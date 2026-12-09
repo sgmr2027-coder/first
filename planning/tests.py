@@ -617,7 +617,7 @@ class HistorialVisitasReportesTest(Base):
         RegistroPlanta.objects.filter(pk=planta.pk).update(hora_inicio=ahora - timedelta(days=40))  # auto_now_add
         self.client.login(username='sup', password='x')
         resp = self.client.get(reverse('analytics:dashboard'))
-        self.assertContains(resp, 'Historial de Visitas')
+        self.assertContains(resp, 'Historial de visitas')
         self.assertContains(resp, reverse('operations:pdf_rack', args=[rack.pk]))
         self.assertEqual(len(resp.context['historial']), 2)
         resp = self.client.get(reverse('analytics:dashboard'), {'tipo_activo': 'racks'})

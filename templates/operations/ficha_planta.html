@@ -14,27 +14,27 @@
       <div class="card-body">
         <div class="row g-3">
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Tienda</label>
+            <label class="text-muted small fw-bold">Tienda</label>
             <p class="mb-0 fw-semibold">{{ planta.tienda.nombre }}</p>
           </div>
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Ubicación</label>
+            <label class="text-muted small fw-bold">Ubicación</label>
             <p class="mb-0">{{ planta.ubicacion|default:"—" }}</p>
           </div>
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Marca / Modelo</label>
+            <label class="text-muted small fw-bold">Marca / Modelo</label>
             <p class="mb-0">{{ planta.marca }} {{ planta.modelo }}</p>
           </div>
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Capacidad</label>
+            <label class="text-muted small fw-bold">Capacidad</label>
             <p class="mb-0">{{ planta.capacidad_kva|default:"—" }} KVA</p>
           </div>
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Serie</label>
+            <label class="text-muted small fw-bold">Serie</label>
             <p class="mb-0">{{ planta.serie|default:"—" }}</p>
           </div>
           <div class="col-sm-6">
-            <label class="text-muted small text-uppercase fw-bold">Última Revisión</label>
+            <label class="text-muted small fw-bold">Última Revisión</label>
             <p class="mb-0">
               {% if ultimo_registro %}
                 {{ ultimo_registro.fecha|date:"d/m/Y" }}

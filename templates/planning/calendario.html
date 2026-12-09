@@ -3,36 +3,33 @@
 
 {% block extra_css %}
 <style>
-  .kpi { background:#fff; border:1px solid #e3e8f0; border-radius:12px; padding:.9rem 1rem; height:100%; }
-  .kpi .v { font-size:1.6rem; font-weight:700; line-height:1.1; }
-  .kpi .l { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7da0; font-weight:600; }
-  .cal { table-layout:fixed; background:#fff; border-radius:12px; overflow:hidden; }
-  .cal th { font-size:.75rem; text-transform:uppercase; color:#6b7da0; text-align:center; background:#f4f6fa; padding:.5rem; }
-  .cal td { vertical-align:top; height:118px; padding:.3rem; border:1px solid #eef1f6; }
-  .cal td.fuera { background:#fafbfc; }
-  .cal td.fuera .num { color:#c3cad6; }
-  .cal td.hoy { box-shadow: inset 0 0 0 2px #0047BB; }
-  .cal .num { font-size:.8rem; font-weight:700; color:#2e3a4e; }
+  .cal { table-layout:fixed; background:var(--surface); border:1px solid var(--rule); border-radius:var(--radius-panel); overflow:hidden; border-collapse:separate; border-spacing:0; }
+  .cal th { font-size:.78rem; font-weight:560; color:var(--muted); text-align:left; background:var(--surface-2); padding:.5rem .55rem; border-bottom:1px solid var(--rule); }
+  .cal td { vertical-align:top; height:118px; padding:.35rem .4rem; border-right:1px solid #e6eaef; border-bottom:1px solid #e6eaef; }
+  .cal tr td:last-child { border-right:0; } .cal tr:last-child td { border-bottom:0; }
+  .cal td.fuera { background:var(--surface-2); }
+  .cal td.fuera .num { color:#b3bcc8; }
+  .cal td.hoy .num { background:var(--ink); color:#fff; border-radius:4px; padding:0 .3rem; }
+  .cal .num { display:inline-block; font-size:.8rem; font-weight:600; color:var(--ink-2); }
   .chip { display:block; font-size:.7rem; line-height:1.25; padding:.15rem .35rem; border-radius:6px; margin-top:.2rem;
           text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-left:3px solid; }
   .chip:hover { filter:brightness(.95); }
-  .st-programada   { background:#e8effd; color:#003490; border-color:#0047BB; }
-  .st-en_ejecucion { background:#fff4d6; color:#7a5500; border-color:#e0a400; }
-  .st-completada   { background:#e5f6ea; color:#1d6b35; border-color:#2e9b4f; }
-  .st-vencida      { background:#fdecea; color:#a3000b; border-color:#e30613; }
+  .st-programada   { background:var(--azul-tint); color:#173e7f; border-color:var(--azul); }
+  .st-en_ejecucion { background:var(--ambar-tint); color:#6b3f04; border-color:#c58a1d; }
+  .st-completada   { background:var(--verde-tint); color:#144d31; border-color:var(--verde); }
+  .st-vencida      { background:var(--rojo-tint); color:#7d0711; border-color:var(--rojo); }
   .st-cancelada    { background:#f0f0f0; color:#888; border-color:#bbb; text-decoration:line-through; }
   .leyenda .chip { display:inline-block; margin:0 .3rem 0 0; }
   .mas { font-size:.7rem; color:#6b7da0; }
   .add-dia { float:right; font-size:.8rem; color:#b6bfcd; text-decoration:none; visibility:hidden; }
   .cal td:hover .add-dia { visibility:visible; }
-  .add-dia:hover { color:#0047BB; }
+  .add-dia:hover { color:var(--azul); }
   @media (max-width: 767px) { .cal-wrap { display:none; } }
   @media (min-width: 768px) { .lista-movil { display:none; } }
 </style>
 {% endblock %}
 
 {% block content %}
-{% include 'planning/_subnav.html' with activo='calendario' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h1 class="h4 fw-bold mb-0">Programación de preventivos</h1>
@@ -43,11 +40,11 @@
       <input name="ticket" class="form-control form-control-sm" placeholder="Buscar ticket MP-T…" aria-label="Buscar ticket" style="width:11rem">
     </form>
     {% if user.puede_programar %}
-    <a class="btn btn-success btn-sm" href="{% url 'planning:orden_puntual' %}"><i class="bi bi-plus-lg me-1"></i>Programar preventivo</a>
+    <a class="btn btn-primary btn-sm" href="{% url 'planning:orden_puntual' %}"><i class="bi bi-plus-lg me-1"></i>Programar preventivo</a>
     <form method="post" action="{% url 'planning:generar' %}">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
-      <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Generar próximos 90 días</button>
+      <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Generar próximos 90 días</button>
     </form>
     {% else %}
     <span class="badge text-bg-light border align-self-center"><i class="bi bi-eye me-1"></i>Modo validación (solo lectura)</span>

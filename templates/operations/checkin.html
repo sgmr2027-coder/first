@@ -2,16 +2,13 @@
 {% block title %}Parámetros de entrada — SIGMA{% endblock %}
 
 {% block extra_css %}
-<link
-  href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap"
-  rel="stylesheet">
 <style>
   /* ── TOKENS ── */
   :root {
-    --ol-blue: #0047BB;
-    --ol-blue-dark: #003490;
+    --ol-blue: var(--azul);
+    --ol-blue-dark: var(--azul-hover);
     --ol-blue-light: #E8EFFD;
-    --ol-red: #E30613;
+    --ol-red: var(--rojo);
     --gold: #C8972A;
     --gold-light: #E8B84B;
     --gold-pale: #FDF6E3;
@@ -25,7 +22,7 @@
   }
 
   body {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     background: var(--gray-50);
     color: var(--gray-800);
   }
@@ -39,7 +36,7 @@
   }
 
   .page-title {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 20px;
     font-weight: 800;
     color: var(--ol-blue);
@@ -55,7 +52,7 @@
     letter-spacing: 1px;
     padding: 3px 8px;
     border-radius: 4px;
-    text-transform: uppercase;
+    text-transform: none;
     vertical-align: middle;
   }
 
@@ -89,7 +86,7 @@
   }
 
   .section-header-bar {
-    background: linear-gradient(90deg, var(--ol-blue-dark), var(--ol-blue));
+    background: var(--ink);
     padding: 11px 18px;
     display: flex;
     align-items: center;
@@ -108,11 +105,11 @@
   }
 
   .section-header-title {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 14px;
     font-weight: 700;
     letter-spacing: .8px;
-    text-transform: uppercase;
+    text-transform: none;
     color: #fff;
     margin: 0;
   }
@@ -137,7 +134,7 @@
 
   .gold-accent-line {
     height: 3px;
-    background: linear-gradient(90deg, var(--gold) 0%, var(--gold-light) 50%, transparent 100%);
+    background: var(--rule);
   }
 
   /* ── TEMP DIVIDER ── */
@@ -146,11 +143,11 @@
     align-items: center;
     gap: 8px;
     padding: 14px 18px 8px;
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 1px;
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .temp-divider::after {
@@ -165,7 +162,7 @@
   }
 
   .temp-divider.media::after {
-    background: linear-gradient(90deg, var(--ol-red), transparent);
+    background: var(--rojo);
   }
 
   .temp-divider.baja {
@@ -173,7 +170,7 @@
   }
 
   .temp-divider.baja::after {
-    background: linear-gradient(90deg, #0077CC, transparent);
+    background: var(--azul);
   }
 
   /* ── TABLE ── */
@@ -189,7 +186,7 @@
     padding: 8px 10px;
     font-size: 10px;
     font-weight: 700;
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: .6px;
     color: var(--gray-500);
     border-bottom: 2px solid var(--gray-200);
@@ -219,7 +216,7 @@
     border-radius: 7px;
     display: grid;
     place-items: center;
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 16px;
     font-weight: 800;
     color: #fff;
@@ -237,7 +234,7 @@
   /* Form controls dentro de tabla */
   .comp-table .form-control,
   .comp-table .form-select {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--gray-50);
@@ -258,13 +255,13 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--gray-500);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: .4px;
     margin-bottom: 4px;
   }
 
   .section-card .form-control {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--gray-50);
@@ -304,10 +301,10 @@
   }
 
   .btn-guardar {
-    background: linear-gradient(135deg, var(--ol-blue-dark), var(--ol-blue));
+    background: var(--azul);
     border: none;
     color: #fff;
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 14px;
     font-weight: 700;
     border-radius: 8px;
@@ -328,7 +325,7 @@
     left: 0;
     right: 0;
     height: 2px;
-    background: linear-gradient(90deg, var(--gold), var(--gold-light), var(--gold));
+    background: var(--rule);
   }
 
   .btn-guardar:hover {
@@ -366,7 +363,7 @@
   .progress-strip .fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, var(--gold), var(--gold-light));
+    background: var(--rule);
     transition: width .4s ease;
   }
 

@@ -1,0 +1,81 @@
+"""Navegación de SIGMA en dos niveles: áreas arriba y, debajo, las funciones del
+área actual como pestañas siempre visibles. Todo con texto y con clic (sin
+menús que dependan de pasar el cursor), pensado para leerse de un vistazo.
+
+Cada función lista las vistas que la marcan como activa (por ejemplo, el
+detalle de una orden mantiene seleccionado el Calendario).
+"""
+from django.urls import reverse
+
+
+def _item(etiqueta, icono, vista, activas=(), visible=True):
+    return {'etiqueta': etiqueta, 'icono': icono, 'vista': vista,
+            'activas': (vista, *activas), 'visible': visible}
+
+
+def _areas(user):
+    if user.is_gestion:
+        return [
+            ('Seguimiento', 'bi-graph-up-arrow', [
+                _item('Reportes e historial', 'bi-file-earmark-text', 'analytics:dashboard'),
+                _item('Cumplimiento', 'bi-graph-up-arrow', 'planning:cumplimiento'),
+            ]),
+            ('Programación', 'bi-calendar3', [
+                _item('Calendario', 'bi-calendar3', 'planning:calendario', ('planning:orden',)),
+                _item('Planes recurrentes', 'bi-arrow-repeat', 'planning:planes',
+                      ('planning:plan_nuevo', 'planning:plan_editar')),
+                _item('Programación masiva', 'bi-grid-3x3-gap', 'planning:masiva', visible=user.puede_programar),
+                _item('Preventivo puntual', 'bi-plus-square', 'planning:orden_puntual', visible=user.puede_programar),
+                _item('Frecuencias', 'bi-sliders', 'planning:frecuencias', visible=user.puede_definir_frecuencias),
+                _item('Línea de tiempo', 'bi-clock-history', 'planning:linea_tiempo'),
+            ]),
+            ('Equipos', 'bi-hdd-stack', [
+                _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
+                _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
+                _item('Marcas', 'bi-tags', 'inventory:marcas', visible=user.puede_programar or user.is_superuser),
+            ]),
+        ]
+    return [
+        ('Mi trabajo', 'bi-tools', [
+            _item('Escanear equipo', 'bi-qr-code-scan', 'operations:scanner',
+                  ('operations:ficha', 'operations:ficha_planta', 'operations:checkin', 'operations:checkout',
+                   'operations:revision_planta')),
+            _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda'),
+            _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
+        ]),
+        ('Equipos', 'bi-hdd-stack', [
+            _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
+            _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
+        ]),
+    ]
+
+
+def menu(request):
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
+        return {}
+    actual = request.resolver_match.view_name if request.resolver_match else ''
+    areas, area_actual = [], None
+    for titulo, icono, items in _areas(user):
+        visibles = []
+        for it in items:
+            if not it['visible']:
+                continue
+            visibles.append({**it, 'url': reverse(it['vista']), 'activo': actual in it['activas']})
+        if not visibles:
+            continue
+        area = {'titulo': titulo, 'icono': icono, 'items': visibles, 'url': visibles[0]['url'],
+                'activa': any(i['activo'] for i in visibles)}
+        areas.append(area)
+        if area['activa'] and area_actual is None:
+            area_actual = area
+    # Barra inferior del celular para técnicos: sus cuatro accesos directos, con texto.
+    inferior = []
+    if not user.is_gestion:
+        cortos = {'operations:scanner': 'Escanear', 'planning:mi_agenda': 'Agenda',
+                  'operations:mis_intervenciones': 'Tiendas', 'inventory:registrar': 'Registrar'}
+        for a in areas:
+            for it in a['items']:
+                if it['vista'] in cortos:
+                    inferior.append({**it, 'etiqueta': cortos[it['vista']]})
+    return {'menu_areas': areas, 'menu_area': area_actual, 'menu_inferior': inferior}

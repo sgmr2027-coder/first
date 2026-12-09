@@ -2,9 +2,6 @@
 {% block title %}Cierre de actividad — SIGMA{% endblock %}
 
 {% block extra_css %}
-<link
-  href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap"
-  rel="stylesheet">
 <style>
   /* ══════════════════════════════════════
      PALETA OLÍMPICA S.A. + ICONTEC ORO
@@ -12,12 +9,12 @@
   ══════════════════════════════════════ */
   :root {
     /* Azul corporativo */
-    --ol-blue: #0047BB;
-    --ol-blue-dark: #003490;
+    --ol-blue: var(--azul);
+    --ol-blue-dark: var(--azul-hover);
     --ol-blue-light: #E8EFFD;
 
     /* Rojo corporativo */
-    --ol-red: #E30613;
+    --ol-red: var(--rojo);
 
     /* Dorado ICONTEC */
     --gold: #C8972A;
@@ -42,7 +39,7 @@
   }
 
   body {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     background: var(--gray-50);
     color: var(--gray-800);
   }
@@ -59,7 +56,7 @@
   .progress-strip .fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, var(--gold), var(--gold-light));
+    background: var(--rule);
     transition: width .4s ease;
   }
 
@@ -72,7 +69,7 @@
   }
 
   .page-title {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 20px;
     font-weight: 800;
     color: var(--charcoal);
@@ -88,7 +85,7 @@
     letter-spacing: 1px;
     padding: 3px 8px;
     border-radius: 4px;
-    text-transform: uppercase;
+    text-transform: none;
     vertical-align: middle;
   }
 
@@ -132,7 +129,7 @@
 
   /* Header azul — compresores/presiones */
   .section-header-bar {
-    background: linear-gradient(90deg, var(--ol-blue-dark), var(--ol-blue));
+    background: var(--ink);
     padding: 11px 18px;
     display: flex;
     align-items: center;
@@ -141,7 +138,7 @@
 
   /* Header gris antracita — observaciones */
   .section-header-bar.charcoal {
-    background: linear-gradient(90deg, var(--charcoal-dark), var(--charcoal));
+    background: var(--ink-2);
   }
 
   .section-header-icon {
@@ -157,11 +154,11 @@
   }
 
   .section-header-title {
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 14px;
     font-weight: 700;
     letter-spacing: .8px;
-    text-transform: uppercase;
+    text-transform: none;
     color: var(--white);
     margin: 0;
   }
@@ -188,12 +185,12 @@
   /* Líneas de acento bajo headers */
   .gold-accent-line {
     height: 3px;
-    background: linear-gradient(90deg, var(--gold) 0%, var(--gold-light) 50%, transparent 100%);
+    background: var(--rule);
   }
 
   .charcoal-accent-line {
     height: 3px;
-    background: linear-gradient(90deg, var(--charcoal) 0%, var(--charcoal-border) 50%, transparent 100%);
+    background: var(--rule);
   }
 
   /* ── OBSERVACIONES ── */
@@ -202,7 +199,7 @@
   }
 
   .obs-body textarea {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--gray-50);
@@ -224,11 +221,11 @@
     align-items: center;
     gap: 8px;
     padding: 14px 18px 8px;
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 1px;
-    text-transform: uppercase;
+    text-transform: none;
   }
 
   .temp-divider::after {
@@ -244,7 +241,7 @@
   }
 
   .temp-divider.media::after {
-    background: linear-gradient(90deg, var(--ol-red), transparent);
+    background: var(--rojo);
   }
 
   /* Azul = baja */
@@ -253,7 +250,7 @@
   }
 
   .temp-divider.baja::after {
-    background: linear-gradient(90deg, var(--ol-blue), transparent);
+    background: var(--azul);
   }
 
   /* ── TABLE ── */
@@ -269,7 +266,7 @@
     padding: 8px 10px;
     font-size: 10px;
     font-weight: 700;
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: .6px;
     color: var(--gray-500);
     border-bottom: 2px solid var(--gray-200);
@@ -300,7 +297,7 @@
     border-radius: 7px;
     display: grid;
     place-items: center;
-    font-family: 'Barlow Condensed', sans-serif;
+    font-stretch: 112%;
     font-size: 16px;
     font-weight: 800;
     color: var(--white);
@@ -317,7 +314,7 @@
 
   .comp-table .form-control,
   .comp-table .form-select {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--gray-50);
@@ -344,13 +341,13 @@
     font-size: 11px;
     font-weight: 700;
     color: var(--gray-500);
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: .4px;
     margin-bottom: 4px;
   }
 
   .presiones-body .form-control {
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 13px;
     border-color: var(--gray-200);
     background: var(--white);
@@ -390,10 +387,10 @@
 
   /* Botón finalizar: gris antracita + línea dorada ICONTEC */
   .btn-finalizar {
-    background: linear-gradient(135deg, var(--charcoal-dark), var(--charcoal));
+    background: var(--ink);
     border: none;
     color: var(--white);
-    font-family: 'Barlow', sans-serif;
+    font-family: inherit;
     font-size: 14px;
     font-weight: 700;
     border-radius: 8px;
@@ -414,7 +411,7 @@
     left: 0;
     right: 0;
     height: 2px;
-    background: linear-gradient(90deg, var(--gold), var(--gold-light), var(--gold));
+    background: var(--rule);
   }
 
   .btn-finalizar:hover {
@@ -474,7 +471,7 @@
       <!-- INSPECCIÓN GENERAL DEL RACK -->
       <div class="section-card">
         <div class="section-header-bar"
-          style="background: linear-gradient(90deg, var(--green-dark, #2D4A3E), #4A7060);">
+          style="background: var(--verde);">
           <div class="section-header-icon"><i class="bi bi-list-check"></i></div>
           <span class="section-header-title">Inspección de Componentes del Rack</span>
         </div>
