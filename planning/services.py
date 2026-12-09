@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from inventory.models import AsignacionTecnico
+from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack
 from operations.models import TipoActividad
 
 from .models import (
@@ -24,6 +24,7 @@ from .models import (
     EstadoOrden,
     OrdenPreventiva,
     PlanMantenimiento,
+    reservar_tickets,
 )
 
 HORIZONTE_DIAS_DEFECTO = 90
@@ -98,10 +99,15 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
 
     # Se continúa después de la última ocurrencia ya generada (nunca se
     # rellenan fechas pasadas: eso solo crearía vencidas artificiales).
-    ultima = plan.ordenes.order_by('-fecha_original').values_list('fecha_original', flat=True).first()
+    ultima = (
+        plan.ordenes.filter(reemplazada=False)
+        .order_by('-fecha_original').values_list('fecha_original', flat=True).first()
+    )
     desde = hoy if ultima is None else max(hoy, ultima + timedelta(days=1))
     n = _primera_ocurrencia_desde(plan, desde)
 
+    # Bloquea el plan: dos generaciones simultáneas no duplican fechas ni gastan tickets.
+    PlanMantenimiento.objects.select_for_update().filter(pk=plan.pk).first()
     tecnico = tecnico_para(plan)
     nuevas = []
     for _ in range(_MAX_OCURRENCIAS_POR_CORRIDA):
@@ -115,13 +121,18 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
             planta_id=plan.planta_id,
             tienda_id=plan.tienda.id,
             tecnico=tecnico,
+            programada_por_id=plan.creado_por_id,
             fecha_original=original,
             fecha_programada=programada,
+            tolerancia_dias=plan.tolerancia_dias,
             fecha_limite=programada + timedelta(days=plan.tolerancia_dias),
         ))
         n += 1
 
-    OrdenPreventiva.objects.bulk_create(nuevas, ignore_conflicts=True)
+    # Tickets MP-T en orden cronológico.
+    for orden, ticket in zip(nuevas, reservar_tickets(len(nuevas))):
+        orden.ticket = ticket
+    OrdenPreventiva.objects.bulk_create(nuevas)
     return len(nuevas)
 
 
@@ -138,18 +149,120 @@ def generar_ordenes(dias=HORIZONTE_DIAS_DEFECTO, hoy=None, planes=None):
     return total
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Programación por el supervisor
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _equipo_kwargs(equipo):
+    if isinstance(equipo, Rack):
+        return {'rack': equipo, 'planta': None}
+    if isinstance(equipo, PlantaElectrica):
+        return {'rack': None, 'planta': equipo}
+    raise ValueError('Equipo no válido.')
+
+
+@transaction.atomic
+def crear_plan(equipo, usuario, dias=HORIZONTE_DIAS_DEFECTO, **datos):
+    """Crea un plan recurrente y programa de inmediato sus órdenes (con ticket)."""
+    plan = PlanMantenimiento(creado_por=usuario, **_equipo_kwargs(equipo), **datos)
+    plan.full_clean()
+    plan.save()
+    hoy = timezone.localdate()
+    creadas = generar_ordenes_plan(plan, max(hoy, plan.fecha_inicio) + timedelta(days=dias), hoy=hoy)
+    return plan, creadas
+
+
+def _dias_habiles(desde, cantidad):
+    dias, d = [], desde
+    while len(dias) < cantidad:
+        if d.weekday() < 5:
+            dias.append(d)
+        d += timedelta(days=1)
+    return dias
+
+
+def equipos_sin_plan(tipo='todos', zona=None, tienda=None):
+    """Equipos activos sin plan activo, filtrados por zona/tienda."""
+    def filtrar(qs):
+        qs = qs.filter(activo=True).exclude(planes__activo=True).select_related('tienda')
+        if zona:
+            qs = qs.filter(tienda__zona=zona)
+        if tienda:
+            qs = qs.filter(tienda=tienda)
+        return list(qs.order_by('tienda__nombre', 'id_qr'))
+    racks = filtrar(Rack.objects.all()) if tipo in ('todos', 'racks') else []
+    plantas = filtrar(PlantaElectrica.objects.all()) if tipo in ('todos', 'plantas') else []
+    return racks + plantas
+
+
+@transaction.atomic
+def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto=20,
+                        tecnico=None, tolerancia_dias=3, dias=HORIZONTE_DIAS_DEFECTO):
+    """Crea un plan para cada equipo. Las tiendas se reparten entre `dias_reparto`
+    días hábiles; los equipos de una misma tienda caen el mismo día (una sola visita)."""
+    slots = _dias_habiles(fecha_inicio, max(dias_reparto, 1))
+    dia_por_tienda = {}
+    planes = 0
+    ordenes = 0
+    for equipo in equipos:
+        if equipo.tienda_id not in dia_por_tienda:
+            dia_por_tienda[equipo.tienda_id] = slots[len(dia_por_tienda) % len(slots)]
+        _, n = crear_plan(
+            equipo, usuario, dias=dias,
+            frecuencia=frecuencia,
+            fecha_inicio=dia_por_tienda[equipo.tienda_id],
+            tecnico=tecnico,
+            tolerancia_dias=tolerancia_dias,
+        )
+        planes += 1
+        ordenes += n
+    return planes, ordenes
+
+
+def crear_orden_puntual(equipo, fecha, usuario, tecnico=None, tolerancia_dias=3, notas=''):
+    """Preventivo de una sola vez (sin plan recurrente)."""
+    kwargs = _equipo_kwargs(equipo)
+    if tecnico is None:
+        especialidad = Especialidad.RACKS if kwargs['rack'] else Especialidad.PLANTAS
+        asignacion = (
+            AsignacionTecnico.objects
+            .filter(tienda=equipo.tienda, especialidad=especialidad, activo=True, tecnico__activo=True)
+            .select_related('tecnico').order_by('id').first()
+        )
+        tecnico = asignacion.tecnico if asignacion else None
+    orden = OrdenPreventiva(
+        **kwargs,
+        tienda=equipo.tienda,
+        tecnico=tecnico,
+        programada_por=usuario,
+        fecha_original=fecha,
+        fecha_programada=fecha,
+        tolerancia_dias=tolerancia_dias,
+    )
+    if notas:
+        _nota(orden, f'Programada: {notas}', usuario)
+    orden.save()
+    return orden
+
+
 @transaction.atomic
 def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None):
-    """Tras cambiar frecuencia/fecha de inicio/técnico: borra las órdenes
-    futuras aún no tocadas y las vuelve a generar."""
+    """Tras cambiar frecuencia/fecha de inicio/técnico: cancela las órdenes
+    futuras aún no tocadas y las vuelve a generar. No se borran para que el
+    consecutivo MP-T nunca tenga huecos sin explicación."""
     hoy = hoy or timezone.localdate()
-    plan.ordenes.filter(
+    marca = timezone.localtime().strftime('%d/%m/%Y %H:%M')
+    for orden in plan.ordenes.filter(
         estado=EstadoOrden.PROGRAMADA,
         fecha_programada__gte=hoy,
         veces_reprogramada=0,
         registro_rack__isnull=True,
         registro_planta__isnull=True,
-    ).delete()
+    ):
+        orden.estado = EstadoOrden.CANCELADA
+        orden.reemplazada = True
+        orden.notas = f'{orden.notas}\n[{marca} · sistema] Cancelada por cambio en el plan.'.strip()
+        orden.save()
     if not plan.activo:
         return 0
     return generar_ordenes_plan(plan, hoy + timedelta(days=dias), hoy=hoy)
@@ -165,11 +278,10 @@ def _orden_pendiente(filtro_equipo, hoy):
     candidatas = (
         OrdenPreventiva.objects
         .filter(estado=EstadoOrden.PROGRAMADA, **filtro_equipo)
-        .select_related('plan')
         .order_by('fecha_programada')
     )
     for orden in candidatas[:5]:
-        if orden.fecha_programada - timedelta(days=orden.plan.tolerancia_dias) <= hoy:
+        if orden.fecha_programada - timedelta(days=orden.tolerancia_dias) <= hoy:
             return orden
         break  # ordenadas por fecha: si la primera no está en ventana, ninguna lo está
     return None

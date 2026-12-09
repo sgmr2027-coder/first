@@ -156,7 +156,7 @@
         </td>
         <td class="header-meta">
             <div class="icontec-chip">ORO ICONTEC · CER-88-25-047</div><br>
-            <b>ID:</b> #{{ registro.pk }} | <b>FECHA:</b> {{ fecha|date:"d/m/Y" }}<br>
+            {% if registro.orden_preventiva %}<b>TICKET:</b> {{ registro.orden_preventiva.ticket }} | {% endif %}<b>ID:</b> #{{ registro.pk }} | <b>FECHA:</b> {{ fecha|date:"d/m/Y" }}<br>
             <b>ESTADO:</b>
             {% if registro.hora_fin %}
                 <span class="status-badge status-cerrado">CERRADO</span>

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}{% if plan %}Editar plan{% else %}Nuevo plan{% endif %} — SGMR{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='planes' %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <h1 class="h4 fw-bold mb-1">{% if plan %}Editar plan — {{ plan.equipo.id_qr }}{% else %}Nuevo plan recurrente{% endif %}</h1>
+    <p class="text-muted small">
+      {% if plan %}{{ plan.tienda.nombre }}. Si cambias la frecuencia, la fecha, el técnico o la tolerancia, los preventivos futuros que nadie ha tocado se
+      cancelan y se vuelven a programar con tickets nuevos.{% else %}Al guardar se programan los preventivos de los próximos 90 días, cada uno con su ticket MP-T.{% endif %}
+    </p>
+    <form method="post" class="card border-0 shadow-sm">
+      {% csrf_token %}
+      <div class="card-body row g-3">
+        {% if form.non_field_errors %}<div class="col-12 alert alert-danger small mb-0">{{ form.non_field_errors }}</div>{% endif %}
+        {% if form.equipo %}
+        <div class="col-12">{{ form.equipo.label_tag }}{{ form.equipo }}<div class="text-danger small">{{ form.equipo.errors }}</div></div>
+        {% endif %}
+        <div class="col-md-6">{{ form.frecuencia.label_tag }}{{ form.frecuencia }}<div class="text-danger small">{{ form.frecuencia.errors }}</div></div>
+        <div class="col-md-6">{{ form.fecha_inicio.label_tag }}{{ form.fecha_inicio }}<div class="form-text">Las siguientes fechas se calculan desde esta (ej. el 15 → todos los 15).</div><div class="text-danger small">{{ form.fecha_inicio.errors }}</div></div>
+        <div class="col-md-6">{{ form.tecnico.label_tag }}{{ form.tecnico }}<div class="text-danger small">{{ form.tecnico.errors }}</div></div>
+        <div class="col-md-3">{{ form.tolerancia_dias.label_tag }}{{ form.tolerancia_dias }}<div class="text-danger small">{{ form.tolerancia_dias.errors }}</div></div>
+        <div class="col-md-3">{{ form.duracion_estimada_min.label_tag }}{{ form.duracion_estimada_min }}<div class="text-danger small">{{ form.duracion_estimada_min.errors }}</div></div>
+        <div class="col-12 d-flex gap-4">
+          <div class="form-check">{{ form.evitar_domingos }} <label class="form-check-label" for="{{ form.evitar_domingos.id_for_label }}">Si cae domingo, pasar al lunes</label></div>
+          {% if form.activo %}<div class="form-check">{{ form.activo }} <label class="form-check-label" for="{{ form.activo.id_for_label }}">Plan activo</label></div>{% endif %}
+        </div>
+        <div class="col-12">{{ form.notas.label_tag }}{{ form.notas }}</div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-end gap-2">
+        <a class="btn btn-light" href="{% url 'planning:planes' %}">Volver</a>
+        <button class="btn btn-primary">{% if plan %}Guardar cambios{% else %}Crear y programar{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

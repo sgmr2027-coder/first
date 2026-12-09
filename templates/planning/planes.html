@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Planes de preventivo — SGMR{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='planes' %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Planes recurrentes</h1>
+    <div class="text-muted small">Cada plan programa automáticamente los preventivos de un equipo, cada uno con su ticket MP-T.</div>
+  </div>
+  <a class="btn btn-primary btn-sm" href="{% url 'planning:plan_nuevo' %}"><i class="bi bi-plus-lg me-1"></i>Nuevo plan</a>
+</div>
+
+{% if sin_plan %}
+<div class="alert alert-warning small d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span><i class="bi bi-exclamation-triangle me-1"></i><strong>{{ sin_plan|length }} equipo{{ sin_plan|length|pluralize }} activo{{ sin_plan|length|pluralize }} sin programación.</strong>
+    Nadie los va a visitar hasta que les asignes un plan.</span>
+  <a class="btn btn-sm btn-warning" href="{% url 'planning:masiva' %}">Programarlos en bloque</a>
+</div>
+{% endif %}
+
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+  <select name="estado" class="form-select form-select-sm w-auto">
+    <option value="activos" {% if f_estado == 'activos' %}selected{% endif %}>Activos</option>
+    <option value="inactivos" {% if f_estado == 'inactivos' %}selected{% endif %}>Inactivos</option>
+    <option value="todos" {% if f_estado == 'todos' %}selected{% endif %}>Todos</option>
+  </select>
+  <select name="zona" class="form-select form-select-sm w-auto">
+    <option value="">Todas las zonas</option>
+    {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+  </select>
+  <select name="tipo" class="form-select form-select-sm w-auto">
+    <option value="">Racks y plantas</option>
+    <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+    <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
+  </select>
+  <button class="btn btn-sm btn-outline-primary">Filtrar</button>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Tienda</th><th>Equipo</th><th>Frecuencia</th><th>Técnico</th><th>Próximo</th><th class="text-center">Abiertos</th><th>Programado por</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for p in planes %}
+        <tr class="{% if not p.activo %}text-muted{% endif %}">
+          <td class="fw-semibold">{{ p.tienda.nombre }}<div class="text-muted fw-normal">{{ p.tienda.zona|default:"" }}</div></td>
+          <td><i class="bi {% if p.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ p.equipo.id_qr }}</td>
+          <td>{{ p.get_frecuencia_display }}{% if not p.activo %} <span class="badge text-bg-secondary">inactivo</span>{% endif %}</td>
+          <td>{{ p.tecnico|default:"Automático" }}</td>
+          <td>{% if p.proxima %}<a href="{% url 'planning:orden' p.proxima.pk %}">{{ p.proxima.ticket }}</a><div class="text-muted">{{ p.proxima.fecha_programada|date:"d/m/Y" }}</div>{% else %}—{% endif %}</td>
+          <td class="text-center">{{ p.abiertas }}</td>
+          <td>{{ p.creado_por|default:"—" }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary py-0" href="{% url 'planning:plan_editar' p.pk %}">Editar</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No hay planes con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

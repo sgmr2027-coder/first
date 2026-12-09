@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Programación masiva — SGMR{% endblock %}
+
+{% block content %}
+{% include 'planning/_subnav.html' with activo='masiva' %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <h1 class="h4 fw-bold mb-1">Programación masiva</h1>
+    <p class="text-muted small">
+      Crea un plan para cada equipo activo <strong>que todavía no tenga uno</strong> ({{ pendientes }} en total).
+      Los equipos que ya tienen plan no se tocan.
+    </p>
+    <form method="post" class="card border-0 shadow-sm" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
+      {% csrf_token %}
+      <div class="card-body row g-3">
+        {% for field in form %}
+        <div class="{% if field.name == 'dias_reparto' %}col-12{% else %}col-md-6{% endif %}">
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          <div class="text-danger small">{{ field.errors }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-end gap-2">
+        <a class="btn btn-light" href="{% url 'planning:planes' %}">Cancelar</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-lightning me-1"></i>Programar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

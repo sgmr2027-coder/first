@@ -23,19 +23,26 @@
   .st-cancelada    { background:#f0f0f0; color:#888; border-color:#bbb; text-decoration:line-through; }
   .leyenda .chip { display:inline-block; margin:0 .3rem 0 0; }
   .mas { font-size:.7rem; color:#6b7da0; }
+  .add-dia { float:right; font-size:.8rem; color:#b6bfcd; text-decoration:none; visibility:hidden; }
+  .cal td:hover .add-dia { visibility:visible; }
+  .add-dia:hover { color:#0047BB; }
   @media (max-width: 767px) { .cal-wrap { display:none; } }
   @media (min-width: 768px) { .lista-movil { display:none; } }
 </style>
 {% endblock %}
 
 {% block content %}
+{% include 'planning/_subnav.html' with activo='calendario' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div>
     <h1 class="h4 fw-bold mb-0">Programación de preventivos</h1>
     <div class="text-muted small">Planifica, asigna y controla el cumplimiento del mantenimiento preventivo.</div>
   </div>
-  <div class="d-flex gap-2">
-    <a class="btn btn-outline-secondary btn-sm" href="{% url 'admin:planning_planmantenimiento_changelist' %}"><i class="bi bi-gear me-1"></i>Planes</a>
+  <div class="d-flex flex-wrap gap-2">
+    <form method="get" class="d-flex" role="search">
+      <input name="ticket" class="form-control form-control-sm" placeholder="Buscar ticket MP-T…" aria-label="Buscar ticket" style="width:11rem">
+    </form>
+    <a class="btn btn-success btn-sm" href="{% url 'planning:orden_puntual' %}"><i class="bi bi-plus-lg me-1"></i>Programar preventivo</a>
     <form method="post" action="{% url 'planning:generar' %}">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -108,10 +115,11 @@
       <tr>
         {% for dia in semana %}
         <td class="{% if not dia.del_mes %}fuera{% endif %} {% if dia.es_hoy %}hoy{% endif %}">
+          {% if dia.fecha >= hoy %}<a class="add-dia" href="{% url 'planning:orden_puntual' %}?fecha={{ dia.fecha|date:'Y-m-d' }}" title="Programar preventivo este día"><i class="bi bi-plus-circle"></i></a>{% endif %}
           <div class="num">{{ dia.fecha.day }}</div>
           {% for o in dia.ordenes|slice:":4" %}
           <a class="chip st-{{ o.estado_visual }}" href="{% url 'planning:orden' o.pk %}"
-             title="{{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}">
+             title="{{ o.ticket }} · {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}">
             <i class="bi {% if o.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %}"></i>
             {{ o.tienda.nombre }}
           </a>
@@ -131,7 +139,7 @@
   <div class="fw-bold small mt-3 {% if dia.es_hoy %}text-primary{% endif %}">{{ dia.fecha|date:"l d" }}</div>
   {% for o in dia.ordenes %}
   <a class="chip st-{{ o.estado_visual }} py-2" href="{% url 'planning:orden' o.pk %}">
-    {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}
+    <strong>{{ o.ticket }}</strong> · {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}
   </a>
   {% endfor %}
   {% endif %}{% endfor %}{% endfor %}
@@ -143,10 +151,11 @@
   {% if backlog %}
   <div class="table-responsive">
     <table class="table table-sm align-middle mb-0">
-      <thead class="table-light"><tr><th>Programado</th><th>Límite</th><th>Equipo</th><th>Tienda</th><th>Técnico</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Ticket</th><th>Programado</th><th>Límite</th><th>Equipo</th><th>Tienda</th><th>Técnico</th><th></th></tr></thead>
       <tbody>
         {% for o in backlog %}
         <tr>
+          <td class="fw-semibold">{{ o.ticket }}</td>
           <td>{{ o.fecha_programada|date:"d/m/Y" }}</td>
           <td class="text-danger">{{ o.fecha_limite|date:"d/m/Y" }}</td>
           <td>{{ o.tipo_equipo }} {{ o.equipo.id_qr }}</td>

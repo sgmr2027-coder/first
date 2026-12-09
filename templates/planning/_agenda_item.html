@@ -5,6 +5,7 @@
         <i class="bi {% if o.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ o.tienda.nombre }}
       </div>
       <div class="small text-muted">
+        <span class="fw-semibold text-body font-monospace">{{ o.ticket }}</span> ·
         {{ o.tipo_equipo }} {{ o.equipo.id_qr }}{% if o.equipo.ubicacion %} · {{ o.equipo.ubicacion }}{% endif %}
         · {{ o.fecha_programada|date:"D d/m" }}{% if o.fecha_limite != o.fecha_programada %} (límite {{ o.fecha_limite|date:"d/m" }}){% endif %}
       </div>

@@ -9,10 +9,13 @@
     </a>
 
     <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 mb-3 gap-2">
-      <h1 class="h4 fw-bold mb-0">
-        <i class="bi {% if orden.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>
-        {{ orden.tipo_equipo }} {{ orden.equipo.id_qr }}
-      </h1>
+      <div>
+        <div class="text-muted small fw-bold">TICKET PREVENTIVO</div>
+        <h1 class="h3 fw-bold mb-0 font-monospace">{{ orden.ticket }}</h1>
+        <div class="text-muted">
+          <i class="bi {% if orden.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ orden.tipo_equipo }} {{ orden.equipo.id_qr }}
+        </div>
+      </div>
       {% with ev=orden.estado_visual %}
       <span class="badge fs-6
         {% if ev == 'completada' %}text-bg-success{% elif ev == 'vencida' %}text-bg-danger{% elif ev == 'en_ejecucion' %}text-bg-warning{% elif ev == 'cancelada' %}text-bg-secondary{% else %}text-bg-primary{% endif %}">
@@ -29,7 +32,9 @@
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Fecha programada</div>{{ orden.fecha_programada|date:"l d/m/Y" }}
           {% if orden.fecha_programada != orden.fecha_original %}<div class="text-muted">(original {{ orden.fecha_original|date:"d/m/Y" }})</div>{% endif %}</div>
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Fecha límite</div>{{ orden.fecha_limite|date:"d/m/Y" }}</div>
-        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Plan</div>{{ orden.plan.get_frecuencia_display }} · ~{{ orden.plan.duracion_estimada_min }} min</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Origen</div>
+          {% if orden.plan %}<a href="{% url 'planning:plan_editar' orden.plan.pk %}">Plan {{ orden.plan.get_frecuencia_display|lower }}</a> · ~{{ orden.plan.duracion_estimada_min }} min{% else %}Preventivo puntual{% endif %}</div>
+        <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Programado por</div>{{ orden.programada_por|default:"—" }}</div>
         {% if orden.completada_en %}
         <div class="col-6 col-md-4"><div class="text-muted text-uppercase fw-bold">Completada</div>{{ orden.completada_en|date:"d/m/Y H:i" }}
           {% if orden.a_tiempo %}<span class="badge text-bg-success">a tiempo</span>{% else %}<span class="badge text-bg-warning">tarde</span>{% endif %}</div>
@@ -94,7 +99,7 @@
         <h2 class="h6 fw-bold">Otras órdenes de este equipo</h2>
         <ul class="list-unstyled small mb-0">
           {% for h in historial %}
-          <li><a href="{% url 'planning:orden' h.pk %}">{{ h.fecha_programada|date:"d/m/Y" }}</a> — {% if h.estado_visual == 'vencida' %}Vencida{% else %}{{ h.get_estado_display }}{% endif %}</li>
+          <li><a href="{% url 'planning:orden' h.pk %}">{{ h.ticket }}</a> · {{ h.fecha_programada|date:"d/m/Y" }} — {% if h.estado_visual == 'vencida' %}Vencida{% else %}{{ h.get_estado_display }}{% endif %}</li>
           {% endfor %}
         </ul>
       </div>

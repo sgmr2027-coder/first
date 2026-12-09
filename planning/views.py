@@ -4,17 +4,27 @@ from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
+
+from django.urls import reverse
 
 from inventory.models import Zona
 from users.mixins import SupervisorRequiredMixin, TecnicoRequiredMixin
 from users.models import Rol
 
 from . import services
-from .forms import AsignarTecnicoForm, CancelarForm, ReprogramarForm
-from .models import EstadoOrden, OrdenPreventiva
+from .forms import (
+    AsignarTecnicoForm,
+    CancelarForm,
+    OrdenPuntualForm,
+    PlanForm,
+    ProgramacionMasivaForm,
+    ReprogramarForm,
+)
+from .models import EstadoOrden, OrdenPreventiva, PlanMantenimiento
 
 MESES = [
     '', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
@@ -59,11 +69,19 @@ class CalendarioView(SupervisorRequiredMixin, View):
 
     def get(self, request):
         hoy = timezone.localdate()
+        buscar = request.GET.get('ticket', '').strip().upper()
+        if buscar:
+            if buscar.isdigit():
+                buscar = f'MP-T{int(buscar):06d}'
+            orden = OrdenPreventiva.objects.filter(ticket=buscar).first()
+            if orden:
+                return redirect('planning:orden', orden_id=orden.pk)
+            messages.warning(request, f'No existe el ticket {buscar}.')
         anio, mes = _parse_mes(request.GET.get('mes'), hoy)
         semanas = calendar.Calendar(firstweekday=0).monthdatescalendar(anio, mes)
         inicio, fin = semanas[0][0], semanas[-1][-1]
 
-        base = OrdenPreventiva.objects.select_related(
+        base = OrdenPreventiva.objects.filter(reemplazada=False).select_related(
             'plan', 'rack', 'planta', 'tienda', 'tecnico'
         )
         base = _filtrar(base, request.GET)
@@ -145,7 +163,7 @@ class OrdenDetalleView(SupervisorRequiredMixin, View):
             'form_cancelar': forms.get('form_cancelar') or CancelarForm(),
             'historial': (
                 OrdenPreventiva.objects
-                .filter(plan=orden.plan)
+                .filter(rack=orden.rack, planta=orden.planta)
                 .exclude(pk=orden.pk)
                 .order_by('-fecha_programada')[:6]
             ),
@@ -222,3 +240,128 @@ class MiAgendaView(TecnicoRequiredMixin, View):
             'kpis': kpis,
             'hoy': hoy,
         })
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Programación por el supervisor
+# ─────────────────────────────────────────────────────────────────────────────
+
+class PlanesView(SupervisorRequiredMixin, View):
+    """Listado de planes recurrentes + equipos que aún no tienen programación."""
+
+    def get(self, request):
+        planes = (
+            PlanMantenimiento.objects
+            .select_related('rack__tienda__zona', 'planta__tienda__zona', 'tecnico', 'creado_por')
+            .annotate(
+                abiertas=Count('ordenes', filter=Q(ordenes__estado__in=[EstadoOrden.PROGRAMADA, EstadoOrden.EN_EJECUCION])),
+            )
+        )
+        estado = request.GET.get('estado', 'activos')
+        if estado == 'activos':
+            planes = planes.filter(activo=True)
+        elif estado == 'inactivos':
+            planes = planes.filter(activo=False)
+        zona = request.GET.get('zona', '')
+        if zona.isdigit():
+            planes = planes.filter(Q(rack__tienda__zona_id=zona) | Q(planta__tienda__zona_id=zona))
+        tipo = request.GET.get('tipo', '')
+        if tipo == 'racks':
+            planes = planes.filter(rack__isnull=False)
+        elif tipo == 'plantas':
+            planes = planes.filter(planta__isnull=False)
+        planes = sorted(planes, key=lambda p: (p.tienda.nombre, p.equipo.id_qr))
+        hoy = timezone.localdate()
+        for p in planes:
+            p.proxima = p.ordenes.abiertas().filter(fecha_programada__gte=hoy).order_by('fecha_programada').first()
+        return render(request, 'planning/planes.html', {
+            'planes': planes,
+            'sin_plan': services.equipos_sin_plan(),
+            'zonas': Zona.objects.filter(activo=True),
+            'f_estado': estado, 'f_zona': zona, 'f_tipo': tipo,
+        })
+
+
+class PlanFormView(SupervisorRequiredMixin, View):
+    """Crear (plan_id=None) o editar un plan recurrente."""
+
+    def _render(self, request, form, plan):
+        return render(request, 'planning/plan_form.html', {'form': form, 'plan': plan})
+
+    def get(self, request, plan_id=None):
+        plan = get_object_or_404(PlanMantenimiento, pk=plan_id) if plan_id else None
+        initial = {}
+        if not plan and request.GET.get('equipo'):
+            initial['equipo'] = request.GET['equipo']
+        return self._render(request, PlanForm(instance=plan, initial=initial), plan)
+
+    def post(self, request, plan_id=None):
+        plan = get_object_or_404(PlanMantenimiento, pk=plan_id) if plan_id else None
+        form = PlanForm(request.POST, instance=plan)
+        if not form.is_valid():
+            return self._render(request, form, plan)
+        datos = {k: v for k, v in form.cleaned_data.items() if k != 'equipo'}
+        if plan is None:
+            plan, creadas = services.crear_plan(form.cleaned_data['equipo'], request.user, **datos)
+            primera = plan.ordenes.order_by('fecha_programada').first()
+            extra = f' Primer ticket: {primera.ticket} ({primera.fecha_programada:%d/%m/%Y}).' if primera else ''
+            messages.success(request, f'Plan creado para {plan.equipo.id_qr}: {creadas} preventivos programados.{extra}')
+        else:
+            plan = form.save()
+            ritmo = {'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'evitar_domingos', 'activo'}
+            if ritmo & set(form.changed_data):
+                n = services.replanificar(plan)
+                messages.success(request, f'Plan actualizado. Se reprogramaron los preventivos futuros ({n} nuevos).')
+            else:
+                messages.success(request, 'Plan actualizado.')
+        return redirect('planning:planes')
+
+
+class ProgramacionMasivaView(SupervisorRequiredMixin, View):
+    """Crea planes para muchos equipos a la vez (por zona / tienda / tipo)."""
+
+    def get(self, request):
+        form = ProgramacionMasivaForm()
+        return render(request, 'planning/masiva.html', {'form': form, 'pendientes': len(services.equipos_sin_plan())})
+
+    def post(self, request):
+        form = ProgramacionMasivaForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'planning/masiva.html', {'form': form, 'pendientes': len(services.equipos_sin_plan())})
+        d = form.cleaned_data
+        equipos = services.equipos_sin_plan(tipo=d['tipo'], zona=d['zona'], tienda=d['tienda'])
+        if not equipos:
+            messages.info(request, 'Todos los equipos de esa selección ya tienen un plan activo.')
+            return redirect('planning:masiva')
+        planes, ordenes = services.programacion_masiva(
+            request.user, equipos, d['frecuencia'], d['fecha_inicio'],
+            dias_reparto=d['dias_reparto'], tecnico=d['tecnico'], tolerancia_dias=d['tolerancia_dias'],
+        )
+        messages.success(request, f'Programación creada: {planes} planes y {ordenes} preventivos con ticket MP-T.')
+        return redirect(f"{reverse('planning:calendario')}?mes={d['fecha_inicio']:%Y-%m}")
+
+
+class OrdenPuntualView(SupervisorRequiredMixin, View):
+    """Programa un preventivo de una sola vez en una fecha concreta."""
+
+    def get(self, request):
+        initial = {}
+        fecha = request.GET.get('fecha')
+        if fecha:
+            try:
+                initial['fecha'] = datetime.strptime(fecha, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+        return render(request, 'planning/orden_puntual.html', {'form': OrdenPuntualForm(initial=initial)})
+
+    def post(self, request):
+        form = OrdenPuntualForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'planning/orden_puntual.html', {'form': form})
+        d = form.cleaned_data
+        orden = services.crear_orden_puntual(
+            d['equipo'], d['fecha'], request.user,
+            tecnico=d['tecnico'], tolerancia_dias=d['tolerancia_dias'], notas=d['notas'],
+        )
+        messages.success(request, f'Preventivo {orden.ticket} programado para el {orden.fecha_programada:%d/%m/%Y}.')
+        return redirect('planning:orden', orden_id=orden.pk)

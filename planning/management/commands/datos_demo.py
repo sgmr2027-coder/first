@@ -53,13 +53,13 @@ class Command(BaseCommand):
             tecnico = tec if i % 2 else tec2
             AsignacionTecnico.objects.get_or_create(tecnico=tecnico, tienda=tienda, especialidad=Especialidad.RACKS)
             if not rack.planes.exists():
-                PlanMantenimiento.objects.create(rack=rack, frecuencia=Frecuencia.MENSUAL,
+                PlanMantenimiento.objects.create(rack=rack, frecuencia=Frecuencia.MENSUAL, creado_por=sup,
                                                  fecha_inicio=inicio + timedelta(days=rnd.randint(0, 25)))
             if i % 3 == 0:
                 planta, _ = PlantaElectrica.objects.get_or_create(id_qr=f'PL-D{i:02d}', defaults={'tienda': tienda})
                 AsignacionTecnico.objects.get_or_create(tecnico=tec, tienda=tienda, especialidad=Especialidad.PLANTAS)
                 if not planta.planes.exists():
-                    PlanMantenimiento.objects.create(planta=planta, frecuencia=Frecuencia.MENSUAL,
+                    PlanMantenimiento.objects.create(planta=planta, frecuencia=Frecuencia.MENSUAL, creado_por=sup,
                                                      fecha_inicio=inicio + timedelta(days=rnd.randint(0, 25)))
 
         # Genera desde el inicio (incluye el mes pasado para ver vencidas/completadas).

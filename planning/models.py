@@ -11,12 +11,47 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from inventory.models import Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda
 from operations.models import RegistroActividad
+
+
+PREFIJO_TICKET = 'MP-T'
+DIGITOS_TICKET = 6
+
+
+class Consecutivo(models.Model):
+    """Contador de tickets. Una fila por prefijo; se bloquea al asignar para que
+    dos supervisores programando a la vez nunca obtengan el mismo número."""
+    prefijo = models.CharField(max_length=10, primary_key=True)
+    ultimo = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        verbose_name = 'Consecutivo de tickets'
+        verbose_name_plural = 'Consecutivos de tickets'
+
+    def __str__(self):
+        return f'{self.prefijo}: {self.ultimo}'
+
+
+def formatear_ticket(numero, prefijo=PREFIJO_TICKET):
+    return f'{prefijo}{numero:0{DIGITOS_TICKET}d}'
+
+
+def reservar_tickets(cantidad, prefijo=PREFIJO_TICKET):
+    """Reserva `cantidad` tickets consecutivos de forma atómica y los devuelve."""
+    if cantidad <= 0:
+        return []
+    with transaction.atomic():
+        Consecutivo.objects.get_or_create(prefijo=prefijo)
+        contador = Consecutivo.objects.select_for_update().get(prefijo=prefijo)
+        inicio = contador.ultimo + 1
+        contador.ultimo += cantidad
+        contador.save(update_fields=['ultimo'])
+    return [formatear_ticket(n, prefijo) for n in range(inicio, inicio + cantidad)]
 
 
 class Frecuencia(models.TextChoices):
@@ -73,6 +108,10 @@ class PlanMantenimiento(models.Model):
     )
     activo = models.BooleanField(default=True)
     notas = models.TextField(blank=True)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='planes_creados', verbose_name='Programado por'
+    )
     creado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -137,7 +176,14 @@ class OrdenPreventivaQuerySet(models.QuerySet):
 class OrdenPreventiva(models.Model):
     """Una ocurrencia concreta del plan: lo que aparece en el calendario."""
 
-    plan = models.ForeignKey(PlanMantenimiento, on_delete=models.CASCADE, related_name='ordenes')
+    ticket = models.CharField(
+        max_length=20, unique=True, editable=False,
+        help_text=f'Consecutivo del preventivo ({PREFIJO_TICKET}000001, {PREFIJO_TICKET}000002, …).'
+    )
+    plan = models.ForeignKey(
+        PlanMantenimiento, on_delete=models.CASCADE, null=True, blank=True, related_name='ordenes',
+        help_text='Vacío = preventivo puntual programado a mano.'
+    )
     # Copias desnormalizadas para filtrar rápido el calendario.
     rack = models.ForeignKey(Rack, on_delete=models.CASCADE, null=True, blank=True, related_name='ordenes_preventivas')
     planta = models.ForeignKey(PlantaElectrica, on_delete=models.CASCADE, null=True, blank=True, related_name='ordenes_preventivas')
@@ -149,7 +195,8 @@ class OrdenPreventiva(models.Model):
 
     fecha_original = models.DateField(help_text='Fecha calculada por el plan.')
     fecha_programada = models.DateField(db_index=True, help_text='Fecha vigente (puede reprogramarse).')
-    fecha_limite = models.DateField(db_index=True, help_text='fecha_programada + tolerancia del plan.')
+    tolerancia_dias = models.PositiveSmallIntegerField(default=3)
+    fecha_limite = models.DateField(db_index=True, help_text='fecha_programada + tolerancia.')
 
     estado = models.CharField(max_length=15, choices=EstadoOrden.choices, default=EstadoOrden.PROGRAMADA, db_index=True)
     registro_rack = models.OneToOneField(
@@ -161,7 +208,16 @@ class OrdenPreventiva(models.Model):
     iniciada_en = models.DateTimeField(null=True, blank=True)
     completada_en = models.DateTimeField(null=True, blank=True)
     veces_reprogramada = models.PositiveSmallIntegerField(default=0)
+    reemplazada = models.BooleanField(
+        default=False,
+        help_text='Cancelada automáticamente porque el plan cambió de ritmo (el ticket no se reutiliza).'
+    )
     notas = models.TextField(blank=True, help_text='Motivos de reprogramación / cancelación.')
+    programada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ordenes_programadas'
+    )
+    creada = models.DateTimeField(auto_now_add=True, null=True)
     actualizado = models.DateTimeField(auto_now=True)
 
     objects = OrdenPreventivaQuerySet.as_manager()
@@ -171,7 +227,10 @@ class OrdenPreventiva(models.Model):
         verbose_name_plural = 'Órdenes preventivas'
         ordering = ['fecha_programada', 'tienda__nombre']
         constraints = [
-            models.UniqueConstraint(fields=['plan', 'fecha_original'], name='orden_unica_por_ocurrencia'),
+            models.UniqueConstraint(
+                fields=['plan', 'fecha_original'], condition=Q(reemplazada=False),
+                name='orden_unica_por_ocurrencia',
+            ),
         ]
         indexes = [
             models.Index(fields=['estado', 'fecha_programada']),
@@ -179,11 +238,17 @@ class OrdenPreventiva(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.equipo} — {self.fecha_programada:%d/%m/%Y} ({self.get_estado_display()})'
+        return f'{self.ticket} · {self.equipo} — {self.fecha_programada:%d/%m/%Y}'
+
+    def clean(self):
+        if bool(self.rack_id) == bool(self.planta_id):
+            raise ValidationError('La orden debe tener exactamente un equipo: un rack o una planta.')
 
     def save(self, *args, **kwargs):
-        if self.fecha_programada and self.plan_id:
-            self.fecha_limite = self.fecha_programada + timedelta(days=self.plan.tolerancia_dias)
+        if not self.ticket:
+            self.ticket = reservar_tickets(1)[0]
+        if self.fecha_programada:
+            self.fecha_limite = self.fecha_programada + timedelta(days=self.tolerancia_dias)
         super().save(*args, **kwargs)
 
     @property

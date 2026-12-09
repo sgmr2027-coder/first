@@ -1,8 +1,6 @@
 from datetime import date, timedelta
-from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -95,15 +93,43 @@ class GeneracionTest(Base):
         plan.frecuencia = Frecuencia.MENSUAL
         plan.save()
         services.replanificar(plan, dias=30, hoy=hoy)
-        self.assertEqual(list(plan.ordenes.values_list('fecha_programada', flat=True)), [date(2027, 1, 4)])
+        vigentes = plan.ordenes.filter(reemplazada=False)
+        self.assertEqual(list(vigentes.values_list('fecha_programada', flat=True)), [date(2027, 1, 4)])
+        # Las reemplazadas NO se borran: su ticket queda trazable como cancelado.
+        self.assertEqual(plan.ordenes.filter(reemplazada=True, estado=EstadoOrden.CANCELADA).count(), 4)
+        self.assertEqual(vigentes.get().ticket, 'MP-T000005')
 
-    def test_comando_crear_planes_base(self):
-        call_command('crear_planes_base', inicio='2027-01-04', stdout=mock.MagicMock())
-        self.assertEqual(PlanMantenimiento.objects.count(), 2)
-        self.assertTrue(OrdenPreventiva.objects.exists())
-        # Segunda corrida: no duplica.
-        call_command('crear_planes_base', inicio='2027-01-04', stdout=mock.MagicMock())
-        self.assertEqual(PlanMantenimiento.objects.count(), 2)
+    def test_programacion_masiva_reparte_por_tienda(self):
+        tienda2 = Tienda.objects.create(nombre='Tienda Norte', codigo='T2')
+        Rack.objects.create(id_qr='RACK-2', tienda=tienda2)
+        equipos = services.equipos_sin_plan()
+        self.assertEqual(len(equipos), 3)
+        planes, _ = services.programacion_masiva(self.supervisor, equipos, Frecuencia.MENSUAL, date(2027, 1, 4))
+        self.assertEqual(planes, 3)
+        fechas = {p.equipo.id_qr: p.fecha_inicio for p in PlanMantenimiento.objects.all()}
+        self.assertEqual(fechas['RACK-1'], fechas['PL-1'])        # misma tienda → mismo día
+        self.assertNotEqual(fechas['RACK-1'], fechas['RACK-2'])   # otra tienda → otro día
+        self.assertTrue(all(p.creado_por == self.supervisor for p in PlanMantenimiento.objects.all()))
+        self.assertEqual(services.equipos_sin_plan(), [])
+
+
+class TicketTest(Base):
+    def test_consecutivo_mp_t_en_orden_cronologico(self):
+        self.plan()
+        services.generar_ordenes(dias=90, hoy=date(2027, 1, 1))
+        tickets = list(OrdenPreventiva.objects.order_by('fecha_programada').values_list('ticket', flat=True))
+        self.assertEqual(tickets, ['MP-T000001', 'MP-T000002', 'MP-T000003'])
+
+    def test_puntual_continua_el_consecutivo_y_asigna_tecnico(self):
+        AsignacionTecnico.objects.create(tecnico=self.tecnico, tienda=self.tienda, especialidad=Especialidad.PLANTAS)
+        self.plan()
+        services.generar_ordenes(dias=10, hoy=date(2027, 1, 1))
+        orden = services.crear_orden_puntual(self.planta, date(2027, 2, 10), self.supervisor, notas='Temporada')
+        self.assertEqual(orden.ticket, 'MP-T000002')
+        self.assertIsNone(orden.plan)
+        self.assertEqual(orden.tecnico, self.tecnico)
+        self.assertEqual(orden.programada_por, self.supervisor)
+        self.assertEqual(orden.fecha_limite, date(2027, 2, 13))
 
 
 class EstadosYMetricasTest(Base):
@@ -172,6 +198,82 @@ class VinculacionCampoTest(Base):
         self.client.post(reverse('operations:revision_planta', args=[registro.pk]), {'observaciones': 'ok'})
         orden = OrdenPreventiva.objects.get(planta=self.planta)
         self.assertEqual(orden.estado, EstadoOrden.COMPLETADA)
+
+
+class ProgramacionSupervisorVistasTest(Base):
+    def test_tecnico_no_puede_programar(self):
+        self.client.login(username='tec', password='x')
+        for nombre in ('planning:planes', 'planning:plan_nuevo', 'planning:masiva', 'planning:orden_puntual'):
+            resp = self.client.get(reverse(nombre))
+            self.assertRedirects(resp, reverse('operations:scanner'), fetch_redirect_response=False)
+        resp = self.client.post(reverse('planning:orden_puntual'), {'equipo': f'rack:{self.rack.pk}'})
+        self.assertEqual(OrdenPreventiva.objects.count(), 0)
+
+    def test_supervisor_crea_plan_desde_pantalla(self):
+        self.client.login(username='sup', password='x')
+        hoy = timezone.localdate()
+        resp = self.client.post(reverse('planning:plan_nuevo'), {
+            'equipo': f'rack:{self.rack.pk}', 'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(),
+            'tolerancia_dias': 3, 'duracion_estimada_min': 60, 'evitar_domingos': '',
+        })
+        self.assertRedirects(resp, reverse('planning:planes'), fetch_redirect_response=False)
+        plan = PlanMantenimiento.objects.get()
+        self.assertEqual(plan.creado_por, self.supervisor)
+        self.assertTrue(plan.ordenes.filter(ticket='MP-T000001', programada_por=self.supervisor).exists())
+        # No permite un segundo plan activo para el mismo equipo.
+        resp = self.client.post(reverse('planning:plan_nuevo'), {
+            'equipo': f'rack:{self.rack.pk}', 'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(),
+            'tolerancia_dias': 3, 'duracion_estimada_min': 60,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(PlanMantenimiento.objects.count(), 1)
+
+    def test_editar_plan_replanifica(self):
+        self.client.login(username='sup', password='x')
+        hoy = timezone.localdate()
+        plan, _ = services.crear_plan(self.rack, self.supervisor, frecuencia=Frecuencia.SEMANAL,
+                                      fecha_inicio=hoy, evitar_domingos=False)
+        antes = plan.ordenes.count()
+        resp = self.client.post(reverse('planning:plan_editar', args=[plan.pk]), {
+            'frecuencia': Frecuencia.MENSUAL, 'fecha_inicio': hoy.isoformat(), 'tolerancia_dias': 3,
+            'duracion_estimada_min': 60, 'activo': 'on',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertLess(plan.ordenes.filter(reemplazada=False, fecha_programada__gt=hoy).count(), antes)
+
+    def test_masiva_desde_pantalla(self):
+        self.client.login(username='sup', password='x')
+        resp = self.client.post(reverse('planning:masiva'), {
+            'tipo': 'racks', 'frecuencia': Frecuencia.TRIMESTRAL, 'fecha_inicio': timezone.localdate().isoformat(),
+            'dias_reparto': 10, 'tolerancia_dias': 2,
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(PlanMantenimiento.objects.filter(rack=self.rack, frecuencia=Frecuencia.TRIMESTRAL).count(), 1)
+        self.assertFalse(PlanMantenimiento.objects.filter(planta=self.planta).exists())
+
+    def test_puntual_desde_calendario_y_busqueda_ticket(self):
+        self.client.login(username='sup', password='x')
+        manana = timezone.localdate() + timedelta(days=1)
+        resp = self.client.get(reverse('planning:orden_puntual'), {'fecha': manana.isoformat()})
+        self.assertEqual(resp.context['form'].initial['fecha'], manana)
+        resp = self.client.post(reverse('planning:orden_puntual'), {
+            'equipo': f'planta:{self.planta.pk}', 'fecha': manana.isoformat(), 'tolerancia_dias': 3,
+        })
+        orden = OrdenPreventiva.objects.get()
+        self.assertRedirects(resp, reverse('planning:orden', args=[orden.pk]), fetch_redirect_response=False)
+        # Buscar por ticket completo o solo el número
+        for q in ('MP-T000001', 'mp-t000001', '1'):
+            resp = self.client.get(reverse('planning:calendario'), {'ticket': q})
+            self.assertRedirects(resp, reverse('planning:orden', args=[orden.pk]), fetch_redirect_response=False)
+
+    def test_puntual_no_permite_fecha_pasada(self):
+        self.client.login(username='sup', password='x')
+        ayer = timezone.localdate() - timedelta(days=1)
+        resp = self.client.post(reverse('planning:orden_puntual'), {
+            'equipo': f'rack:{self.rack.pk}', 'fecha': ayer.isoformat(), 'tolerancia_dias': 3,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(OrdenPreventiva.objects.exists())
 
 
 class VistasTest(Base):

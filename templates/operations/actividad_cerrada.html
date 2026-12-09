@@ -13,6 +13,7 @@
     {% endif %}
     <div class="card">
       <div class="card-body">
+        {% if registro.orden_preventiva %}<p><strong>Ticket:</strong> {{ registro.orden_preventiva.ticket }} <span class="badge text-bg-success">completado</span></p>{% endif %}
         <p><strong>Rack:</strong> {{ registro.rack }}</p>
         <p><strong>Tipo:</strong> {{ registro.get_tipo_actividad_display }}</p>
         <p><strong>Duración:</strong> {{ minutos|default:"—" }} minutos</p>

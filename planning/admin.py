@@ -25,6 +25,8 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
         return obj.tienda
 
     def save_model(self, request, obj, form, change):
+        if not change:
+            obj.creado_por = request.user
         super().save_model(request, obj, form, change)
         campos_ritmo = {'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'evitar_domingos', 'activo'}
         if not change:
@@ -49,12 +51,12 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
 
 @admin.register(OrdenPreventiva)
 class OrdenPreventivaAdmin(admin.ModelAdmin):
-    list_display = ('fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
+    list_display = ('ticket', 'fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
     list_filter = ('estado', 'tienda__zona', 'tecnico', 'fecha_programada')
-    search_fields = ('rack__id_qr', 'planta__id_qr', 'tienda__nombre')
+    search_fields = ('ticket', 'rack__id_qr', 'planta__id_qr', 'tienda__nombre')
     date_hierarchy = 'fecha_programada'
     raw_id_fields = ('plan', 'rack', 'planta', 'registro_rack', 'registro_planta')
-    readonly_fields = ('fecha_original', 'fecha_limite', 'iniciada_en', 'completada_en', 'actualizado')
+    readonly_fields = ('ticket', 'programada_por', 'fecha_original', 'fecha_limite', 'iniciada_en', 'completada_en', 'actualizado')
 
     @admin.display(description='Equipo')
     def equipo_txt(self, obj):

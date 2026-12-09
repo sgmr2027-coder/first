@@ -61,32 +61,30 @@ python manage.py runserver
 ## Programación de preventivos
 
 Pasa de "registrar lo que se hizo" a **planificar lo que se debe hacer** y medir el cumplimiento.
+**Solo los supervisores programan**; los técnicos ven su agenda y ejecutan.
 
-- **Plan de mantenimiento** (por rack o planta): frecuencia (semanal → anual), fecha de inicio,
-  tolerancia en días y técnico opcional. Si no se indica técnico se usa el de *Asignaciones de preventivos*.
-- **Orden preventiva**: cada fecha del plan en el calendario. Estados: Programada → En ejecución →
-  Completada (o Cancelada). Es **Vencida** si pasa la fecha límite (fecha + tolerancia) sin completarse.
-- **Enlace automático con el trabajo de campo**: cuando el técnico inicia un *Preventivo* en un rack
-  (o una revisión de planta) la orden pasa a *En ejecución*, y al cerrar queda *Completada* con su reporte.
-- **Supervisor** → `/programacion/`: calendario mensual con filtros (técnico, zona, tipo), KPIs de
-  cumplimiento y puntualidad, lista de vencidas y acciones por orden (reprogramar con motivo, reasignar, cancelar).
-- **Técnico** → `/mi-agenda/`: en curso, vencidas, hoy y próximos 14 días, con botón para iniciar.
+- **Ticket MP-T**: cada preventivo programado recibe un consecutivo único (`MP-T000001`, `MP-T000002`, …)
+  asignado de forma atómica (nunca se repite, ni con dos supervisores programando a la vez). Los preventivos
+  que se cancelan o se reemplazan al cambiar un plan **conservan su ticket** como cancelados, así el
+  consecutivo no tiene huecos sin explicación. El ticket aparece en el calendario, la agenda y los PDF.
+- **Supervisor** → menú *Programación*:
+  - *Calendario*: vista mensual con filtros (técnico, zona, tipo), KPIs de cumplimiento y puntualidad,
+    vencidos, búsqueda por ticket y "+" en cada día para programar.
+  - *Planes recurrentes*: un plan por equipo (frecuencia semanal → anual, primera fecha, tolerancia,
+    técnico o automático según *Asignaciones de preventivos*). Al crearlo se programan los próximos 90 días.
+    Al editar la frecuencia/fecha/técnico, los preventivos futuros no tocados se reemplazan.
+  - *Programación masiva*: crea planes para todos los equipos sin plan de una zona/tienda/tipo,
+    repartiendo las tiendas en N días hábiles (los equipos de una tienda caen el mismo día).
+  - *Preventivo puntual*: uno solo, en una fecha concreta.
+  - Por orden: reprogramar (con motivo), reasignar técnico o cancelar; todo queda en la bitácora.
+- **Técnico** → *Mi agenda*: en curso, vencidos, hoy y próximos 14 días.
+- **Enlace automático con el trabajo de campo**: iniciar un *Preventivo* en un rack (o una revisión de
+  planta) pone el ticket *En ejecución* y al cerrar queda *Completado* con su reporte.
+- Un preventivo está **Vencido** si pasa su fecha límite (fecha + tolerancia) sin completarse.
 
-Puesta en marcha:
-
-```bash
-python manage.py migrate
-# Crea un plan mensual para cada rack/planta activo sin plan, repartiendo las tiendas en 20 días hábiles
-python manage.py crear_planes_base --inicio 2027-01-04
-# Genera las órdenes de los próximos 90 días (idempotente; build.sh lo corre en cada deploy)
-python manage.py generar_programacion
-```
-
-Los planes se ajustan en el admin (`/admin/planning/planmantenimiento/`); al cambiar la frecuencia o la
-fecha de inicio se reprograman solas las órdenes futuras no tocadas. Recomendado: un **Cron Job** diario
-en Render con `python manage.py generar_programacion`.
-
-Datos de prueba en local (solo `DEBUG=True`): `python manage.py datos_demo`.
+`build.sh` ejecuta `python manage.py generar_programacion` en cada deploy para extender los planes
+existentes a 90 días (no crea planes nuevos). Datos de prueba en local (solo `DEBUG=True`):
+`python manage.py datos_demo`.
 
 ## Pruebas
 
