@@ -325,15 +325,6 @@
     color: var(--gray-800);
   }
 
-  .rack-code {
-    font-stretch: 112%;
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--ol-blue);
-    background: var(--ol-blue-light);
-    border-radius: 4px;
-    padding: 1px 7px;
-  }
 
   .icontec-chip {
     display: flex;
@@ -845,10 +836,10 @@
           </td>
           <td>
             {% if r.tipo_equipo == 'Rack' %}
-              <span class="rack-code">{{ r.rack.id_qr }}</span><br>
+              <span class="codigo-equipo">{{ r.rack.id_qr }}</span><br>
               <small class="text-muted">{{ r.rack.tienda.nombre }}</small>
             {% else %}
-              <span class="rack-code bg-warning-subtle text-dark border-warning">{{ r.planta.id_qr }}</span><br>
+              <span class="codigo-equipo planta">{{ r.planta.id_qr }}</span><br>
               <small class="text-muted">{{ r.planta.tienda.nombre }}</small>
             {% endif %}
           </td>

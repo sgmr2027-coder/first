@@ -297,3 +297,20 @@ h6, .h6 { font-weight: 640; }
   .marca { margin-right: .75rem; }
   .marca .significado { white-space: normal; max-width: 12.5rem; font-size: .7rem; }
 }
+
+/* ── Código de equipo ────────────────────────────────────────────────────
+   Etiqueta sobria: ancho normal, cifras alineadas, filete fino y un punto
+   que indica el tipo (azul rack, ámbar planta). */
+.codigo-equipo {
+  display: inline-flex; align-items: center; gap: .45em;
+  font-stretch: 100%; font-weight: 520; font-size: .86rem;
+  letter-spacing: .045em; font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px;
+  padding: .16em .6em .16em .5em; line-height: 1.35; white-space: nowrap;
+}
+.codigo-equipo::before {
+  content: ''; width: .42em; height: .42em; border-radius: 50%;
+  background: var(--azul); flex: none;
+}
+.codigo-equipo.planta::before { background: #c98a12; }
