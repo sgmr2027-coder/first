@@ -10,4 +10,5 @@
   <li class="nav-item"><a class="nav-link py-1 text-nowrap {% if activo == 'frecuencias' %}active{% endif %}" href="{% url 'planning:frecuencias' %}"><i class="bi bi-sliders me-1"></i>Frecuencias obligatorias</a></li>
   {% endif %}
   <li class="nav-item"><a class="nav-link py-1 text-nowrap {% if activo == 'linea' %}active{% endif %}" href="{% url 'planning:linea_tiempo' %}"><i class="bi bi-clock-history me-1"></i>Línea de tiempo</a></li>
+  <li class="nav-item"><a class="nav-link py-1 text-nowrap" href="{% url 'analytics:dashboard' %}#historial"><i class="bi bi-file-earmark-pdf me-1"></i>Historial de visitas (PDF)</a></li>
 </ul>

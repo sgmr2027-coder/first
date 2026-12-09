@@ -59,8 +59,7 @@ class Tecnico(AbstractUser):
         return self.rol == Rol.JEFE
 
     def pagina_inicio(self):
-        if self.puede_programar:
-            return 'planning:calendario'
-        if self.is_jefe:
-            return 'planning:cumplimiento'
+        # Coordinadores y jefe entran a Reportes (historial de visitas con PDF), como antes.
+        if self.is_gestion:
+            return 'analytics:dashboard'
         return 'operations:scanner'

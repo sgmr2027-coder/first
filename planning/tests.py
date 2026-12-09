@@ -596,3 +596,32 @@ class ReportesCumplimientoTest(Base):
         tecnicos = {str(t['tecnico']): (t['racks_programados'], t['plantas_programados'])
                     for t in resp.context['cobertura_por_tecnico']}
         self.assertEqual(tecnicos, {'tec': (1, 0), 'tec2': (0, 1)})
+
+
+class HistorialVisitasReportesTest(Base):
+    """La tabla de Reportes muestra lo realizado, con PDF y filtros, y es el inicio de coordinadores y jefe."""
+
+    def test_login_lleva_a_reportes(self):
+        jefe = User.objects.create_user(username='jefe', password='x', rol=Rol.JEFE)
+        for usuario in ('sup', 'jefe'):
+            resp = self.client.post(reverse('users:login'), {'username': usuario, 'password': 'x'})
+            self.assertRedirects(resp, reverse('analytics:dashboard'), fetch_redirect_response=False)
+            self.client.logout()
+
+    def test_tabla_con_pdf_y_filtros(self):
+        ahora = timezone.now()
+        rack = RegistroActividad.objects.create(tecnico=self.tecnico, rack=self.rack, tipo_actividad=TipoActividad.PREVENTIVO,
+                                                hora_inicio=ahora - timedelta(hours=2), hora_fin=ahora, cerrado=True)
+        planta = RegistroPlanta.objects.create(tecnico=self.tecnico, planta=self.planta, fecha=timezone.localdate(),
+                                               hora_fin=ahora - timedelta(days=40), cerrado=True)
+        RegistroPlanta.objects.filter(pk=planta.pk).update(hora_inicio=ahora - timedelta(days=40))  # auto_now_add
+        self.client.login(username='sup', password='x')
+        resp = self.client.get(reverse('analytics:dashboard'))
+        self.assertContains(resp, 'Historial de Visitas')
+        self.assertContains(resp, reverse('operations:pdf_rack', args=[rack.pk]))
+        self.assertEqual(len(resp.context['historial']), 2)
+        resp = self.client.get(reverse('analytics:dashboard'), {'tipo_activo': 'racks'})
+        self.assertEqual(len(resp.context['historial']), 1)
+        desde = (timezone.localdate() - timedelta(days=5)).isoformat()
+        resp = self.client.get(reverse('analytics:dashboard'), {'fecha_inicio': desde})
+        self.assertEqual([r.tipo_equipo for r in resp.context['historial']], ['Rack'])
