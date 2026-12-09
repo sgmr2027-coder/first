@@ -35,7 +35,10 @@
   .ingreso-form { display: flex; align-items: center; justify-content: center; padding: 2.5rem clamp(1.5rem, 5vw, 4rem); }
   .ingreso-form .caja { width: 100%; max-width: 22rem; }
   .ingreso-form h1 { font-size: 1.6rem; margin-bottom: .35rem; }
-  .ingreso-form .olimpica { height: 34px; margin-bottom: 2.25rem; }
+  .empresa { display: flex; align-items: center; gap: .85rem; padding-bottom: 1.5rem; margin-bottom: 2rem; border-bottom: 1px solid var(--rule); }
+  .empresa img { height: 52px; width: auto; border-radius: 9px; box-shadow: 0 1px 2px rgba(24,32,44,.12), 0 6px 16px -6px rgba(195,1,16,.35); }
+  .empresa strong { display: block; font-weight: 640; font-size: .98rem; line-height: 1.2; }
+  .empresa span { display: block; color: var(--muted); font-size: .85rem; }
   .ingreso-form .form-control { padding: .62rem .8rem; }
   @media (max-width: 860px) {
     .ingreso { grid-template-columns: 1fr; }
@@ -43,7 +46,6 @@
     .ingreso-nombre { font-size: 3.4rem; }
     .ingreso-pie { display: none; }
     .ingreso-form { align-items: flex-start; padding-top: 2rem; }
-    .ingreso-form .olimpica { display: none; }
   }
 </style>
 {% endblock %}
@@ -53,7 +55,7 @@
   <section class="ingreso-plano" aria-label="SIGMA">
     <div class="marca">
       <img src="{% static 'icons/sigma-logo.svg' %}" alt="">
-      <span>Dirección de Ingeniería y Mantenimiento</span>
+      <span>Mantenimiento Olímpica</span>
     </div>
     <div>
       <p class="ingreso-nombre">SIGMA</p>
@@ -68,7 +70,13 @@
 
   <section class="ingreso-form">
     <div class="caja">
-      <img src="{% static 'image/logo-olimpica2.png' %}" alt="Olímpica" class="olimpica" onerror="this.remove()">
+      <div class="empresa">
+        <img src="{% static 'image/olimpica-insignia.png' %}" alt="Olímpica" width="119" height="52">
+        <div>
+          <strong>Olímpica S.A.</strong>
+          <span>Dirección de Ingeniería y Mantenimiento</span>
+        </div>
+      </div>
       <h1>Ingresar</h1>
       <p class="text-muted mb-4">Usa el usuario y la contraseña que te asignó tu coordinador.</p>
 
