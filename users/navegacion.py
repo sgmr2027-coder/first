@@ -18,7 +18,8 @@ def _item(etiqueta, icono, vista, activas=(), visible=True, ancla=''):
 
 def _transportes(user):
     """Área de Transportes según el rol (solo si el módulo está activo)."""
-    if not settings.TRANSPORTES_ACTIVO:
+    from transportes.acceso import disponible
+    if not disponible(user):
         return []
     registra = user.rol in (Rol.TECNICO, Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
     es_tecnico = user.rol == Rol.TECNICO
@@ -97,7 +98,7 @@ def menu(request):
     if user.rol == Rol.TECNICO:
         cortos = {'operations:scanner': 'Escanear', 'planning:mi_agenda': 'Agenda',
                   'operations:mis_intervenciones': 'Tiendas', 'inventory:registrar': 'Registrar'}
-        if settings.TRANSPORTES_ACTIVO:  # la ruta del día se usa más que registrar equipos
+        if settings.TRANSPORTES_ACTIVO or Rol.TECNICO in settings.TRANSPORTES_ROLES_PILOTO:  # la ruta se usa más
             del cortos['inventory:registrar']
             cortos['transportes:mis'] = 'Ruta'
         for a in areas:

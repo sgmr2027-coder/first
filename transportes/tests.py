@@ -233,11 +233,31 @@ class TransportesTest(TestCase):
         self.assertEqual([i['etiqueta'] for i in transportes['items']], ['Por aprobar'])
 
 
-@override_settings(TRANSPORTES_ACTIVO=False)
-class ModuloApagadoTest(TestCase):
+@override_settings(TRANSPORTES_ACTIVO=False, TRANSPORTES_ROLES_PILOTO=['coordinador_transversal', 'jefe'])
+class PilotoTest(TestCase):
+    def _menu(self, usuario, vista='planning:calendario'):
+        self.client.force_login(usuario)
+        r = self.client.get(reverse(vista))
+        return [a['titulo'] for a in r.context['menu_areas']]
+
+    def test_solo_el_transversal_y_el_jefe_lo_ven(self):
+        U = get_user_model()
+        transversal = U.objects.create_user('t', password='x', rol=Rol.COORDINADOR_TRANSVERSAL)
+        self.assertIn('Transportes', self._menu(transversal))
+        self.assertEqual(self.client.get(reverse('transportes:mis')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('transportes:registrar')).status_code, 200)
+        jefe = U.objects.create_user('j', password='x', rol=Rol.JEFE)
+        self.assertIn('Transportes', self._menu(jefe))
+        self.assertEqual(self.client.get(reverse('transportes:bandeja')).status_code, 200)
+        coord = U.objects.create_user('c', password='x', rol=Rol.COORDINADOR)
+        self.assertNotIn('Transportes', self._menu(coord))
+        self.assertEqual(self.client.get(reverse('transportes:bandeja')).status_code, 404)
+        tec = U.objects.create_user('tec', password='x', rol=Rol.TECNICO)
+        self.assertNotIn('Transportes', self._menu(tec, 'operations:scanner'))
+        self.assertEqual(self.client.get(reverse('transportes:mis')).status_code, 404)
+
+    @override_settings(TRANSPORTES_ROLES_PILOTO=[])
     def test_apagado_no_aparece_ni_responde(self):
-        u = get_user_model().objects.create_user('c', password='x', rol=Rol.COORDINADOR)
-        self.client.force_login(u)
-        r = self.client.get(reverse('planning:calendario'))
-        self.assertNotIn('Transportes', [a['titulo'] for a in r.context['menu_areas']])
+        u = get_user_model().objects.create_user('c', password='x', rol=Rol.COORDINADOR_TRANSVERSAL)
+        self.assertNotIn('Transportes', self._menu(u))
         self.assertEqual(self.client.get(reverse('transportes:mis')).status_code, 404)

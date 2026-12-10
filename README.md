@@ -137,7 +137,7 @@ La migración `inventory.0007` estandarizó los datos existentes y armó el list
 ## Transportes (fase 1)
 
 Digitaliza las planillas de ruta de los técnicos y los vales de transporte de los coordinadores.
-Se prende con la variable de entorno `TRANSPORTES_ACTIVO=True` (apagado por defecto en producción).
+Por ahora es un piloto: solo lo ven el **Coordinador transversal** y el **Jefe**, que aprueba sus vales (`TRANSPORTES_ROLES_PILOTO`, lista de roles separada por comas). Con `TRANSPORTES_ACTIVO=True` se abre a todos los roles.
 
 - **Técnico** registra cada parada al llegar (ruta solo ida). La primera del día va en $ 0; desde la segunda cobra el trayecto. Tickets `MC` (a mano) o `MP-T` (debe existir en SIGMA); los `MP-C` se bloquean. Las aprueba un **coordinador**.
 - **Coordinador / transversal** registra vales (fecha, establecimiento, ticket o motivo, valor). Los aprueba el **Jefe**, que no registra vales.

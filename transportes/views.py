@@ -12,6 +12,7 @@ from users.mixins import RolRequiredMixin
 from users.models import Rol
 
 from . import services
+from .acceso import disponible
 from .forms import RevisionForm, TransporteForm
 from .models import APRUEBAN, REGISTRAN, VEN_AUDITORIA, Estado, TipoRegistro, Transporte
 
@@ -42,10 +43,10 @@ def puede_ver(user, t):
 
 
 class ModuloMixin(RolRequiredMixin):
-    """Transportes se prende con TRANSPORTES_ACTIVO (piloto)."""
+    """Solo para quien tiene el módulo disponible (todos, o los roles del piloto)."""
 
     def dispatch(self, request, *args, **kwargs):
-        if not settings.TRANSPORTES_ACTIVO:
+        if request.user.is_authenticated and not disponible(request.user):
             raise Http404('El módulo de Transportes no está activo.')
         return super().dispatch(request, *args, **kwargs)
 
