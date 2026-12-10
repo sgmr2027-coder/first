@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% load static pesos %}
+{% block title %}{{ t.get_tipo_display }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-lg-7">
+    <a class="small" href="{% if puede_corregir or t.usuario_id == request.user.pk %}{% url 'transportes:mis' %}{% else %}{% url 'transportes:bandeja' %}{% endif %}"><i class="bi bi-arrow-left me-1"></i>Volver</a>
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mt-2 mb-3">
+      <h1 class="mb-0">{% if es_parada %}Parada {{ t.secuencia }} de {{ t.usuario }}{% else %}Vale de {{ t.usuario }}{% endif %}</h1>
+      {% include 'transportes/_estado.html' %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <dl class="row mb-0 ficha-datos">
+        <dt class="col-5 col-md-4">Fecha</dt><dd class="col-7 col-md-8">{{ t.fecha|date:"l j \d\e F \d\e Y" }}{% if t.hora %} · {{ t.hora|time:"H:i" }}{% endif %}</dd>
+        <dt class="col-5 col-md-4">Establecimiento</dt><dd class="col-7 col-md-8">{{ t.tienda }}</dd>
+        <dt class="col-5 col-md-4">Ticket</dt><dd class="col-7 col-md-8">{% if t.numero_ticket %}{{ t.numero_ticket }}{% if t.orden %} <a class="small" href="{% url 'planning:orden' t.orden.pk %}">ver preventivo</a>{% endif %}{% else %}—{% endif %}</dd>
+        <dt class="col-5 col-md-4">{% if es_parada %}Observación{% else %}Motivo operativo{% endif %}</dt><dd class="col-7 col-md-8">{{ t.motivo|default:"—" }}</dd>
+        <dt class="col-5 col-md-4">Valor reportado</dt><dd class="col-7 col-md-8">{{ t.valor_reportado|pesos }}</dd>
+        {% if t.valor_aprobado is not None %}<dt class="col-5 col-md-4">Valor aprobado</dt><dd class="col-7 col-md-8 fw-semibold">{{ t.valor_aprobado|pesos }}</dd>{% endif %}
+        <dt class="col-5 col-md-4">En letras</dt><dd class="col-7 col-md-8">{{ t.valor_letras }}</dd>
+        {% if t.revisado_por %}<dt class="col-5 col-md-4">Revisó</dt><dd class="col-7 col-md-8">{{ t.revisado_por }} · {{ t.revisado_en|date:"d/m/Y H:i" }}</dd>{% endif %}
+        {% if t.comentario_revision %}<dt class="col-5 col-md-4">Comentario</dt><dd class="col-7 col-md-8">{{ t.comentario_revision }}</dd>{% endif %}
+      </dl>
+    </div></div>
+
+    {% if puede_corregir %}
+    <a class="btn btn-primary" href="{% url 'transportes:corregir' t.pk %}"><i class="bi bi-pencil me-1"></i>Corregir y reenviar</a>
+    {% endif %}
+
+    {% if puede_revisar %}
+    <form method="post" class="card border-0 shadow-sm revision" id="revision">
+      {% csrf_token %}
+      <div class="card-body">
+        <h2 class="h5 mb-3">Revisión</h2>
+        {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label class="form-label fw-semibold" for="valor-aprobado">Valor a aprobar</label>
+            <div class="input-group"><span class="input-group-text">$</span>
+              <input class="form-control" type="number" min="0" step="50" id="valor-aprobado" name="valor" value="{{ t.valor_reportado }}" {% if t.es_parada_inicial %}readonly{% endif %}></div>
+            <div class="form-text" id="valor-aprobado-letras">{{ t.valor_letras }}</div>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label fw-semibold" for="comentario">Comentario</label>
+            <textarea class="form-control" id="comentario" name="comentario" rows="3" maxlength="300" placeholder="Obligatorio para devolver, rechazar o ajustar el valor"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex flex-wrap gap-2 justify-content-end">
+        <button class="btn btn-outline-danger" name="accion" value="rechazar" data-confirma="¿Rechazar? Es definitivo: no se puede corregir.">Rechazar</button>
+        <button class="btn btn-outline-warning" name="accion" value="devolver">Devolver para corregir</button>
+        <button class="btn btn-success" name="accion" value="aprobar"><i class="bi bi-check-lg me-1"></i>Aprobar</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="col-12 col-lg-5">
+    {% if ruta %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold">Ruta del {{ t.fecha|date:"d/m/Y" }}</div>
+      <ol class="ruta list-unstyled mb-0">
+        {% for p in ruta %}
+        <li class="{% if p.pk == t.pk %}actual{% endif %}">
+          <span class="parada-num {% if p.es_parada_inicial %}inicio{% endif %}">{{ p.secuencia }}</span>
+          <div><div class="fw-semibold">{{ p.tienda }}</div>
+            <div class="small text-muted">{{ p.hora|time:"H:i" }} · {{ p.numero_ticket|default:"—" }} · {{ p.valor_final|pesos }} · {{ p.get_estado_display }}</div></div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
+
+    {% if eventos is not None %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-semibold">Línea de tiempo</div>
+      <div class="card-body">
+        <ol class="timeline list-unstyled mb-0">
+          {% for e in eventos %}
+          <li class="timeline-item">
+            <span class="timeline-icon"><i class="bi {{ e.icono }}"></i></span>
+            <div class="small"><span class="fw-semibold">{{ e.get_accion_display }}</span>
+              <span class="text-muted">· {{ e.momento|date:"d/m/Y H:i" }} · {{ e.usuario|default:"Sistema" }}</span>
+              {% if e.valor_anterior is not None and e.valor_nuevo is not None and e.valor_anterior != e.valor_nuevo %}<div>{{ e.valor_anterior|pesos }} → {{ e.valor_nuevo|pesos }}</div>{% elif e.valor_nuevo is not None %}<div>{{ e.valor_nuevo|pesos }}</div>{% endif %}
+              {% if e.comentario %}<div class="text-body-secondary">{{ e.comentario }}</div>{% endif %}</div>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if puede_revisar %}
+<script src="{% static 'js/letras.js' %}"></script>
+<script>
+(function () {
+  var v = document.getElementById('valor-aprobado'), l = document.getElementById('valor-aprobado-letras');
+  v.addEventListener('input', function () { l.textContent = window.pesosEnLetras(v.value); });
+  document.querySelectorAll('[data-confirma]').forEach(function (b) {
+    b.addEventListener('click', function (ev) { if (!confirm(b.dataset.confirma)) ev.preventDefault(); });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

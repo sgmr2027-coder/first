@@ -1,0 +1,4 @@
+{% if t.estado == 'aprobado' %}<span class="estado-tr aprobado"><i class="bi bi-check-circle-fill"></i>Aprobado</span>
+{% elif t.estado == 'devuelto' %}<span class="estado-tr devuelto"><i class="bi bi-arrow-return-left"></i>Devuelto</span>
+{% elif t.estado == 'rechazado' %}<span class="estado-tr rechazado"><i class="bi bi-x-circle"></i>Rechazado</span>
+{% else %}<span class="estado-tr pendiente"><i class="bi bi-hourglass-split"></i>Pendiente</span>{% endif %}

@@ -19,4 +19,5 @@ urlpatterns = [
     path('', include('operations.urls')),
     path('', include('analytics.urls')),
     path('', include('planning.urls')),
+    path('', include('transportes.urls')),
 ]

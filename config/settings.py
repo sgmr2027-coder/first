@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'operations',
     'analytics',
     'planning',
+    'transportes',
 ]
 
 MIDDLEWARE = [
@@ -73,6 +74,11 @@ TIME_ZONE = 'America/Bogota'
 # Desde esta fecha, un preventivo (rack o planta) solo se puede iniciar si el
 # equipo tiene un preventivo programado en su ventana (fecha ± tolerancia).
 # Antes de esa fecha se permite hacerlo cuando sea. Formato AAAA-MM-DD.
+# Módulo de Transportes: apagado hasta activarlo en el entorno (piloto).
+TRANSPORTES_ACTIVO = env.bool('TRANSPORTES_ACTIVO', default=DEBUG)
+# Días hacia atrás que se permiten al registrar una parada o un vale.
+TRANSPORTES_DIAS_ATRAS = 3
+
 PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
 USE_I18N = True
 USE_TZ = True

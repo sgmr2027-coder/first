@@ -5,7 +5,10 @@ menús que dependan de pasar el cursor), pensado para leerse de un vistazo.
 Cada función lista las vistas que la marcan como activa (por ejemplo, el
 detalle de una orden mantiene seleccionado el Calendario).
 """
+from django.conf import settings
 from django.urls import reverse
+
+from users.models import Rol
 
 
 def _item(etiqueta, icono, vista, activas=(), visible=True, ancla=''):
@@ -13,7 +16,26 @@ def _item(etiqueta, icono, vista, activas=(), visible=True, ancla=''):
             'activas': (vista, *activas) if not ancla else (), 'visible': visible}
 
 
+def _transportes(user):
+    """Área de Transportes según el rol (solo si el módulo está activo)."""
+    if not settings.TRANSPORTES_ACTIVO:
+        return []
+    registra = user.rol in (Rol.TECNICO, Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
+    es_tecnico = user.rol == Rol.TECNICO
+    items = [
+        _item('Mi ruta' if es_tecnico else 'Mis vales', 'bi-signpost-split', 'transportes:mis',
+              ('transportes:corregir',), visible=registra),
+        _item('Registrar parada' if es_tecnico else 'Registrar vale', 'bi-plus-circle', 'transportes:registrar',
+              visible=registra),
+        _item('Registros' if user.rol == Rol.PLANEACION else 'Por aprobar', 'bi-check2-square',
+              'transportes:bandeja', ('transportes:detalle',), visible=not es_tecnico),
+    ]
+    return [('Transportes', 'bi-truck', items)]
+
+
 def _areas(user):
+    if user.rol == Rol.PLANEACION:
+        return _transportes(user)
     if user.is_gestion:
         return [
             ('Seguimiento', 'bi-graph-up-arrow', [
@@ -35,7 +57,7 @@ def _areas(user):
                 _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
                 _item('Marcas', 'bi-tags', 'inventory:marcas', visible=user.puede_programar or user.is_superuser),
             ]),
-        ]
+        ] + _transportes(user)
     return [
         ('Mi trabajo', 'bi-tools', [
             _item('Escanear equipo', 'bi-qr-code-scan', 'operations:scanner',
@@ -48,7 +70,7 @@ def _areas(user):
             _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
             _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
         ]),
-    ]
+    ] + _transportes(user)
 
 
 def menu(request):
@@ -72,9 +94,12 @@ def menu(request):
             area_actual = area
     # Barra inferior del celular para técnicos: sus cuatro accesos directos, con texto.
     inferior = []
-    if not user.is_gestion:
+    if user.rol == Rol.TECNICO:
         cortos = {'operations:scanner': 'Escanear', 'planning:mi_agenda': 'Agenda',
                   'operations:mis_intervenciones': 'Tiendas', 'inventory:registrar': 'Registrar'}
+        if settings.TRANSPORTES_ACTIVO:  # la ruta del día se usa más que registrar equipos
+            del cortos['inventory:registrar']
+            cortos['transportes:mis'] = 'Ruta'
         for a in areas:
             for it in a['items']:
                 if it['vista'] in cortos:

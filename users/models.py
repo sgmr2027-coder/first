@@ -7,19 +7,21 @@ class Rol(models.TextChoices):
     COORDINADOR = 'coordinador', 'Coordinador'
     COORDINADOR_TRANSVERSAL = 'coordinador_transversal', 'Coordinador transversal'
     JEFE = 'jefe', 'Jefe'
+    PLANEACION = 'planeacion', 'Planeación'
 
 
 # ¿Quién puede hacer qué?
 #   Coordinador              → programa preventivos y asigna/cambia técnicos.
 #   Jefe                     → define la frecuencia obligatoria por tipo de equipo; ve el calendario.
 #   Coordinador transversal  → ambas cosas.
+#   Planeación               → solo Transportes (consulta y liquidación); no entra a preventivos.
 ROLES_PROGRAMAN = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
 ROLES_DEFINEN_FRECUENCIA = (Rol.JEFE, Rol.COORDINADOR_TRANSVERSAL)
 ROLES_GESTION = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL, Rol.JEFE)
 
 
 class Tecnico(AbstractUser):
-    """Usuario de SIGMA (técnico, coordinador, coordinador transversal o jefe).
+    """Usuario de SIGMA (técnico, coordinador, coordinador transversal, jefe o planeación).
     Solo usuarios activos pueden hacer login."""
     rol = models.CharField(max_length=30, choices=Rol.choices, default=Rol.TECNICO)
     activo = models.BooleanField(default=True)
@@ -58,8 +60,14 @@ class Tecnico(AbstractUser):
     def is_jefe(self):
         return self.rol == Rol.JEFE
 
+    @property
+    def is_planeacion(self):
+        return self.rol == Rol.PLANEACION
+
     def pagina_inicio(self):
         # Coordinadores y jefe entran a Reportes (historial de visitas con PDF), como antes.
         if self.is_gestion:
             return 'analytics:dashboard'
+        if self.is_planeacion:
+            return 'transportes:bandeja'
         return 'operations:scanner'

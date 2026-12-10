@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% load pesos %}
+{% block title %}{% if es_parada %}Mi ruta{% else %}Mis vales{% endif %} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+  <div>
+    <h1 class="mb-1">{% if es_parada %}Mi ruta{% else %}Mis vales de transporte{% endif %}</h1>
+    <p class="text-muted mb-0">{% if es_parada %}Registra cada parada al llegar. La primera del día es el punto de inicio y va en $ 0; desde la segunda se cobra el trayecto.{% else %}Cada vale va al Jefe para su aprobación.{% endif %}</p>
+  </div>
+  <a class="btn btn-primary" href="{% url 'transportes:registrar' %}"><i class="bi bi-plus-lg me-1"></i>{% if es_parada %}Registrar parada{% else %}Registrar vale{% endif %}</a>
+</div>
+
+{% if devueltos %}
+<div class="alert alert-warning d-flex gap-2 align-items-start"><i class="bi bi-arrow-return-left mt-1"></i>
+  <div>Tienes {{ devueltos }} registro{{ devueltos|pluralize }} devuelto{{ devueltos|pluralize }} para corregir. Lee el comentario y usa <strong>Corregir</strong>.</div>
+</div>
+{% endif %}
+
+{% for d in dias %}
+<section class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">{{ d.fecha|date:"l j \d\e F" }}</span>
+    <span class="text-muted small">Total del día <strong class="text-body">{{ d.total|pesos }}</strong></span>
+  </div>
+  <ul class="list-group list-group-flush">
+    {% for t in d.registros %}
+    <li class="list-group-item py-3">
+      <div class="d-flex gap-3 align-items-start">
+        {% if es_parada %}<span class="parada-num {% if t.es_parada_inicial %}inicio{% endif %}" title="Parada {{ t.secuencia }}">{{ t.secuencia }}</span>{% endif %}
+        <div class="flex-grow-1" style="min-width:0">
+          <div class="fw-semibold">{{ t.tienda }}</div>
+          <div class="small text-muted">
+            {% if t.hora %}{{ t.hora|time:"H:i" }} · {% endif %}{% if t.numero_ticket %}{{ t.numero_ticket }}{% else %}{{ t.motivo|default:"Sin ticket" }}{% endif %}
+          </div>
+        </div>
+        <div class="text-end flex-none">
+          <div class="fw-semibold">{{ t.valor_final|pesos }}</div>
+          {% if t.ajustado %}<div class="small text-muted text-decoration-line-through">{{ t.valor_reportado|pesos }}</div>{% endif %}
+          <div class="mt-1">{% include 'transportes/_estado.html' %}</div>
+        </div>
+      </div>
+      {% if t.estado == 'devuelto' or t.estado == 'rechazado' or t.ajustado %}{% if t.comentario_revision %}
+      <div class="comentario-revision mt-2 {% if es_parada %}ms-5{% endif %}"><i class="bi bi-chat-left-text me-1"></i>{{ t.revisado_por }}: {{ t.comentario_revision }}</div>
+      {% endif %}{% endif %}
+      {% if t.estado == 'devuelto' %}<div class="mt-2 {% if es_parada %}ms-5{% endif %}"><a class="btn btn-outline-primary" href="{% url 'transportes:corregir' t.pk %}"><i class="bi bi-pencil me-1"></i>Corregir y reenviar</a></div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center py-5">
+  <p class="mb-3 text-muted">{% if es_parada %}Aún no has registrado paradas. Registra la primera al llegar a tu primer punto del día.{% else %}Aún no has registrado vales.{% endif %}</p>
+  <a class="btn btn-primary" href="{% url 'transportes:registrar' %}">{% if es_parada %}Registrar parada{% else %}Registrar vale{% endif %}</a>
+</div></div>
+{% endfor %}
+{% endblock %}

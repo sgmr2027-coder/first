@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{% if instancia %}Corregir{% elif es_parada %}Registrar parada{% else %}Registrar vale{% endif %} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8 col-xl-7">
+    <h1 class="mb-1">{% if instancia %}Corregir {% if es_parada %}parada{% else %}vale{% endif %}{% elif es_parada %}Registrar parada{% else %}Registrar vale de transporte{% endif %}</h1>
+    <p class="text-muted">{{ request.user }}{% if es_parada %} · Ruta del día, solo ida{% else %} · Lo aprueba el Jefe{% endif %}</p>
+
+    {% if instancia and instancia.comentario_revision %}
+    <div class="comentario-revision mb-3"><i class="bi bi-arrow-return-left me-1"></i><strong>Devuelto por {{ instancia.revisado_por }}:</strong> {{ instancia.comentario_revision }}</div>
+    {% endif %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+
+    <form method="post" id="form-transporte" class="card border-0 shadow-sm" novalidate>
+      {% csrf_token %}
+      <div class="card-body row g-3">
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="{{ form.fecha.id_for_label }}">Fecha</label>
+          {{ form.fecha }}
+          {% if form.fecha.errors %}<div class="invalid-feedback d-block">{{ form.fecha.errors.0 }}</div>{% endif %}
+        </div>
+        {% if es_parada %}
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="{{ form.hora.id_for_label }}">Hora de llegada</label>
+          {{ form.hora }}
+          {% if form.hora.errors %}<div class="invalid-feedback d-block">{{ form.hora.errors.0 }}</div>{% endif %}
+        </div>
+        {% else %}{{ form.hora }}{% endif %}
+
+        <div class="col-12">
+          <label class="form-label fw-semibold" for="{{ form.tienda.id_for_label }}">Establecimiento</label>
+          <input type="search" class="form-control mb-2" id="buscar-tienda" placeholder="Buscar por nombre o código" autocomplete="off">
+          {{ form.tienda }}
+          {% if form.tienda.errors %}<div class="invalid-feedback d-block">{{ form.tienda.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="col-md-5">
+          <label class="form-label fw-semibold" for="{{ form.tipo_ticket.id_for_label }}">Tipo de ticket</label>
+          {{ form.tipo_ticket }}
+          {% if form.tipo_ticket.errors %}<div class="invalid-feedback d-block">{{ form.tipo_ticket.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-md-7">
+          <label class="form-label fw-semibold" for="{{ form.numero_ticket.id_for_label }}">Número de ticket{% if not es_parada %} (opcional){% endif %}</label>
+          {{ form.numero_ticket }}
+          {% if form.numero_ticket.errors %}<div class="invalid-feedback d-block">{{ form.numero_ticket.errors.0 }}</div>
+          {% else %}<div class="form-text">MP-T: el número del preventivo de SIGMA. Los MP-C (contratistas) no se registran aquí.</div>{% endif %}
+        </div>
+
+        <div class="col-12">
+          <label class="form-label fw-semibold" for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+          {{ form.motivo }}
+          {% if form.motivo.errors %}<div class="invalid-feedback d-block">{{ form.motivo.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="col-12">
+          <div class="valor-caja" id="valor-caja">
+            <label class="form-label fw-semibold" for="{{ form.valor.id_for_label }}">Valor en pesos</label>
+            <div class="input-group input-group-lg">
+              <span class="input-group-text">$</span>
+              {{ form.valor }}
+            </div>
+            {% if form.valor.errors %}<div class="invalid-feedback d-block">{{ form.valor.errors.0 }}</div>{% endif %}
+            <div class="valor-letras" id="valor-letras" aria-live="polite">Cero pesos M/CTE</div>
+            {% if es_parada %}<div class="form-text" id="aviso-inicio" hidden><i class="bi bi-flag me-1"></i>Es tu primera parada del día: es el punto de inicio y va en $ 0.</div>{% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <a class="btn btn-link" href="{% url 'transportes:mis' %}">Cancelar</a>
+        <button type="button" class="btn btn-primary btn-lg" id="btn-revisar">Revisar y enviar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="confirmar" tabindex="-1" aria-labelledby="confirmar-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title h5" id="confirmar-titulo">¿Enviar a revisión?</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body">
+      <dl class="resumen-envio mb-2" id="resumen"></dl>
+      <p class="small text-muted mb-0">Después de enviarlo no lo puedes editar. Si algo queda mal, tu aprobador te lo devuelve con un comentario para que lo corrijas.</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Volver a revisar</button>
+      <button type="button" class="btn btn-primary" id="btn-enviar">Enviar</button>
+    </div>
+  </div></div>
+</div>
+{{ paradas_por_fecha|json_script:"paradas-por-fecha" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/letras.js' %}"></script>
+<script>
+(function () {
+  var esParada = {{ es_parada|yesno:"true,false" }};
+  var secuenciaFija = {% if instancia %}{{ instancia.secuencia }}{% else %}null{% endif %};
+  var paradas = JSON.parse(document.getElementById('paradas-por-fecha').textContent);
+  var f = document.getElementById('form-transporte');
+  var valor = f.querySelector('[name=valor]'), letras = document.getElementById('valor-letras');
+  var fecha = f.querySelector('[name=fecha]'), tienda = f.querySelector('[name=tienda]');
+  var aviso = document.getElementById('aviso-inicio');
+
+  function numeroParada() {
+    if (secuenciaFija) return secuenciaFija;
+    var d = paradas[fecha.value];
+    return d ? d.paradas + 1 : 1;
+  }
+  function actualizar() {
+    var inicial = esParada && numeroParada() === 1;
+    if (inicial) valor.value = 0;
+    valor.readOnly = inicial;
+    document.getElementById('valor-caja').classList.toggle('bloqueado', inicial);
+    if (aviso) aviso.hidden = !inicial;
+    letras.textContent = window.pesosEnLetras(valor.value);
+  }
+  valor.addEventListener('input', actualizar);
+  fecha.addEventListener('change', actualizar);
+  actualizar();
+
+  // Buscador del establecimiento: filtra la lista mientras se escribe.
+  var opciones = Array.prototype.slice.call(tienda.options);
+  document.getElementById('buscar-tienda').addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase(), primera = null;
+    opciones.forEach(function (o) {
+      var ok = !o.value || !q || o.text.toLowerCase().indexOf(q) !== -1;
+      o.hidden = !ok;
+      if (ok && o.value && !primera) primera = o;
+    });
+    if (q && primera && (tienda.selectedIndex <= 0 || tienda.options[tienda.selectedIndex].hidden)) tienda.value = primera.value;
+  });
+
+  // Confirmación antes de enviar.
+  var modal = new bootstrap.Modal(document.getElementById('confirmar'));
+  function fila(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  document.getElementById('btn-revisar').addEventListener('click', function () {
+    var tt = f.querySelector('[name=tipo_ticket]'), nt = f.querySelector('[name=numero_ticket]');
+    var html = '';
+    if (esParada) html += fila('Parada', '#' + numeroParada() + ' · ' + esc(f.querySelector('[name=hora]').value || 'sin hora'));
+    html += fila('Fecha', esc(fecha.value || '—'));
+    html += fila('Establecimiento', tienda.selectedIndex > 0 ? esc(tienda.options[tienda.selectedIndex].text) : '—');
+    html += fila('Ticket', nt.value ? esc((tt.value ? tt.value + ' ' : '') + nt.value) : esc(f.querySelector('[name=motivo]').value || 'Sin ticket'));
+    html += fila('Valor', '<strong>' + window.formatoPesos(valor.value) + '</strong><br><span class="text-muted">' + window.pesosEnLetras(valor.value) + '</span>');
+    document.getElementById('resumen').innerHTML = html;
+    modal.show();
+  });
+  document.getElementById('btn-enviar').addEventListener('click', function () { this.disabled = true; f.submit(); });
+})();
+</script>
+{% endblock %}
