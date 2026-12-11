@@ -141,7 +141,7 @@ Por ahora es un piloto: solo lo ven el **Coordinador transversal** y el **Jefe**
 
 - **Técnico** registra cada parada al llegar (ruta solo ida). La primera del día va en $ 0; desde la segunda cobra el trayecto. Tickets `MC` (a mano) o `MP-T` (debe existir en SIGMA); los `MP-C` se bloquean. Las aprueba un **coordinador**.
 - **Coordinador / transversal** registra vales (fecha, establecimiento, ticket o motivo, valor). Los aprueba el **Jefe**, que no registra vales.
-- El valor en letras ("Diez mil pesos M/CTE") se ve al digitar y lo calcula el servidor al guardar.
+- El valor en letras ("Diez mil pesos COP (moneda legal colombiana)") se ve al digitar y lo calcula el servidor al guardar.
 - Se puede registrar hasta 3 días atrás. Después de enviar no se edita: el aprobador aprueba (puede ajustar el valor con motivo), **devuelve con un comentario** para que se corrija y reenvíe, o rechaza (final).
 - Cada registro tiene su línea de tiempo; el técnico no la ve.
 - El rol **Planeación** solo entra a Transportes (consulta). El consolidado con Excel y PDF es la fase 2.

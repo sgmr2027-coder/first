@@ -39,7 +39,7 @@
     var v = parseInt(valor, 10) || 0;
     var t = letras(v);
     if (v && v % 1000000 === 0) t += ' de';
-    t += (v === 1 ? ' peso' : ' pesos') + ' M/CTE';
+    t += (v === 1 ? ' peso' : ' pesos') + ' COP (moneda legal colombiana)';
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
   window.formatoPesos = function (valor) {

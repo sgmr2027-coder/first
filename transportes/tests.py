@@ -18,10 +18,10 @@ from .models import Accion, Estado, TipoRegistro, Transporte
 class LetrasTest(TestCase):
     def test_formula_de_los_vales(self):
         casos = {
-            0: 'Cero pesos M/CTE', 1: 'Un peso M/CTE', 21: 'Veintiún pesos M/CTE', 100: 'Cien pesos M/CTE',
-            101: 'Ciento un pesos M/CTE', 10000: 'Diez mil pesos M/CTE', 21000: 'Veintiún mil pesos M/CTE',
-            31500: 'Treinta y un mil quinientos pesos M/CTE', 1000000: 'Un millón de pesos M/CTE',
-            2000000: 'Dos millones de pesos M/CTE', 1250000: 'Un millón doscientos cincuenta mil pesos M/CTE',
+            0: 'Cero pesos COP (moneda legal colombiana)', 1: 'Un peso COP (moneda legal colombiana)', 21: 'Veintiún pesos COP (moneda legal colombiana)', 100: 'Cien pesos COP (moneda legal colombiana)',
+            101: 'Ciento un pesos COP (moneda legal colombiana)', 10000: 'Diez mil pesos COP (moneda legal colombiana)', 21000: 'Veintiún mil pesos COP (moneda legal colombiana)',
+            31500: 'Treinta y un mil quinientos pesos COP (moneda legal colombiana)', 1000000: 'Un millón de pesos COP (moneda legal colombiana)',
+            2000000: 'Dos millones de pesos COP (moneda legal colombiana)', 1250000: 'Un millón doscientos cincuenta mil pesos COP (moneda legal colombiana)',
         }
         for valor, texto in casos.items():
             self.assertEqual(pesos_en_letras(valor), texto)
@@ -61,9 +61,9 @@ class TransportesTest(TestCase):
         self._parada(hora='07:30', valor=9000)
         self._parada(hora='09:00', valor=7000, tienda=self.t1)  # vuelve a la misma tienda: también cobra
         p1, p2 = Transporte.objects.order_by('secuencia')
-        self.assertEqual((p1.secuencia, p1.valor_reportado, p1.valor_letras), (1, 0, 'Cero pesos M/CTE'))
+        self.assertEqual((p1.secuencia, p1.valor_reportado, p1.valor_letras), (1, 0, 'Cero pesos COP (moneda legal colombiana)'))
         self.assertEqual((p2.secuencia, p2.valor_reportado), (2, 7000))
-        self.assertEqual(p2.valor_letras, 'Siete mil pesos M/CTE')
+        self.assertEqual(p2.valor_letras, 'Siete mil pesos COP (moneda legal colombiana)')
         self.assertEqual(p2.eventos.get().accion, Accion.CREADO)
 
     def test_ruta_solo_ida_no_acepta_una_hora_anterior(self):
@@ -103,7 +103,7 @@ class TransportesTest(TestCase):
         self.assertContains(self._vale(motivo=''), 'escribe el motivo operativo')
         self._vale(valor=10000)
         v = Transporte.objects.get()
-        self.assertEqual((v.tipo, v.valor_letras), (TipoRegistro.VALE, 'Diez mil pesos M/CTE'))
+        self.assertEqual((v.tipo, v.valor_letras), (TipoRegistro.VALE, 'Diez mil pesos COP (moneda legal colombiana)'))
 
     def test_jefe_y_planeacion_no_registran(self):
         for u in (self.jefe, self.plan):
@@ -136,7 +136,7 @@ class TransportesTest(TestCase):
             services.aprobar(p, self.coord, valor=6000)
         services.aprobar(p, self.coord, valor=6000, comentario='Tarifa de bus')
         p.refresh_from_db()
-        self.assertEqual((p.valor_reportado, p.valor_aprobado, p.valor_letras), (9000, 6000, 'Seis mil pesos M/CTE'))
+        self.assertEqual((p.valor_reportado, p.valor_aprobado, p.valor_letras), (9000, 6000, 'Seis mil pesos COP (moneda legal colombiana)'))
         self.assertEqual(list(p.eventos.values_list('accion', flat=True)),
                          [Accion.CREADO, Accion.VALOR_AJUSTADO, Accion.APROBADO])
 

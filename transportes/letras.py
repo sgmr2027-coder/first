@@ -1,5 +1,5 @@
-"""Valor en letras para vales y paradas, con la fórmula de los vales físicos:
-10000 → 'Diez mil pesos M/CTE'. Pesos colombianos, sin centavos.
+"""Valor en letras para vales y paradas, indicando que es peso colombiano, la moneda legal:
+10000 → 'Diez mil pesos COP (moneda legal colombiana)'. Sin centavos.
 
 La misma lógica existe en static/js/letras.js para mostrarlo mientras se
 digita; lo que se guarda siempre lo calcula el servidor.
@@ -68,10 +68,10 @@ def numero_a_letras(n):
 
 
 def pesos_en_letras(valor):
-    """10000 → 'Diez mil pesos M/CTE'; 1000000 → 'Un millón de pesos M/CTE'."""
+    """10000 → 'Diez mil pesos COP (moneda legal colombiana)'; 1000000 → 'Un millón de pesos COP (moneda legal colombiana)'."""
     valor = int(valor or 0)
     texto = numero_a_letras(valor)
     if valor and valor % 1_000_000 == 0:
         texto += ' de'
-    texto = f'{texto} {"peso" if valor == 1 else "pesos"} M/CTE'
+    texto = f'{texto} {"peso" if valor == 1 else "pesos"} COP (moneda legal colombiana)'
     return texto[0].upper() + texto[1:]

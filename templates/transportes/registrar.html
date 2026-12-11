@@ -62,7 +62,7 @@
               {{ form.valor }}
             </div>
             {% if form.valor.errors %}<div class="invalid-feedback d-block">{{ form.valor.errors.0 }}</div>{% endif %}
-            <div class="valor-letras" id="valor-letras" aria-live="polite">Cero pesos M/CTE</div>
+            <div class="valor-letras" id="valor-letras" aria-live="polite">Cero pesos COP (moneda legal colombiana)</div>
             {% if es_parada %}<div class="form-text" id="aviso-inicio" hidden><i class="bi bi-flag me-1"></i>Es tu primera parada del día: es el punto de inicio y va en $ 0.</div>{% endif %}
           </div>
         </div>
