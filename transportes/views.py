@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q, Sum
@@ -144,9 +145,8 @@ class BandejaView(ModuloMixin, View):
         registros = list(qs.order_by('fecha', 'usuario__first_name', 'hora', 'id')[:500])
         pendientes = (Transporte.objects.filter(tipo__in=revisa, estado=Estado.PENDIENTE)
                       .exclude(usuario=user).count()) if revisa else 0
-        usuarios = (Transporte.objects.filter(tipo__in=tipos).values('usuario_id', 'usuario__first_name',
-                    'usuario__last_name', 'usuario__nombre_completo', 'usuario__username').distinct()
-                    .order_by('usuario__first_name', 'usuario__username'))
+        ids = Transporte.objects.filter(tipo__in=tipos).values('usuario_id').distinct()
+        usuarios = sorted(get_user_model().objects.filter(pk__in=ids), key=lambda u: u.nombre_visible.lower())
         return render(request, 'transportes/bandeja.html', {
             'registros': registros, 'total': sum(t.valor_final for t in registros),
             'estados': Estado.choices, 'f_estado': estado, 'f_tipo': tipo, 'f_desde': desde, 'f_hasta': hasta,

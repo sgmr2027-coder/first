@@ -23,7 +23,7 @@
     {% endif %}
     <div class="col-12 col-md-3"><label class="form-label small fw-semibold" for="f-usuario">Persona</label>
       <select class="form-select" id="f-usuario" name="usuario"><option value="">Todas</option>
-        {% for u in usuarios %}<option value="{{ u.usuario_id }}" {% if u.usuario_id|stringformat:"s" == f_usuario %}selected{% endif %}>{% if u.usuario__first_name %}{{ u.usuario__first_name }} {{ u.usuario__last_name }}{% else %}{{ u.usuario__nombre_completo|default:u.usuario__username }}{% endif %}</option>{% endfor %}</select></div>
+        {% for u in usuarios %}<option value="{{ u.pk }}" {% if u.pk|stringformat:"s" == f_usuario %}selected{% endif %}>{{ u.nombre_visible }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label small fw-semibold" for="f-desde">Desde</label><input class="form-control" type="date" id="f-desde" name="desde" value="{{ f_desde }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small fw-semibold" for="f-hasta">Hasta</label><input class="form-control" type="date" id="f-hasta" name="hasta" value="{{ f_hasta }}"></div>
     <div class="col-12 col-md-1 d-grid"><button class="btn btn-primary">Filtrar</button></div>

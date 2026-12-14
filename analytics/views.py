@@ -245,7 +245,7 @@ class ExportReportesView(GestionRequiredMixin, View):
             yield writer.writerow(['Fecha / Hora inicio', 'Técnico', 'Equipo', 'Tienda', 'Tipo Equipo',
                                    'Tipo Actividad', 'Estado', 'Duración (min)'])
             for r in registros:
-                tecnico = (r.tecnico.get_full_name() or r.tecnico.username) if r.tecnico else '—'
+                tecnico = r.tecnico.nombre_visible if r.tecnico else '—'
                 es_rack = r.tipo_equipo == 'Rack'
                 equipo = r.rack if es_rack else r.planta
                 dur = r.duracion_minutos() if es_rack else r.duracion_minutos

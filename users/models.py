@@ -32,6 +32,11 @@ class Tecnico(AbstractUser):
         verbose_name_plural = 'Usuarios'
 
     def __str__(self):
+        return self.nombre_visible
+
+    @property
+    def nombre_visible(self):
+        """Nombre para mostrar en listas y selectores: el nombre completo; el usuario solo si no hay nombre."""
         return self.get_full_name() or self.nombre_completo or self.username
 
     def save(self, *args, **kwargs):

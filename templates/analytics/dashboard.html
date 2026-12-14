@@ -825,7 +825,7 @@
           </td>
           <td>
             <i class="bi bi-person-circle me-1" style="color:var(--gray-500);"></i>
-            {{ r.tecnico.nombre_completo|default:r.tecnico.username }}
+            {{ r.tecnico.nombre_visible }}
           </td>
           <td>
             {% if r.tipo_equipo == 'Rack' %}

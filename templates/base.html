@@ -24,7 +24,7 @@
 
 <body class="{% if menu_inferior %}con-tabbar{% endif %}">
   {% if user.is_authenticated %}
-  {% with nombre=user.get_full_name|default:user.nombre_completo|default:user.username %}
+  {% with nombre=user.nombre_visible %}
   <header class="cabecera">
     <div class="cabecera-fila">
       <a class="marca" href="{% url user.pagina_inicio %}" aria-label="SIGMA, ir al inicio">

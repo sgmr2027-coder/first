@@ -173,7 +173,7 @@
         <td class="lbl">Técnico</td>
         <td class="val">
             {% if registro.tecnico %}
-                {{ registro.tecnico.get_full_name|default:registro.tecnico.username }}
+                {{ registro.tecnico.nombre_visible }}
             {% else %}—{% endif %}
         </td>
         <td class="lbl">Tienda</td>
@@ -318,7 +318,7 @@
         <td>
             <div class="sig-box">
                 {% if registro.tecnico %}
-                    {{ registro.tecnico.get_full_name|default:registro.tecnico.username }}
+                    {{ registro.tecnico.nombre_visible }}
                 {% endif %}<br>
                 <b>Responsable Técnico</b>
             </div>

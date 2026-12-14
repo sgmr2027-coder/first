@@ -112,7 +112,7 @@ def tecnico_para(plan):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _nombre(usuario):
-    return (usuario.get_full_name() or usuario.username) if usuario else 'Sistema'
+    return usuario.nombre_visible if usuario else 'Sistema'
 
 
 def registrar_evento(tipo, usuario=None, orden=None, plan=None, detalle='', datos=None, momento=None):

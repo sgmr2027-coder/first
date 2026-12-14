@@ -290,7 +290,7 @@
             <td class="lbl">Refrigerante</td>
             <td class="val">{{ rack.refigerante|default:"N/A" }}</td>
             <td class="lbl">Técnico</td>
-            <td class="val">{{ registro.tecnico.nombre_completo|default:registro.tecnico.username }}</td>
+            <td class="val">{{ registro.tecnico.nombre_visible }}</td>
         </tr>
         <tr>
             <td class="lbl">Inicio</td>
@@ -453,7 +453,7 @@
         <tr>
             <td>
                 <div class="sig-box">
-                    {{ registro.tecnico.nombre_completo|default:registro.tecnico.username }}<br>
+                    {{ registro.tecnico.nombre_visible }}<br>
                     <b>Responsable Técnico</b>
                 </div>
             </td>

@@ -14,7 +14,8 @@ FECHA_WIDGET = forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, 
 
 
 def _tecnicos():
-    return get_user_model().objects.filter(rol=Rol.TECNICO, activo=True).order_by('first_name', 'username')
+    return (get_user_model().objects.filter(rol=Rol.TECNICO, activo=True)
+            .order_by('first_name', 'last_name', 'nombre_completo', 'username'))
 
 
 def opciones_equipo():
@@ -58,7 +59,7 @@ class TecnicoField(forms.ModelChoiceField):
         super().__init__(queryset=_tecnicos(), widget=forms.Select(attrs={'class': 'form-select'}), **kwargs)
 
     def label_from_instance(self, obj):
-        return obj.get_full_name() or obj.username
+        return obj.nombre_visible
 
 
 def reglas_frecuencia():
