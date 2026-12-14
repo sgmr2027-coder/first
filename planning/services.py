@@ -213,6 +213,13 @@ def tecnico_asignado(equipo):
 # Generación
 # ─────────────────────────────────────────────────────────────────────────────
 
+def bloqueo_plan(pk):
+    """Consulta que bloquea solo la fila del plan. Sin orden por tienda: el orden por
+    defecto del plan une tablas opcionales (LEFT JOIN) y PostgreSQL no permite
+    FOR UPDATE sobre ellas."""
+    return PlanMantenimiento.objects.select_for_update().filter(pk=pk).order_by('pk')
+
+
 def generar_ordenes_plan(plan, hasta, hoy=None):
     """Crea las órdenes del plan entre hoy y `hasta`. Devuelve cuántas creó."""
     hoy = hoy or timezone.localdate()
@@ -229,7 +236,7 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
     n = _primera_ocurrencia_desde(plan, desde)
 
     # Bloquea el plan: dos generaciones simultáneas no duplican fechas ni gastan tickets.
-    PlanMantenimiento.objects.select_for_update().filter(pk=plan.pk).first()
+    bloqueo_plan(plan.pk).first()
     tecnico = tecnico_para(plan)
     nuevas = []
     for _ in range(_MAX_OCURRENCIAS_POR_CORRIDA):

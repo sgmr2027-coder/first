@@ -635,3 +635,18 @@ class LogoTest(TestCase):
         resp = self.client.get('/favicon.ico')
         self.assertEqual(resp.status_code, 301)
         self.assertIn('icons/favicon', resp['Location'])
+
+
+class BloqueoPostgresTest(TestCase):
+    """PostgreSQL rechaza FOR UPDATE con LEFT JOIN (error 500 en la programación masiva)."""
+
+    def test_bloqueo_del_plan_no_une_tablas(self):
+        from planning.services import bloqueo_plan
+        sql = str(bloqueo_plan(1).query).upper()
+        self.assertNotIn('JOIN', sql)
+
+    def test_bloqueos_de_transportes_no_unen_tablas(self):
+        from django.contrib.auth import get_user_model
+        from transportes.services import paradas_del_dia
+        u = get_user_model().objects.create_user('t', password='x')
+        self.assertNotIn('JOIN', str(paradas_del_dia(u, date(2026, 1, 1)).select_for_update().query).upper())
