@@ -233,11 +233,15 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
         .order_by('-fecha_original').values_list('fecha_original', flat=True).first()
     )
     desde = hoy if ultima is None else max(hoy, ultima + timedelta(days=1))
-    n = _primera_ocurrencia_desde(plan, desde)
-
     # Bloquea el plan: dos generaciones simultáneas no duplican fechas ni gastan tickets.
     bloqueo_plan(plan.pk).first()
-    tecnico = tecnico_para(plan)
+    return _guardar_ordenes(_ordenes_nuevas(plan, desde, hasta, tecnico_para(plan)))
+
+
+def _ordenes_nuevas(plan, desde, hasta, tecnico):
+    """Órdenes (sin guardar) del plan con fecha original entre `desde` y `hasta`."""
+    n = _primera_ocurrencia_desde(plan, desde)
+    tienda_id = plan.equipo.tienda_id
     nuevas = []
     for _ in range(_MAX_OCURRENCIAS_POR_CORRIDA):
         original = fecha_ocurrencia(plan, n, ajustar=False)
@@ -248,7 +252,7 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
             plan=plan,
             rack_id=plan.rack_id,
             planta_id=plan.planta_id,
-            tienda_id=plan.tienda.id,
+            tienda_id=tienda_id,
             tecnico=tecnico,
             programada_por_id=plan.creado_por_id,
             fecha_original=original,
@@ -257,25 +261,33 @@ def generar_ordenes_plan(plan, hasta, hoy=None):
             fecha_limite=programada + timedelta(days=plan.tolerancia_dias),
         ))
         n += 1
+    return nuevas
 
-    # Tickets MP-T en orden cronológico.
+
+def _guardar_ordenes(nuevas):
+    """Da ticket MP-T (en orden cronológico), guarda las órdenes y registra en la
+    línea de tiempo que quedaron programadas. Pocas consultas aunque sean miles."""
+    if not nuevas:
+        return 0
+    nuevas.sort(key=lambda o: (o.fecha_programada, o.plan_id or 0))
     for orden, ticket in zip(nuevas, reservar_tickets(len(nuevas))):
         orden.ticket = ticket
-    OrdenPreventiva.objects.bulk_create(nuevas)
+    OrdenPreventiva.objects.bulk_create(nuevas, batch_size=500)
     # bulk_create no devuelve pk en todos los motores: se releen por ticket.
-    creadas = OrdenPreventiva.objects.filter(ticket__in=[o.ticket for o in nuevas])
+    tickets = [o.ticket for o in nuevas]
     ahora = timezone.now()
-    tipo = tipo_de(plan)
-    EventoProgramacion.objects.bulk_create([
-        EventoProgramacion(
-            tipo=TipoEvento.PROGRAMADA, momento=ahora, usuario_id=plan.creado_por_id, orden=o, plan=plan,
-            tipo_equipo=tipo,
-            detalle=f'Programado para el {o.fecha_programada:%d/%m/%Y} · técnico {o.tecnico or "sin asignar"} '
-                    f'(plan {plan.get_frecuencia_display().lower()})',
-            datos={'fecha': o.fecha_programada.isoformat(), 'tecnico': o.tecnico_id},
-        )
-        for o in creadas.select_related('tecnico')
-    ])
+    eventos = []
+    for k in range(0, len(tickets), 900):
+        for o in (OrdenPreventiva.objects.filter(ticket__in=tickets[k:k + 900])
+                  .select_related('tecnico', 'plan')):
+            eventos.append(EventoProgramacion(
+                tipo=TipoEvento.PROGRAMADA, momento=ahora, usuario_id=o.plan.creado_por_id, orden=o, plan=o.plan,
+                tipo_equipo=tipo_de(o.plan),
+                detalle=f'Programado para el {o.fecha_programada:%d/%m/%Y} · técnico {o.tecnico or "sin asignar"} '
+                        f'(plan {o.plan.get_frecuencia_display().lower()})',
+                datos={'fecha': o.fecha_programada.isoformat(), 'tecnico': o.tecnico_id},
+            ))
+    EventoProgramacion.objects.bulk_create(eventos, batch_size=500)
     return len(nuevas)
 
 
@@ -352,6 +364,8 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
     """Crea un plan para cada equipo. Las tiendas se reparten entre `dias_reparto`
     días hábiles; los equipos de una misma tienda caen el mismo día (una sola visita).
     `tecnico=None` usa el técnico asignado a cada tienda (todos deben tenerlo)."""
+    # Todo por lotes: crear los planes uno a uno hacía ~26 consultas por equipo y, con
+    # cientos de equipos, la petición superaba el límite del servidor (error 502).
     # Frecuencia: la indicada o, si es None, la regla del jefe de cada tipo de equipo.
     frecuencias = {}
     for equipo in equipos:
@@ -363,16 +377,17 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
                     f'El jefe aún no definió la frecuencia de los {"racks" if tipo == "rack" else "plantas eléctricas"}: '
                     'elige una frecuencia.'
                 )
-        validar_frecuencia(equipo, frecuencias[tipo])
+            validar_frecuencia(equipo, frecuencias[tipo])
     # El coordinador decide: un técnico para todo el bloque, o el asignado a cada tienda.
-    tecnicos = {}
     if tecnico is None:
-        sin_tecnico = []
-        for equipo in equipos:
-            asignado = tecnico_asignado(equipo)
-            if asignado is None:
-                sin_tecnico.append(f'{equipo.tienda.nombre} ({equipo.id_qr})')
-            tecnicos[equipo.pk, type(equipo)] = asignado
+        asignados = {}
+        for a in (AsignacionTecnico.objects
+                  .filter(tienda_id__in={e.tienda_id for e in equipos}, activo=True, tecnico__activo=True)
+                  .select_related('tecnico').order_by('id')):
+            asignados.setdefault((a.tienda_id, a.especialidad), a.tecnico)
+        especialidad = lambda e: Especialidad.RACKS if isinstance(e, Rack) else Especialidad.PLANTAS
+        sin_tecnico = [f'{e.tienda.nombre} ({e.id_qr})' for e in equipos
+                       if (e.tienda_id, especialidad(e)) not in asignados]
         if sin_tecnico:
             raise ValidationError(
                 'Estas tiendas no tienen técnico asignado para ese tipo de equipo: '
@@ -381,21 +396,32 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
             )
     slots = _dias_habiles(fecha_inicio, max(dias_reparto, 1))
     dia_por_tienda = {}
-    planes = 0
-    ordenes = 0
+    planes = []
     for equipo in equipos:
         if equipo.tienda_id not in dia_por_tienda:
             dia_por_tienda[equipo.tienda_id] = slots[len(dia_por_tienda) % len(slots)]
-        _, n = crear_plan(
-            equipo, usuario, dias=dias,
+        planes.append(PlanMantenimiento(
+            creado_por=usuario, **_equipo_kwargs(equipo),
             frecuencia=frecuencias[tipo_de(equipo)],
             fecha_inicio=dia_por_tienda[equipo.tienda_id],
-            tecnico=tecnico or tecnicos[equipo.pk, type(equipo)],
+            tecnico=tecnico or asignados[equipo.tienda_id, especialidad(equipo)],
             tolerancia_dias=tolerancia_dias,
+        ))
+    PlanMantenimiento.objects.bulk_create(planes, batch_size=500)
+    ahora = timezone.now()
+    EventoProgramacion.objects.bulk_create([
+        EventoProgramacion(
+            tipo=TipoEvento.PLAN_CREADO, momento=ahora, usuario=usuario, plan=p, tipo_equipo=tipo_de(p),
+            detalle=f'Plan {p.get_frecuencia_display().lower()} desde el {p.fecha_inicio:%d/%m/%Y} · técnico {p.tecnico}',
+            datos={'frecuencia': p.frecuencia, 'fecha_inicio': p.fecha_inicio.isoformat(), 'tecnico': p.tecnico_id},
         )
-        planes += 1
-        ordenes += n
-    return planes, ordenes
+        for p in planes
+    ], batch_size=500)
+    hoy = timezone.localdate()
+    nuevas = []
+    for p in planes:
+        nuevas += _ordenes_nuevas(p, hoy, max(hoy, p.fecha_inicio) + timedelta(days=dias), p.tecnico)
+    return len(planes), _guardar_ordenes(nuevas)
 
 
 @transaction.atomic

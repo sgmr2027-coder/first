@@ -117,6 +117,25 @@ class GeneracionTest(Base):
         self.assertTrue(all(p.creado_por == self.supervisor for p in PlanMantenimiento.objects.all()))
         self.assertEqual(services.equipos_sin_plan(), [])
 
+    def test_programacion_masiva_por_lotes(self):
+        """Con muchos equipos no puede hacer consultas por equipo (tumbaba el servidor: 502)."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        for i in range(60):
+            Rack.objects.create(id_qr=f'RACK-L{i}', tienda=self.tienda if i % 2 else
+                                Tienda.objects.create(nombre=f'Tienda {i}', codigo=f'L{i}'))
+        equipos = services.equipos_sin_plan()
+        with CaptureQueriesContext(connection) as q:
+            planes, ordenes = services.programacion_masiva(
+                self.supervisor, equipos, Frecuencia.MENSUAL, date.today(), tecnico=self.tecnico)
+        self.assertEqual(planes, len(equipos))
+        self.assertLess(len(q), 40)
+        self.assertEqual(OrdenPreventiva.objects.count(), ordenes)
+        tickets = list(OrdenPreventiva.objects.order_by('fecha_programada', 'ticket').values_list('ticket', flat=True))
+        self.assertEqual(tickets, sorted(tickets))                       # MP-T en orden cronológico
+        self.assertEqual(EventoProgramacion.objects.filter(tipo=TipoEvento.PROGRAMADA).count(), ordenes)
+        self.assertEqual(EventoProgramacion.objects.filter(tipo=TipoEvento.PLAN_CREADO).count(), planes)
+
 
 class TicketTest(Base):
     def test_consecutivo_mp_t_en_orden_cronologico(self):
