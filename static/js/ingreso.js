@@ -131,9 +131,19 @@
     capa.setAttribute('role', 'status');
     capa.innerHTML = manometro() +
       '<p class="arranque-nombre">SIGMA</p><p class="arranque-estado">Verificando…</p>';
+    // Empieza recortada al tamaño del panel oscuro del ingreso y se expande.
+    capa.style.clipPath = recortePanel();
     document.body.appendChild(capa);
-    requestAnimationFrame(function () { capa.classList.add('activo'); });
+    void capa.offsetWidth;
+    capa.classList.add('activo');
     return capa;
+  }
+  function recortePanel() {
+    var panel = document.querySelector('.ingreso-plano');
+    if (!panel || reducido) return 'inset(0 0 0 0)';
+    var r = panel.getBoundingClientRect();
+    return 'inset(' + Math.max(r.top, 0) + 'px ' + Math.max(innerWidth - r.right, 0) + 'px ' +
+      Math.max(innerHeight - r.bottom, 0) + 'px ' + Math.max(r.left, 0) + 'px)';
   }
   // Pasa a la animación siguiente partiendo de donde esté la aguja (sin saltos).
   function moverAguja(capa, clase) {
@@ -179,8 +189,11 @@
       return r.text().then(function (html) {
         if (sonido) sonido.cancelar();
         moverAguja(capa, 'falla');
+        // El manómetro vuelve a ser el panel y se muestra el error.
+        capa.classList.add('cerrando');
+        capa.style.clipPath = recortePanel();
         capa.classList.remove('activo');
-        setTimeout(function () { document.open(); document.write(html); document.close(); }, reducido ? 0 : 280);
+        setTimeout(function () { document.open(); document.write(html); document.close(); }, reducido ? 0 : 320);
       });
     }).catch(function () {
       // Sin red o error inesperado: envío normal del formulario.

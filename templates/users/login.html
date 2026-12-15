@@ -49,13 +49,20 @@
   /* Arranque: manómetro que sube y se asienta en verde al validar el ingreso */
   .arranque {
     position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    /* Mismo fondo de plano que el panel izquierdo: el panel se expande y se vuelve el manómetro */
     background-color: var(--ink);
-    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
-    background-size: 96px 96px; opacity: 0; transition: opacity .22s ease-out;
+    background-image:
+      linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px),
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 96px 96px, 96px 96px, 12px 12px, 12px 12px;
+    transition: clip-path .42s cubic-bezier(.65,0,.25,1);
   }
-  .arranque.activo { opacity: 1; }
-  .arranque-manometro { width: min(17rem, 62vw); overflow: visible; }
+  .arranque.activo { clip-path: inset(0 0 0 0) !important; }
+  .arranque.cerrando { transition-duration: .3s; }
+  .arranque-manometro { width: min(17rem, 62vw); overflow: visible; opacity: 0; transform: scale(.94); transition: opacity .3s ease-out .2s, transform .4s cubic-bezier(.2,.7,.2,1) .2s; }
+  .arranque.activo .arranque-manometro { opacity: 1; transform: none; }
   .arranque-manometro path, .arranque-manometro line { fill: none; stroke-linecap: round; }
   .arranque-manometro .pista { stroke: rgba(255,255,255,.14); stroke-width: 6; }
   .arranque-manometro .zona-rojo { stroke: #e04450; stroke-width: 6; opacity: .75; }
@@ -67,7 +74,7 @@
   .arranque-manometro .eje { fill: var(--ink); stroke: #fff; stroke-width: 2; }
   .arranque-manometro .eje-centro { fill: #fff; }
   /* Mientras se verifica la clave: la aguja sube a media escala y oscila */
-  .arranque.verificando .aguja { animation: aguja-carga .55s cubic-bezier(.3,0,.2,1) forwards, aguja-oscila .7s ease-in-out .55s infinite alternate; }
+  .arranque.verificando .aguja { animation: aguja-carga .55s cubic-bezier(.3,0,.2,1) .25s both, aguja-oscila .7s ease-in-out .8s infinite alternate; }
   .arranque.listo .aguja { animation: aguja-asienta .5s cubic-bezier(.45,0,.2,1) forwards; }
   .arranque.falla .aguja { animation: aguja-cae .28s ease-in forwards; }
   .arranque.listo .zona-verde { animation: zona-enciende .4s ease-out .3s both; }
@@ -81,8 +88,8 @@
     font-size: clamp(2rem, 6vw, 2.8rem); opacity: 0;
   }
   .arranque-estado { margin: .35rem 0 0; color: #8f9aab; font-size: .95rem; opacity: 0; transition: color .2s; }
-  .arranque.activo .arranque-nombre { animation: aparece .35s ease-out .1s forwards; }
-  .arranque.activo .arranque-estado { animation: aparece .3s ease-out .25s forwards; }
+  .arranque.activo .arranque-nombre { animation: aparece .35s ease-out .3s forwards; }
+  .arranque.activo .arranque-estado { animation: aparece .3s ease-out .4s forwards; }
   .arranque.listo .arranque-estado { color: #3fbf7f; }
   @keyframes aparece { to { opacity: 1; } }
   .arranque.sin-movimiento .aguja { animation: none !important; transform: rotate(-12deg) !important; }
