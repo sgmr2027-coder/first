@@ -28,56 +28,74 @@
   }
 
   /* ── Sonido (sintetizado, sin archivos) ─────────────────────────────── */
-  function sonar(ctx) {
-    var t = ctx.currentTime + 0.02;
+  // El motor empieza con el clic (mientras se verifica la clave) y sube de
+  // vueltas al confirmar el ingreso; si la clave es incorrecta se apaga.
+  function crearSonido(ctx) {
+    var t = ctx.currentTime + 0.01;
     var salida = ctx.createGain();
     salida.gain.value = 0.9;
     salida.connect(ctx.destination);
-
-    // Arranque de compresor: zumbido grave que sube de vueltas.
     var filtro = ctx.createBiquadFilter();
     filtro.type = 'lowpass';
     filtro.frequency.setValueAtTime(260, t);
-    filtro.frequency.exponentialRampToValueAtTime(1500, t + 0.95);
+    filtro.frequency.exponentialRampToValueAtTime(700, t + 0.6);
     var motor = ctx.createGain();
     motor.gain.setValueAtTime(0.0001, t);
-    motor.gain.exponentialRampToValueAtTime(0.09, t + 0.25);
-    motor.gain.setValueAtTime(0.09, t + 0.8);
-    motor.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+    motor.gain.exponentialRampToValueAtTime(0.08, t + 0.2);
     filtro.connect(motor).connect(salida);
-    [0, 7].forEach(function (desafino) {
+    var osciladores = [0, 7].map(function (desafino) {
       var o = ctx.createOscillator();
       o.type = 'sawtooth';
       o.detune.value = desafino;
       o.frequency.setValueAtTime(38, t);
-      o.frequency.exponentialRampToValueAtTime(118, t + 0.95);
+      o.frequency.exponentialRampToValueAtTime(72, t + 0.6);
       o.connect(filtro);
-      o.start(t); o.stop(t + 1.2);
+      o.start(t);
+      return o;
     });
-
-    // Clic mecánico cuando la aguja se asienta.
-    var n = Math.floor(ctx.sampleRate * 0.04);
-    var buffer = ctx.createBuffer(1, n, ctx.sampleRate);
-    var datos = buffer.getChannelData(0);
-    for (var i = 0; i < n; i++) datos[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
-    var ruido = ctx.createBufferSource();
-    ruido.buffer = buffer;
-    var banda = ctx.createBiquadFilter();
-    banda.type = 'bandpass'; banda.frequency.value = 2600; banda.Q.value = 1.2;
-    var clic = ctx.createGain(); clic.gain.value = 0.55;
-    ruido.connect(banda).connect(clic).connect(salida);
-    ruido.start(t + 1.02);
-
-    // Confirmación: dos notas limpias, sistema en línea.
-    [[880, 1.08, 0.12], [1318.5, 1.2, 0.32]].forEach(function (nota) {
-      var o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = nota[0];
-      g.gain.setValueAtTime(0.0001, t + nota[1]);
-      g.gain.exponentialRampToValueAtTime(0.07, t + nota[1] + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + nota[1] + nota[2]);
-      o.connect(g).connect(salida);
-      o.start(t + nota[1]); o.stop(t + nota[1] + nota[2] + 0.05);
-    });
+    function apagar(en, duracion) {
+      motor.gain.cancelScheduledValues(en);
+      motor.gain.setValueAtTime(Math.max(motor.gain.value, 0.0001), en);
+      motor.gain.exponentialRampToValueAtTime(0.0001, en + duracion);
+      osciladores.forEach(function (o) { o.stop(en + duracion + 0.05); });
+    }
+    return {
+      confirmar: function () {
+        var a = ctx.currentTime;
+        osciladores.forEach(function (o) {
+          o.frequency.cancelScheduledValues(a);
+          o.frequency.setValueAtTime(o.frequency.value, a);
+          o.frequency.exponentialRampToValueAtTime(118, a + 0.35);
+        });
+        filtro.frequency.cancelScheduledValues(a);
+        filtro.frequency.setValueAtTime(filtro.frequency.value, a);
+        filtro.frequency.exponentialRampToValueAtTime(1500, a + 0.35);
+        apagar(a + 0.32, 0.25);
+        // Clic mecánico cuando la aguja se asienta.
+        var n = Math.floor(ctx.sampleRate * 0.04);
+        var buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+        var datos = buffer.getChannelData(0);
+        for (var i = 0; i < n; i++) datos[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+        var ruido = ctx.createBufferSource();
+        ruido.buffer = buffer;
+        var banda = ctx.createBiquadFilter();
+        banda.type = 'bandpass'; banda.frequency.value = 2600; banda.Q.value = 1.2;
+        var clic = ctx.createGain(); clic.gain.value = 0.55;
+        ruido.connect(banda).connect(clic).connect(salida);
+        ruido.start(a + 0.36);
+        // Confirmación: dos notas limpias, sistema en línea.
+        [[880, 0.42, 0.12], [1318.5, 0.54, 0.3]].forEach(function (nota) {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine'; o.frequency.value = nota[0];
+          g.gain.setValueAtTime(0.0001, a + nota[1]);
+          g.gain.exponentialRampToValueAtTime(0.07, a + nota[1] + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, a + nota[1] + nota[2]);
+          o.connect(g).connect(salida);
+          o.start(a + nota[1]); o.stop(a + nota[1] + nota[2] + 0.05);
+        });
+      },
+      cancelar: function () { apagar(ctx.currentTime, 0.2); },
+    };
   }
 
   /* ── Manómetro ──────────────────────────────────────────────────────── */
@@ -112,24 +130,38 @@
     capa.className = 'arranque' + (reducido ? ' sin-movimiento' : '');
     capa.setAttribute('role', 'status');
     capa.innerHTML = manometro() +
-      '<p class="arranque-nombre">SIGMA</p><p class="arranque-estado">Sistema en línea</p>';
+      '<p class="arranque-nombre">SIGMA</p><p class="arranque-estado">Verificando…</p>';
     document.body.appendChild(capa);
     requestAnimationFrame(function () { capa.classList.add('activo'); });
+    return capa;
+  }
+  // Pasa a la animación siguiente partiendo de donde esté la aguja (sin saltos).
+  function moverAguja(capa, clase) {
+    var aguja = capa.querySelector('.aguja');
+    aguja.style.transform = getComputedStyle(aguja).transform;
+    capa.classList.remove('verificando');
+    void aguja.offsetWidth;
+    capa.classList.add(clase);
   }
 
   /* ── Envío ──────────────────────────────────────────────────────────── */
   var enviando = false;
   form.addEventListener('submit', function (ev) {
-    if (enviando) { ev.preventDefault(); return; }
     ev.preventDefault();
+    if (enviando) return;
     enviando = true;
-    var ingresar = form.querySelector('[type=submit]');
-    ingresar.disabled = true;
-    // El audio se prepara dentro del clic: los navegadores lo exigen.
-    var ctx = null;
+    form.querySelector('[type=submit]').disabled = true;
+    // Arranca ya, mientras el servidor verifica la clave (eso toma un momento).
+    var sonido = null;
     if (sonidoActivo()) {
-      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) { ctx = null; }
+      try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        ctx.resume();
+        sonido = crearSonido(ctx);
+      } catch (e) { sonido = null; }
     }
+    var capa = mostrar();
+    capa.classList.add('verificando');
     fetch(form.action, {
       method: 'POST', body: new FormData(form), credentials: 'same-origin',
       headers: { 'X-Sigma-Ingreso': '1' },
@@ -137,13 +169,19 @@
       var tipo = r.headers.get('Content-Type') || '';
       if (r.ok && tipo.indexOf('application/json') === 0) {
         return r.json().then(function (d) {
-          mostrar();
-          if (ctx) sonar(ctx);
-          setTimeout(function () { window.location.assign(d.url); }, reducido ? 700 : 1650);
+          moverAguja(capa, 'listo');
+          capa.querySelector('.arranque-estado').textContent = 'Sistema en línea';
+          if (sonido) sonido.confirmar();
+          setTimeout(function () { window.location.assign(d.url); }, reducido ? 350 : 850);
         });
       }
-      // Usuario o clave incorrectos (u otro error): se muestra la respuesta tal cual.
-      return r.text().then(function (html) { document.open(); document.write(html); document.close(); });
+      // Usuario o clave incorrectos (u otro error): la aguja cae y se muestra el error.
+      return r.text().then(function (html) {
+        if (sonido) sonido.cancelar();
+        moverAguja(capa, 'falla');
+        capa.classList.remove('activo');
+        setTimeout(function () { document.open(); document.write(html); document.close(); }, reducido ? 0 : 280);
+      });
     }).catch(function () {
       // Sin red o error inesperado: envío normal del formulario.
       HTMLFormElement.prototype.submit.call(form);

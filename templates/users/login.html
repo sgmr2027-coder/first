@@ -66,24 +66,27 @@
   .arranque-manometro .aguja path { fill: #fff; }
   .arranque-manometro .eje { fill: var(--ink); stroke: #fff; stroke-width: 2; }
   .arranque-manometro .eje-centro { fill: #fff; }
-  .arranque.activo .aguja { animation: aguja-arranca 1.1s cubic-bezier(.45,0,.2,1) .05s forwards; }
-  .arranque.activo .zona-verde { animation: zona-enciende .5s ease-out 1s both; }
-  @keyframes aguja-arranca {
-    0%   { transform: rotate(-120deg); }
-    70%  { transform: rotate(98deg); }
-    86%  { transform: rotate(66deg); }
-    100% { transform: rotate(76deg); }
-  }
+  /* Mientras se verifica la clave: la aguja sube a media escala y oscila */
+  .arranque.verificando .aguja { animation: aguja-carga .55s cubic-bezier(.3,0,.2,1) forwards, aguja-oscila .7s ease-in-out .55s infinite alternate; }
+  .arranque.listo .aguja { animation: aguja-asienta .5s cubic-bezier(.45,0,.2,1) forwards; }
+  .arranque.falla .aguja { animation: aguja-cae .28s ease-in forwards; }
+  .arranque.listo .zona-verde { animation: zona-enciende .4s ease-out .3s both; }
+  @keyframes aguja-carga { from { transform: rotate(-120deg); } to { transform: rotate(-12deg); } }
+  @keyframes aguja-oscila { from { transform: rotate(-12deg); } to { transform: rotate(6deg); } }
+  @keyframes aguja-asienta { 60% { transform: rotate(98deg); } 82% { transform: rotate(66deg); } 100% { transform: rotate(76deg); } }
+  @keyframes aguja-cae { to { transform: rotate(-120deg); } }
   @keyframes zona-enciende { from { filter: none; } 50% { filter: drop-shadow(0 0 6px #3fbf7f); } to { filter: drop-shadow(0 0 3px #3fbf7f); } }
   .arranque-nombre {
     margin: .4rem 0 0; color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .12em;
     font-size: clamp(2rem, 6vw, 2.8rem); opacity: 0;
   }
-  .arranque-estado { margin: .35rem 0 0; color: #3fbf7f; font-size: .95rem; opacity: 0; }
-  .arranque.activo .arranque-nombre { animation: aparece .45s ease-out .55s forwards; }
-  .arranque.activo .arranque-estado { animation: aparece .35s ease-out 1.1s forwards; }
+  .arranque-estado { margin: .35rem 0 0; color: #8f9aab; font-size: .95rem; opacity: 0; transition: color .2s; }
+  .arranque.activo .arranque-nombre { animation: aparece .35s ease-out .1s forwards; }
+  .arranque.activo .arranque-estado { animation: aparece .3s ease-out .25s forwards; }
+  .arranque.listo .arranque-estado { color: #3fbf7f; }
   @keyframes aparece { to { opacity: 1; } }
-  .arranque.sin-movimiento .aguja { animation: none !important; transform: rotate(76deg); }
+  .arranque.sin-movimiento .aguja { animation: none !important; transform: rotate(-12deg) !important; }
+  .arranque.sin-movimiento.listo .aguja { transform: rotate(76deg) !important; }
   .arranque.sin-movimiento .arranque-nombre, .arranque.sin-movimiento .arranque-estado { animation: none !important; opacity: 1; }
   @media (max-width: 860px) {
     .ingreso { grid-template-columns: 1fr; }
