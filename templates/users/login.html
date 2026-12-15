@@ -40,6 +40,51 @@
   .empresa strong { display: block; font-weight: 640; font-size: .98rem; line-height: 1.2; }
   .empresa span { display: block; color: var(--muted); font-size: .85rem; }
   .ingreso-form .form-control { padding: .62rem .8rem; }
+  .titulo-ingreso { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .btn-sonido { border: 1px solid var(--rule); background: var(--surface); color: var(--muted); border-radius: var(--radius);
+                width: 2.25rem; height: 2.25rem; display: inline-grid; place-items: center; font-size: 1.1rem; }
+  .btn-sonido:hover { color: var(--ink); border-color: var(--rule-strong); }
+  .btn-sonido:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+
+  /* Arranque: manómetro que sube y se asienta en verde al validar el ingreso */
+  .arranque {
+    position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background-color: var(--ink);
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+    background-size: 96px 96px; opacity: 0; transition: opacity .22s ease-out;
+  }
+  .arranque.activo { opacity: 1; }
+  .arranque-manometro { width: min(17rem, 62vw); overflow: visible; }
+  .arranque-manometro path, .arranque-manometro line { fill: none; stroke-linecap: round; }
+  .arranque-manometro .pista { stroke: rgba(255,255,255,.14); stroke-width: 6; }
+  .arranque-manometro .zona-rojo { stroke: #e04450; stroke-width: 6; opacity: .75; }
+  .arranque-manometro .zona-verde { stroke: #3fbf7f; stroke-width: 6; }
+  .arranque-manometro .marcas line { stroke: rgba(255,255,255,.35); stroke-width: 1.2; }
+  .arranque-manometro .marcas line.larga { stroke: rgba(255,255,255,.7); stroke-width: 2; }
+  .arranque-manometro .aguja { transform-origin: 100px 100px; transform: rotate(-120deg); }
+  .arranque-manometro .aguja path { fill: #fff; }
+  .arranque-manometro .eje { fill: var(--ink); stroke: #fff; stroke-width: 2; }
+  .arranque-manometro .eje-centro { fill: #fff; }
+  .arranque.activo .aguja { animation: aguja-arranca 1.1s cubic-bezier(.45,0,.2,1) .05s forwards; }
+  .arranque.activo .zona-verde { animation: zona-enciende .5s ease-out 1s both; }
+  @keyframes aguja-arranca {
+    0%   { transform: rotate(-120deg); }
+    70%  { transform: rotate(98deg); }
+    86%  { transform: rotate(66deg); }
+    100% { transform: rotate(76deg); }
+  }
+  @keyframes zona-enciende { from { filter: none; } 50% { filter: drop-shadow(0 0 6px #3fbf7f); } to { filter: drop-shadow(0 0 3px #3fbf7f); } }
+  .arranque-nombre {
+    margin: .4rem 0 0; color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .12em;
+    font-size: clamp(2rem, 6vw, 2.8rem); opacity: 0;
+  }
+  .arranque-estado { margin: .35rem 0 0; color: #3fbf7f; font-size: .95rem; opacity: 0; }
+  .arranque.activo .arranque-nombre { animation: aparece .45s ease-out .55s forwards; }
+  .arranque.activo .arranque-estado { animation: aparece .35s ease-out 1.1s forwards; }
+  @keyframes aparece { to { opacity: 1; } }
+  .arranque.sin-movimiento .aguja { animation: none !important; transform: rotate(76deg); }
+  .arranque.sin-movimiento .arranque-nombre, .arranque.sin-movimiento .arranque-estado { animation: none !important; opacity: 1; }
   @media (max-width: 860px) {
     .ingreso { grid-template-columns: 1fr; }
     .ingreso-plano { min-height: auto; gap: 2.5rem; padding-bottom: 2.25rem; }
@@ -77,10 +122,13 @@
           <span>Dirección de Ingeniería y Mantenimiento</span>
         </div>
       </div>
-      <h1>Ingresar</h1>
+      <div class="titulo-ingreso">
+        <h1>Ingresar</h1>
+        <button type="button" class="btn-sonido" id="sonido-ingreso" aria-pressed="false" aria-label="Silenciar sonido de ingreso"><i class="bi bi-volume-up" aria-hidden="true"></i></button>
+      </div>
       <p class="text-muted mb-4">Usa el usuario y la contraseña que te asignó tu coordinador.</p>
 
-      <form method="post" action="{% url 'users:login' %}">
+      <form method="post" action="{% url 'users:login' %}" id="form-ingreso">
         {% csrf_token %}
         {% if form.non_field_errors %}
         <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
@@ -101,3 +149,5 @@
   </section>
 </div>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/ingreso.js' %}"></script>{% endblock %}
