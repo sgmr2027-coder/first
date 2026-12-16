@@ -121,7 +121,7 @@
           {% for o in dia.ordenes|slice:":4" %}
           <a class="chip st-{{ o.estado_visual }}" href="{% url 'planning:orden' o.pk %}"
              title="{{ o.ticket }} · {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}">
-            <i class="bi {% if o.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %}"></i>
+            <i class="bi {% if o.rack_id %}bi-snow{% else %}bi-lightning-charge{% endif %}"></i>
             {{ o.tienda.nombre }}
           </a>
           {% endfor %}

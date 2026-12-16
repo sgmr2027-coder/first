@@ -599,7 +599,7 @@
     <div class="row g-3">
       <div class="col-12 col-md-6">
         <div class="cov-card racks">
-          <div class="cov-label"><i class="bi bi-hdd-stack"></i> Racks</div>
+          <div class="cov-label"><i class="bi bi-snow"></i> Racks</div>
           <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.racks.hechos }} completados de {{ cobertura_global.racks.total }} que ya debían hacerse · {{ cobertura_global.racks.programados }} programados{% if cobertura_global.racks.en_plazo %} ({{ cobertura_global.racks.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.racks.vencidos %} · <b style="color:#c62828">{{ cobertura_global.racks.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.racks.pct|default:0|unlocalize }}%;"></span></div>

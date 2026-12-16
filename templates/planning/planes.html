@@ -59,7 +59,7 @@
         {% for p in planes %}
         <tr class="{% if not p.activo %}text-muted{% endif %}">
           <td class="fw-semibold">{{ p.tienda.nombre }}<div class="text-muted fw-normal">{{ p.tienda.zona|default:"" }}</div></td>
-          <td><i class="bi {% if p.rack_id %}bi-cpu{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ p.equipo.id_qr }}</td>
+          <td><i class="bi {% if p.rack_id %}bi-snow{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ p.equipo.id_qr }}</td>
           <td>{{ p.get_frecuencia_display }}{% if p.fuera_de_regla %} <span class="badge text-bg-danger" title="No coincide con la frecuencia obligatoria">fuera de regla</span>{% endif %}{% if not p.activo %} <span class="badge text-bg-secondary">inactivo</span>{% endif %}</td>
           <td>{{ p.tecnico|default:"Según asignación" }}</td>
           <td>{% if p.proxima %}<a href="{% url 'planning:orden' p.proxima.pk %}">{{ p.proxima.ticket }}</a><div class="text-muted">{{ p.proxima.fecha_programada|date:"d/m/Y" }}</div>{% else %}—{% endif %}</td>
