@@ -25,7 +25,7 @@
     {% for o in vencidas %}{% include 'planning/_agenda_item.html' with o=o color='danger' %}{% endfor %}
     {% endif %}
 
-    <h2 class="h6 fw-bold mt-3 text-primary"><i class="bi bi-calendar-check me-1"></i>Para hoy ({{ hoy|date:"d/m" }})</h2>
+    <h2 class="h6 fw-bold mt-3 text-primary"><i class="bi bi-calendar-check me-1"></i>Para hoy, {{ hoy|date:"l j \d\e F"|lower }}</h2>
     {% for o in hoy_lista %}{% include 'planning/_agenda_item.html' with o=o color='primary' %}
     {% empty %}<p class="text-muted small">Nada programado para hoy.</p>{% endfor %}
 

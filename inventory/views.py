@@ -31,7 +31,7 @@ from django.db.models import Count, Q  # noqa: E402
 from django.shortcuts import redirect, render  # noqa: E402
 from django.views import View  # noqa: E402
 
-from users.mixins import ProgramadorRequiredMixin  # noqa: E402
+from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import MarcaForm, PlantaForm, RackForm, buscar_por_qr, leer_compresores  # noqa: E402
@@ -71,8 +71,9 @@ class EquiposView(LoginRequiredMixin, View):
         })
 
 
-class RegistrarEquipoView(LoginRequiredMixin, View):
-    """Formulario de alta que se adapta al tipo de equipo (rack o planta)."""
+class RegistrarEquipoView(GestionRequiredMixin, View):
+    """Formulario de alta que se adapta al tipo de equipo (rack o planta).
+    Solo coordinador, coordinador transversal y jefe: los técnicos no registran equipos."""
 
     def _render(self, request, tipo, form, compresores=None, errores_compresores=None):
         return render(request, 'inventory/registrar_equipo.html', {

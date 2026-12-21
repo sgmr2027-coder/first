@@ -82,19 +82,25 @@ class RegistroEquiposTest(TestCase):
         datos.update(extra)
         return datos
 
-    def test_tecnico_registra_rack_estandarizado(self):
+    def test_tecnico_no_registra_equipos(self):
         self.client.force_login(self.tecnico)
+        self.assertEqual(self.client.get(self.url, {'tipo': 'rack'}).status_code, 302)
+        self.assertEqual(self.client.post(self.url, self._rack()).status_code, 302)
+        self.assertFalse(Rack.objects.exists())
+
+    def test_coordinador_registra_rack_estandarizado(self):
+        self.client.force_login(self.coord)
         r = self.client.post(self.url, self._rack())
         self.assertEqual(r.status_code, 302)
         rack = Rack.objects.get()
         self.assertEqual((rack.id_qr, rack.modelo, rack.serie), ('RACK-C01', 'PROTOCOL P2', 'SN-001'))
         self.assertEqual(rack.ubicacion, 'Cuarto de máquinas')
-        self.assertEqual(rack.registrado_por, self.tecnico)
+        self.assertEqual(rack.registrado_por, self.coord)
         comps = list(rack.detalles_compresores.order_by('numero').values_list('numero', 'temperatura', 'modelo', 'serie'))
         self.assertEqual(comps, [(1, 'media', 'ZB45', 'C-1'), (2, 'media', '', 'C-2'), (3, 'baja', '', 'C-3')])
 
     def test_codigo_repetido_no_se_registra(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         PlantaElectrica.objects.create(id_qr='RACK-C01', tienda=self.tienda)
         r = self.client.post(self.url, self._rack(id_qr='rack c01'))
         self.assertEqual(r.status_code, 200)
@@ -102,31 +108,31 @@ class RegistroEquiposTest(TestCase):
         self.assertFalse(Rack.objects.exists())
 
     def test_serial_repetido_de_la_misma_marca(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         Rack.objects.create(id_qr='OTRO', tienda=self.tienda, marca='HUSSMANN', serie='SN001')
         r = self.client.post(self.url, self._rack())
         self.assertContains(r, 'con el serial')
         self.assertEqual(Rack.objects.count(), 1)
 
     def test_serial_de_compresor_repetido(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         r = self.client.post(self.url, self._rack(**{'comp-2-serie': 'C 1'}))
         self.assertContains(r, 'repetido en los compresores')
         self.assertFalse(Rack.objects.exists())
 
     def test_marca_fuera_del_listado_o_de_otro_tipo(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         r = self.client.post(self.url, self._rack(marca='CUMMINS'))
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Rack.objects.exists())
 
     def test_rack_sin_compresores(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         r = self.client.post(self.url, self._rack(compresores_media=0, compresores_baja=0))
         self.assertContains(r, 'al menos un compresor')
 
     def test_planta_exige_serial_y_capacidad(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         base = {'tipo': 'planta', 'tienda': self.tienda.pk, 'id_qr': 'pl-9', 'marca': 'CUMMINS', 'modelo': 'c150'}
         r = self.client.post(self.url, base)
         self.assertContains(r, 'El serial es obligatorio')
@@ -136,7 +142,7 @@ class RegistroEquiposTest(TestCase):
         self.assertEqual((planta.id_qr, planta.modelo, planta.serie), ('PL-9', 'C150', 'X1'))
 
     def test_formulario_se_adapta_al_tipo(self):
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         rack = self.client.get(self.url, {'tipo': 'rack'})
         self.assertContains(rack, 'name="refigerante"')
         self.assertNotContains(rack, 'name="capacidad_kva"')
@@ -178,6 +184,6 @@ class MarcasTest(TestCase):
 
     def test_marca_inactiva_no_aparece(self):
         Marca.objects.create(nombre='VIEJA', tipo_equipo='ambos', activo=False)
-        self.client.force_login(self.tecnico)
+        self.client.force_login(self.coord)
         r = self.client.get(reverse('inventory:registrar'), {'tipo': 'rack'})
         self.assertNotContains(r, '>VIEJA<')

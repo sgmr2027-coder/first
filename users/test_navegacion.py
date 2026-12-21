@@ -47,9 +47,13 @@ class NavegacionTest(TestCase):
     def test_tecnico_tiene_barra_inferior(self):
         self.client.force_login(self.tecnico)
         r = self.client.get(reverse('operations:scanner'))
-        self.assertEqual(self._areas(r), ['Mi trabajo', 'Equipos'])
+        self.assertEqual(self._areas(r), ['Mi trabajo', 'Equipos', 'Transportes'])
         self.assertEqual([i['etiqueta'] for i in r.context['menu_inferior']],
-                         ['Escanear', 'Agenda', 'Tiendas', 'Registrar'])
+                         ['Escanear', 'Agenda', 'Tiendas', 'Ruta'])
+        # Los técnicos consultan el inventario, pero no registran equipos.
+        etiquetas = [i['etiqueta'] for a in r.context['menu_areas'] for i in a['items']]
+        self.assertIn('Inventario', etiquetas)
+        self.assertNotIn('Registrar equipo', etiquetas)
 
     def test_ingreso_sin_menu(self):
         r = self.client.get(reverse('users:login'))

@@ -5,7 +5,6 @@ menús que dependan de pasar el cursor), pensado para leerse de un vistazo.
 Cada función lista las vistas que la marcan como activa (por ejemplo, el
 detalle de una orden mantiene seleccionado el Calendario).
 """
-from django.conf import settings
 from django.urls import reverse
 
 from users.models import Rol
@@ -68,7 +67,6 @@ def _areas(user):
             _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
         ]),
         ('Equipos', 'bi-hdd-stack', [
-            _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
             _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
         ]),
     ] + _transportes(user)
@@ -97,10 +95,7 @@ def menu(request):
     inferior = []
     if user.rol == Rol.TECNICO:
         cortos = {'operations:scanner': 'Escanear', 'planning:mi_agenda': 'Agenda',
-                  'operations:mis_intervenciones': 'Tiendas', 'inventory:registrar': 'Registrar'}
-        if settings.TRANSPORTES_ACTIVO or Rol.TECNICO in settings.TRANSPORTES_ROLES_PILOTO:  # la ruta se usa más
-            del cortos['inventory:registrar']
-            cortos['transportes:mis'] = 'Ruta'
+                  'operations:mis_intervenciones': 'Tiendas', 'transportes:mis': 'Ruta'}
         for a in areas:
             for it in a['items']:
                 if it['vista'] in cortos:

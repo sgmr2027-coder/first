@@ -75,9 +75,9 @@ TIME_ZONE = 'America/Bogota'
 # equipo tiene un preventivo programado en su ventana (fecha ± tolerancia).
 # Antes de esa fecha se permite hacerlo cuando sea. Formato AAAA-MM-DD.
 # Módulo de Transportes. TRANSPORTES_ACTIVO=True lo abre a todos; mientras tanto solo
-# lo ven los roles del piloto (por defecto, el coordinador transversal y el jefe).
+# lo ven los roles del piloto (por defecto, el coordinador transversal, el jefe y los técnicos).
 TRANSPORTES_ACTIVO = env.bool('TRANSPORTES_ACTIVO', default=DEBUG)
-TRANSPORTES_ROLES_PILOTO = env.list('TRANSPORTES_ROLES_PILOTO', default=['coordinador_transversal', 'jefe'])
+TRANSPORTES_ROLES_PILOTO = env.list('TRANSPORTES_ROLES_PILOTO', default=['coordinador_transversal', 'jefe', 'tecnico'])
 # Días hacia atrás que se permiten al registrar una parada o un vale.
 TRANSPORTES_DIAS_ATRAS = 3
 

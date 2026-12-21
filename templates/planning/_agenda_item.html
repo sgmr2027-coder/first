@@ -7,7 +7,7 @@
       <div class="small text-muted">
         <span class="fw-semibold text-body font-monospace">{{ o.ticket }}</span> ·
         {{ o.tipo_equipo }} {{ o.equipo.id_qr }}{% if o.equipo.ubicacion %} · {{ o.equipo.ubicacion }}{% endif %}
-        · {{ o.fecha_programada|date:"D d/m" }}{% if o.fecha_limite != o.fecha_programada %} (límite {{ o.fecha_limite|date:"d/m" }}){% endif %}
+        · {{ o.fecha_programada|date:"D j M"|lower }}{% if o.fecha_limite != o.fecha_programada %} (límite {{ o.fecha_limite|date:"j M"|lower }}){% endif %}
       </div>
     </div>
     {% if o.rack_id %}

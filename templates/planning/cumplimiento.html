@@ -126,7 +126,7 @@
           {% for o in criticos %}
           <li class="d-flex justify-content-between border-bottom py-1">
             <span><a class="font-monospace" href="{% url 'planning:orden' o.pk %}">{{ o.ticket }}</a> · {{ o.tienda.nombre }} · {{ o.tipo_equipo }} {{ o.equipo.id_qr }}</span>
-            <span class="text-danger text-nowrap">límite {{ o.fecha_limite|date:"d/m" }} · {{ o.tecnico|default:"sin técnico" }}</span>
+            <span class="text-danger text-nowrap">límite {{ o.fecha_limite|date:"j M"|lower }} · {{ o.tecnico|default:"sin técnico" }}</span>
           </li>
           {% empty %}
           <li class="text-success"><i class="bi bi-check-circle me-1"></i>No hay vencidos en el periodo.</li>
