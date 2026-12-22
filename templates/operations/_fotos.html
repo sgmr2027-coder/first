@@ -1,0 +1,25 @@
+<div class="fotos" data-url="{% url 'operations:subir_foto' tipo registro.pk %}" data-csrf="{{ csrf_token }}">
+  <p class="fotos-nota">Opcional. Toma la foto o elígela de la galería.</p>
+  {% for seccion in secciones %}
+  <div class="fotos-seccion" data-momento="{{ seccion.valor }}" data-maximo="{{ seccion.maximo }}">
+    <div class="fotos-titulo">
+      <h3>{{ seccion.etiqueta }}</h3>
+      <span class="fotos-contador">{{ seccion.fotos|length }} de {{ seccion.maximo }}</span>
+    </div>
+    <ul class="fotos-lista">
+      {% for foto in seccion.fotos %}
+      <li class="foto-item" data-eliminar="{% url 'operations:eliminar_foto' foto.pk %}">
+        <img src="{% url 'operations:foto' foto.pk %}" alt="{{ seccion.etiqueta }}, foto {{ forloop.counter }}" loading="lazy">
+        <button type="button" class="foto-quitar" aria-label="Quitar foto {{ forloop.counter }} de {{ seccion.etiqueta }}">&times;</button>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="fotos-mensaje" role="alert" hidden></p>
+    <button type="button" class="btn btn-outline-primary fotos-agregar"{% if seccion.fotos|length >= seccion.maximo %} hidden{% endif %}>
+      <i class="bi bi-camera" aria-hidden="true"></i> Agregar foto
+    </button>
+    <input type="file" accept="image/*" multiple hidden>
+  </div>
+  {% endfor %}
+  <p class="fotos-aviso" role="alert" hidden></p>
+</div>

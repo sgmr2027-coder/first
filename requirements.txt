@@ -3,6 +3,7 @@ Django==5.2.11
 django-environ==0.12.1
 gunicorn==25.1.0
 packaging==26.0
+pillow>=11
 psycopg==3.3.2
 psycopg-binary==3.3.2
 python-dotenv==1.2.1

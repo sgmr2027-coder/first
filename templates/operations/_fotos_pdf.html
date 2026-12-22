@@ -1,0 +1,22 @@
+{% if fotos_pdf %}
+<pdf:nextpage />
+<div style="font-size: 12pt; font-weight: bold; color: #0047BB; text-transform: uppercase; border-bottom: 2px solid #0047BB; padding-bottom: 4px;">
+    Registro fotográfico
+</div>
+<div style="font-size: 7.5pt; color: #6B7DA0; margin-bottom: 4px;">{{ titulo_anexo }} · ID #{{ registro.pk }}</div>
+{% for seccion in fotos_pdf %}
+<div style="-pdf-keep-with-next: true; background: #2E3A4E; color: #FFFFFF; padding: 4px 10px; font-weight: bold; font-size: 8.5pt; text-transform: uppercase; margin-top: 8px;">{{ seccion.etiqueta }}</div>
+{% for fila in seccion.filas %}
+<table style="width: 100%; margin-top: 4px;">
+    <tr>
+        {% for foto in fila.fotos %}
+        <td style="width: {{ seccion.ancho_columna }}; text-align: center; vertical-align: top;">
+            <img src="{{ foto.uri }}" style="width: {{ foto.ancho_cm }}cm; height: {{ foto.alto_cm }}cm;">
+        </td>
+        {% endfor %}
+        {% for hueco in fila.huecos %}<td style="width: {{ seccion.ancho_columna }};"></td>{% endfor %}
+    </tr>
+</table>
+{% endfor %}
+{% endfor %}
+{% endif %}

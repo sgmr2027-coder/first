@@ -10,6 +10,11 @@ urlpatterns = [
     # ── Mis intervenciones ───────────────────────────────────────────────────
     path('mis-intervenciones/', views.MisIntervencionesView.as_view(), name='mis_intervenciones'),
  
+    # ── Fotos de la intervención ─────────────────────────────────────────────
+    path('fotos/<str:tipo>/<int:registro_id>/', views.SubirFotoView.as_view(),   name='subir_foto'),
+    path('fotos/<int:foto_id>/',                views.FotoView.as_view(),        name='foto'),
+    path('fotos/<int:foto_id>/eliminar/',       views.EliminarFotoView.as_view(),name='eliminar_foto'),
+
     # ── Rack — flujo completo ─────────────────────────────────────────────────
     path('rack/<int:rack_id>/',              views.FichaTecnicaView.as_view(),   name='ficha'),
     path('rack/<int:rack_id>/iniciar/',      views.IniciarActividadView.as_view(),name='iniciar'),

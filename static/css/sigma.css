@@ -345,3 +345,30 @@ h6, .h6 { font-weight: 640; }
 .ficha-datos dt { color: var(--muted); font-weight: 500; }
 .revision .btn-outline-warning { color: #8a4b08; border-color: #d9822b; }
 .revision .btn-outline-warning:hover { color: #fff; background: #d9822b; border-color: #d9822b; }
+
+/* ── Fotos de la intervención ─────────────────────────────────────────────── */
+.fotos { padding: 1rem; }
+.fotos-nota { color: var(--muted); font-size: .9rem; margin-bottom: .75rem; }
+.fotos-seccion + .fotos-seccion { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: 1rem; }
+.fotos-titulo { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
+.fotos-titulo h3 { font-size: 1rem; margin: 0; }
+.fotos-contador { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.fotos-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .6rem;
+  list-style: none; padding: 0; margin: 0 0 .6rem; }
+.fotos-lista:empty { display: none; }
+.foto-item { position: relative; aspect-ratio: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: .4rem; }
+.foto-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.foto-item.con-error { background: var(--rojo-tint); border-color: var(--rojo); aspect-ratio: auto; min-height: 8.5rem;
+  padding: 2.9rem .4rem .4rem; }
+.foto-estado { font-size: .8rem; text-align: center; color: var(--ink-2); padding: 0 .3rem; }
+.foto-quitar { position: absolute; top: 0; right: 0; z-index: 1; width: 44px; height: 44px; border: 0;
+  border-radius: 0 0 0 var(--radius); background: rgba(24, 32, 44, .72); color: #fff; font-size: 1.5rem; line-height: 1;
+  cursor: pointer; }
+.foto-reintentar { min-height: 44px; padding: 0 .8rem; border: 1px solid var(--rojo); border-radius: var(--radius);
+  background: var(--surface); color: var(--rojo); font-weight: 560; }
+.fotos-agregar { min-height: 44px; }
+.fotos-agregar[hidden] { display: none; }
+.fotos-mensaje, .fotos-aviso { color: var(--rojo); font-size: .9rem; font-weight: 560; margin: 0 0 .5rem; }
+.fotos-aviso { margin: .75rem 0 0; }

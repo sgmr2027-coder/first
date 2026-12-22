@@ -61,3 +61,49 @@ class RegistroActividad(models.Model):
     def marcar_cerrado(self):
         self.cerrado = True
         self.save()
+
+
+class MomentoFoto(models.TextChoices):
+    ANTES = 'antes', 'Fotos antes'
+    DESPUES = 'despues', 'Fotos después'
+    ORDEN = 'orden', 'Orden de trabajo firmada y sellada'
+
+
+class FotoIntervencion(models.Model):
+    """
+    Foto adjunta a una intervención (de rack o de planta).
+    Se guarda en la base de datos: en producción el disco es efímero.
+    """
+    registro_rack = models.ForeignKey(
+        RegistroActividad, null=True, blank=True, on_delete=models.CASCADE, related_name='fotos'
+    )
+    registro_planta = models.ForeignKey(
+        'inventory.RegistroPlanta', null=True, blank=True, on_delete=models.CASCADE, related_name='fotos'
+    )
+    momento = models.CharField(max_length=10, choices=MomentoFoto.choices)
+    imagen = models.BinaryField()  # JPEG ya reducido y sin EXIF
+    ancho = models.PositiveIntegerField()
+    alto = models.PositiveIntegerField()
+    tamano = models.PositiveIntegerField()
+    creada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Foto de intervención'
+        verbose_name_plural = 'Fotos de intervención'
+        ordering = ['creada', 'pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(registro_rack__isnull=False, registro_planta__isnull=True)
+                    | models.Q(registro_rack__isnull=True, registro_planta__isnull=False)
+                ),
+                name='foto_de_un_solo_registro',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.get_momento_display()} — {self.registro}'
+
+    @property
+    def registro(self):
+        return self.registro_rack if self.registro_rack_id else self.registro_planta

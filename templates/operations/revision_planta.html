@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Revisión Planta — {{ registro.planta.id_qr }}{% endblock %}
 {% block content %}
 <div class="row">
@@ -13,7 +14,7 @@
       </div>
     </div>
 
-    <form method="post">
+    <form method="post" data-esperar-fotos>
       {% csrf_token %}
 
       <!-- 1. BATERÍA -->
@@ -225,6 +226,11 @@
         </div>
       </div>
 
+      <!-- 6. FOTOS -->
+      <div class="card shadow-sm border-0 mb-4">
+        {% include 'operations/_fotos.html' with tipo='planta' %}
+      </div>
+
       <div class="d-grid gap-2 mb-5">
         <button type="submit" class="btn btn-success btn-lg fw-bold">
           <i class="bi bi-check-circle-fill me-2"></i> Finalizar y Generar PDF
@@ -234,4 +240,8 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/fotos.js' %}"></script>
 {% endblock %}

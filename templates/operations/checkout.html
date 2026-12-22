@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Cierre de actividad — SIGMA{% endblock %}
 
 {% block extra_css %}
@@ -455,7 +456,7 @@
 
 <div class="row">
   <div class="col-12">
-    <form method="post" id="checkout-form">
+    <form method="post" id="checkout-form" data-esperar-fotos>
       {% csrf_token %}
 
       <!-- OBSERVACIONES -->
@@ -644,6 +645,11 @@
 
       </div>
 
+      <!-- FOTOS -->
+      <div class="section-card">
+        {% include 'operations/_fotos.html' with tipo='rack' %}
+      </div>
+
       <!-- FOOTER -->
       <div class="form-footer">
         <div class="footer-icontec-note">
@@ -666,7 +672,7 @@
   document.addEventListener('DOMContentLoaded', function () {
 
     // Barra de progreso dorada
-    const inputs = document.querySelectorAll('#checkout-form input, #checkout-form select, #checkout-form textarea');
+    const inputs = document.querySelectorAll('#checkout-form input:not([type=file]), #checkout-form select, #checkout-form textarea');
     const fill = document.getElementById('progressFill');
 
     function updateProgress() {
@@ -701,4 +707,5 @@
     });
   });
 </script>
+<script src="{% static 'js/fotos.js' %}"></script>
 {% endblock %}

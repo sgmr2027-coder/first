@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Parámetros de entrada — SIGMA{% endblock %}
 
 {% block extra_css %}
@@ -417,7 +418,7 @@
 
 <div class="row">
   <div class="col-12">
-    <form method="post" id="checkinForm">
+    <form method="post" id="checkinForm" data-esperar-fotos>
       {% csrf_token %}
 
       <!-- ── COMPRESORES ── -->
@@ -500,6 +501,11 @@
         {% endwith %}
       </div>
 
+      <!-- ── FOTOS ── -->
+      <div class="section-card">
+        {% include 'operations/_fotos.html' with tipo='rack' %}
+      </div>
+
       <!-- ── FOOTER ACTIONS ── -->
       <div class="form-footer">
         <div class="footer-icontec-note">
@@ -507,18 +513,20 @@
           Proceso auditado · Sello ORO ICONTEC
         </div>
         <div class="d-flex align-items-center gap-3">
-          <form method="post" action="{% url 'operations:saltar_checkin' registro_id=registro.pk %}">
-            {% csrf_token %}
-            <button type="submit" class="btn-skip">
-              <i class="bi bi-skip-forward me-1"></i>Ir directo a cierre
-            </button>
-          </form>
+          <button type="submit" class="btn-skip" form="saltarForm">
+            <i class="bi bi-skip-forward me-1"></i>Ir directo a cierre
+          </button>
           <button type="submit" class="btn-guardar" form="checkinForm">
             <i class="bi bi-check-lg"></i> Guardar y continuar
           </button>
         </div>
       </div>
 
+    </form>
+    <!-- Fuera de checkinForm: un formulario anidado lo descarta el navegador. -->
+    <form method="post" id="saltarForm" data-esperar-fotos
+          action="{% url 'operations:saltar_checkin' registro_id=registro.pk %}">
+      {% csrf_token %}
     </form>
   </div>
 </div>
@@ -528,7 +536,7 @@
 {% block extra_js %}
 <script>
   // Barra de progreso dorada según campos completados
-  const inputs = document.querySelectorAll('#checkinForm input, #checkinForm select');
+  const inputs = document.querySelectorAll('#checkinForm input:not([type=file]), #checkinForm select');
   const fill = document.getElementById('progressFill');
 
   function updateProgress() {
@@ -541,4 +549,5 @@
   inputs.forEach(el => el.addEventListener('input', updateProgress));
   updateProgress();
 </script>
+<script src="{% static 'js/fotos.js' %}"></script>
 {% endblock %}

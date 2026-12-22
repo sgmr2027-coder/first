@@ -9,14 +9,17 @@ from django.http import JsonResponse, HttpResponse
 from django.template.loader import get_template
 from django.views.decorators.http import require_GET
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
+from django.urls import reverse
 from xhtml2pdf import pisa
 import io
 import os
 from datetime import timedelta
  
 from inventory.models import Rack, PlantaElectrica, RegistroPlanta, Tienda
-from .models import RegistroActividad, TipoActividad
+from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad
+from . import fotos
 from .services import (
     tecnico_tiene_tarea_abierta,
     obtener_tarea_abierta,
@@ -144,12 +147,29 @@ class IniciarActividadView(TecnicoRequiredMixin, View):
 # RACK — Check-in / Check-out
 # ─────────────────────────────────────────────────────────────────────────────
  
+def _render_checkin(request, registro, form):
+    return render(request, 'operations/checkin.html', {
+        'registro': registro,
+        'form': form,
+        'secciones': fotos.secciones(registro, MomentoFoto.ANTES),
+    })
+
+
+def _render_checkout(request, registro, form_salida, form_cierre):
+    return render(request, 'operations/checkout.html', {
+        'registro': registro,
+        'form_salida': form_salida,
+        'form_cierre': form_cierre,
+        'secciones': fotos.secciones(registro),
+    })
+
+
 class CheckInView(TecnicoRequiredMixin, View):
     """Parámetros de entrada. No se puede ver check-out hasta guardar."""
     def get(self, request, registro_id):
         registro = get_object_or_404(RegistroActividad, pk=registro_id, tecnico=request.user, cerrado=False)
         form = ParametrosEntradaForm(initial=registro.datos_entrada or None, rack=registro.rack)
-        return render(request, 'operations/checkin.html', {'registro': registro, 'form': form})
+        return _render_checkin(request, registro, form)
  
     def post(self, request, registro_id):
         registro = get_object_or_404(RegistroActividad, pk=registro_id, tecnico=request.user, cerrado=False)
@@ -158,7 +178,7 @@ class CheckInView(TecnicoRequiredMixin, View):
             registro.datos_entrada = form.to_json()
             registro.save(update_fields=['datos_entrada'])
             return redirect('operations:checkout', registro_id=registro.pk)
-        return render(request, 'operations/checkin.html', {'registro': registro, 'form': form})
+        return _render_checkin(request, registro, form)
  
  
 class SaltarCheckInView(TecnicoRequiredMixin, View):
@@ -178,11 +198,7 @@ class CheckOutView(TecnicoRequiredMixin, View):
         registro = get_object_or_404(RegistroActividad, pk=registro_id, tecnico=request.user, cerrado=False)
         form_salida = ParametrosSalidaForm(initial=registro.datos_salida or None, rack=registro.rack)
         form_cierre = CierreForm(initial={'observaciones': registro.observaciones})
-        return render(request, 'operations/checkout.html', {
-            'registro': registro,
-            'form_salida': form_salida,
-            'form_cierre': form_cierre,
-        })
+        return _render_checkout(request, registro, form_salida, form_cierre)
  
     def post(self, request, registro_id):
         registro = get_object_or_404(RegistroActividad, pk=registro_id, tecnico=request.user, cerrado=False)
@@ -201,11 +217,7 @@ class CheckOutView(TecnicoRequiredMixin, View):
                 'minutos': minutos,
                 'alerta_corto': alerta_corto,
             })
-        return render(request, 'operations/checkout.html', {
-            'registro': registro,
-            'form_salida': form_salida,
-            'form_cierre': form_cierre,
-        })
+        return _render_checkout(request, registro, form_salida, form_cierre)
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -312,7 +324,10 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
     """Formulario completo de revisión mensual de planta eléctrica."""
     def get(self, request, registro_id):
         registro = get_object_or_404(RegistroPlanta, pk=registro_id, tecnico=request.user, cerrado=False)
-        return render(request, 'operations/revision_planta.html', {'registro': registro})
+        return render(request, 'operations/revision_planta.html', {
+            'registro': registro,
+            'secciones': fotos.secciones(registro),
+        })
  
     def post(self, request, registro_id):
         registro = get_object_or_404(RegistroPlanta, pk=registro_id, tecnico=request.user, cerrado=False)
@@ -392,6 +407,10 @@ def link_callback(uri, rel):
     """
     Convierte URIs de static/media en rutas absolutas para xhtml2pdf.
     """
+    # Las fotos van embebidas: finders.find falla con una ruta tan larga.
+    if uri.startswith('data:'):
+        return uri
+
     import os
     from django.conf import settings
     from django.contrib.staticfiles import finders
@@ -500,6 +519,8 @@ class IntervencionPDFView(LoginRequiredMixin, View):
             'datos': datos,
             'readable': readable,
             'fecha': registro.hora_fin or registro.hora_inicio,
+            'fotos_pdf': fotos.secciones_pdf(registro),
+            'titulo_anexo': f'{rack.tienda.nombre} · Rack {rack.id_qr}',
         }
  
         template = get_template('operations/reporte_pdf.html')
@@ -542,6 +563,8 @@ class PlantaPDFView(LoginRequiredMixin, View):
             'obstruccion':            lbl(registro.obstruccion),
             'arranque_vacio':         lbl(registro.arranque_vacio),
             'prueba_transferencia':   lbl(registro.prueba_transferencia_carga),
+            'fotos_pdf': fotos.secciones_pdf(registro),
+            'titulo_anexo': f'{planta.tienda.nombre} · Planta {planta.id_qr}',
         }
  
         template = get_template('operations/reporte_pdf_planta.html')
@@ -555,3 +578,60 @@ class PlantaPDFView(LoginRequiredMixin, View):
             response['Content-Disposition'] = f'inline; filename="{filename}"'
             return response
         return HttpResponse('Error al generar PDF', status=500)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FOTOS de la intervención (antes, después y orden de trabajo)
+# ─────────────────────────────────────────────────────────────────────────────
+
+MODELOS_CON_FOTOS = {'rack': RegistroActividad, 'planta': RegistroPlanta}
+
+
+def _error_json(error):
+    return JsonResponse({'ok': False, 'error': ' '.join(error.messages)}, status=400)
+
+
+class SubirFotoView(TecnicoRequiredMixin, View):
+    """POST: agrega una foto a un registro abierto del propio técnico."""
+    def post(self, request, tipo, registro_id):
+        if tipo not in MODELOS_CON_FOTOS:
+            raise Http404
+        registro = get_object_or_404(MODELOS_CON_FOTOS[tipo], pk=registro_id, tecnico=request.user, cerrado=False)
+        archivo = request.FILES.get('foto')
+        try:
+            if archivo is None:
+                raise ValidationError('No llegó ninguna foto.')
+            foto = fotos.agregar_foto(registro, request.POST.get('momento', ''), archivo)
+        except ValidationError as e:
+            return _error_json(e)
+        return JsonResponse({
+            'ok': True,
+            'id': foto.pk,
+            'url': reverse('operations:foto', args=[foto.pk]),
+            'url_eliminar': reverse('operations:eliminar_foto', args=[foto.pk]),
+        })
+
+
+class FotoView(LoginRequiredMixin, View):
+    """Sirve el JPEG: su técnico o gestión."""
+    def get(self, request, foto_id):
+        foto = get_object_or_404(FotoIntervencion, pk=foto_id)
+        _verificar_acceso_reporte(request.user, foto.registro)
+        response = HttpResponse(bytes(foto.imagen), content_type='image/jpeg')
+        response['Cache-Control'] = 'private'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+
+class EliminarFotoView(TecnicoRequiredMixin, View):
+    """POST: quita una foto de un registro abierto del propio técnico."""
+    def post(self, request, foto_id):
+        foto = get_object_or_404(FotoIntervencion.objects.defer('imagen'), pk=foto_id)
+        registro = foto.registro
+        if registro.tecnico_id != request.user.id or registro.cerrado:
+            raise Http404
+        try:
+            fotos.eliminar_foto(foto)
+        except ValidationError as e:
+            return _error_json(e)
+        return JsonResponse({'ok': True})
