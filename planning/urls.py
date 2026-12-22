@@ -10,6 +10,7 @@ urlpatterns = [
     path('programacion/planes/nuevo/', views.PlanFormView.as_view(), name='plan_nuevo'),
     path('programacion/planes/<int:plan_id>/', views.PlanFormView.as_view(), name='plan_editar'),
     path('programacion/masiva/', views.ProgramacionMasivaView.as_view(), name='masiva'),
+    path('programacion/aires/', views.ProgramarAiresView.as_view(), name='programar_aires'),
     path('programacion/nueva/', views.OrdenPuntualView.as_view(), name='orden_puntual'),
     path('programacion/generar/', views.GenerarProgramacionView.as_view(), name='generar'),
     path('programacion/orden/<int:orden_id>/', views.OrdenDetalleView.as_view(), name='orden'),

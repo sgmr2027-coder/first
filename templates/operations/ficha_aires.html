@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Aires — {{ tienda.nombre }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7">
+    <h1 class="h4 fw-bold mb-1"><i class="bi bi-thermometer-snow me-1"></i>{{ tienda.nombre }}</h1>
+    <p class="text-muted small">Aires acondicionados{% if tienda.zona %} · zona {{ tienda.zona.nombre }}{% endif %}</p>
+
+    {% if error %}<div class="alert alert-danger small" role="alert">{{ error }}</div>{% endif %}
+
+    <ul class="list-group mb-3">
+      {% for a in aires %}
+      <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+        <div class="small text-break">
+          <div class="fw-semibold">{{ a.ubicacion }}</div>
+          <div class="text-muted">{{ a.id_qr }} · {{ a.get_tipo_display }}</div>
+          {% if not abierta %}
+            {% if a.orden %}<div>Programado: <span class="font-monospace">{{ a.orden.ticket }}</span> ({{ a.orden.fecha_programada|date:"d/m/Y" }})</div>
+            {% elif a.proxima %}<div class="text-muted">Próximo: <span class="font-monospace">{{ a.proxima.ticket }}</span> ({{ a.proxima.fecha_programada|date:"d/m/Y" }})</div>
+            {% else %}<div class="text-muted">Sin preventivo programado</div>{% endif %}
+          {% elif a.revision.orden %}<div class="font-monospace">{{ a.revision.orden.ticket }}</div>{% endif %}
+        </div>
+        {% if abierta %}
+          {% if a.revision.revisado %}<span class="badge text-bg-success">Revisado</span>
+          {% elif a.revision.revisado is False %}<span class="badge text-bg-warning">No revisado</span>
+          {% else %}<span class="badge text-bg-light border">Pendiente</span>{% endif %}
+        {% elif a.permitido %}<span class="badge text-bg-primary">Entra a la visita</span>
+        {% else %}<span class="badge text-bg-secondary">No entra</span>{% endif %}
+      </li>
+      {% empty %}
+      <li class="list-group-item text-muted small">Esta tienda no tiene aires activos.</li>
+      {% endfor %}
+    </ul>
+
+    {% if abierta %}
+      {% if es_mia %}
+      <a class="btn btn-warning btn-lg w-100" href="{% url 'operations:visita_aires' abierta.pk %}">Continuar visita</a>
+      {% else %}
+      <div class="alert alert-warning small">{{ abierta.tecnico.nombre_visible }} tiene abierta la visita de aires de esta tienda.</div>
+      {% endif %}
+    {% elif otra_mia %}
+      <div class="alert alert-warning small">Tienes abierta la visita de aires de {{ otra_mia.tienda.nombre }}.</div>
+      <a class="btn btn-warning w-100" href="{% url 'operations:visita_aires' otra_mia.pk %}">Continuar esa visita</a>
+    {% elif incluidos %}
+      {% if not exige %}<p class="small text-muted">Por ahora entran también los aires sin preventivo programado.</p>{% endif %}
+      <form method="post" action="{% url 'operations:iniciar_aires' tienda.pk %}" onsubmit="this.querySelector('button').disabled=true;">
+        {% csrf_token %}
+        <button class="btn btn-primary btn-lg w-100">Iniciar visita ({{ incluidos }} aire{{ incluidos|pluralize }})</button>
+      </form>
+    {% elif aires %}
+      <div class="alert alert-secondary small">No hay aires con preventivo programado para hoy. Pide al coordinador que los programe.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

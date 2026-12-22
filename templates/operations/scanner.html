@@ -20,32 +20,56 @@
         </div>
         {% endif %}
 
+        {% if visita_aires %}
+        <div class="alert alert-warning small mb-4">
+          <i class="bi bi-exclamation-circle-fill me-2"></i>
+          <strong>Visita de aires abierta en:</strong> {{ visita_aires.tienda.nombre }}.
+          <div class="mt-2"><a href="{% url 'operations:visita_aires' visita_aires.pk %}" class="btn btn-sm btn-warning">Continuar visita</a></div>
+        </div>
+        {% endif %}
+
         <div class="form-label mb-2">Tipo de equipo</div>
         <div class="row g-2 mb-4">
-          <div class="col-4">
+          <div class="col-6 col-sm-3">
             <input type="radio" class="btn-check" name="tipo_equipo" id="btn_rack" value="rack" autocomplete="off" checked>
             <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_rack">
               <i class="bi bi-snow fs-4"></i>
               <span class="fw-semibold small">Rack de compresores</span>
             </label>
           </div>
-          <div class="col-4">
+          <div class="col-6 col-sm-3">
             <input type="radio" class="btn-check" name="tipo_equipo" id="btn_unidad" value="unidad" autocomplete="off">
             <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_unidad">
               <i class="bi bi-fan fs-4"></i>
               <span class="fw-semibold small">Unidad 1 a 1</span>
             </label>
           </div>
-          <div class="col-4">
+          <div class="col-6 col-sm-3">
             <input type="radio" class="btn-check" name="tipo_equipo" id="btn_planta" value="planta" autocomplete="off">
             <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_planta">
               <i class="bi bi-lightning-charge fs-4"></i>
               <span class="fw-semibold small">Planta eléctrica</span>
             </label>
           </div>
+          <div class="col-6 col-sm-3">
+            <input type="radio" class="btn-check" name="tipo_equipo" id="btn_aires" value="aires" autocomplete="off">
+            <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_aires">
+              <i class="bi bi-thermometer-snow fs-4"></i>
+              <span class="fw-semibold small">Aires acondicionados</span>
+            </label>
+          </div>
         </div>
 
-        <div class="mb-4">
+        <div class="mb-4 d-none" id="campo_tienda_aires">
+          <label class="form-label" for="select_tienda_aires">Tienda</label>
+          <select class="form-select form-select-lg" id="select_tienda_aires">
+            <option value="">— Seleccionar tienda —</option>
+            {% for tienda in tiendas_aires %}<option value="{{ tienda.pk }}">{{ tienda.nombre }}</option>{% endfor %}
+          </select>
+          {% if not tiendas_aires %}<div class="text-muted small mt-2">No hay tiendas con aires en zonas activas.</div>{% endif %}
+        </div>
+
+        <div class="mb-4" id="campo_tienda">
           <label class="form-label" for="select_tienda">Tienda</label>
           <select class="form-select form-select-lg" id="select_tienda">
             <option value="">— Seleccionar tienda —</option>
@@ -55,7 +79,7 @@
           </select>
         </div>
 
-        <div class="mb-4">
+        <div class="mb-4" id="campo_equipo">
           <label class="form-label" for="select_equipo">Equipo</label>
           <select class="form-select form-select-lg" id="select_equipo" disabled>
             <option value="">— Seleccionar —</option>
@@ -86,7 +110,8 @@
     "api_rack":    "{% url 'operations:api_rack_qr'   id_qr='__ID__' %}",
     "api_planta":  "{% url 'operations:api_planta_qr' id_qr='__ID__' %}",
     "ficha_rack":  "{% url 'operations:ficha'         rack_id=999999 %}",
-    "ficha_planta": "{% url 'operations:ficha_planta' planta_id=999999 %}"
+    "ficha_planta": "{% url 'operations:ficha_planta' planta_id=999999 %}",
+    "ficha_aires": "{% url 'operations:ficha_aires' tienda_id=999999 %}"
   };
 
   const racksData   = JSON.parse(document.getElementById('racks-data').textContent);
@@ -123,8 +148,19 @@
     resultado.innerHTML = '';
   }
 
-  [btnRack, btnUnidad, btnPlanta].forEach(function (boton) {
-    boton.addEventListener('change', function () { tipo = boton.value; poblarEquipos(); });
+  const btnAires = document.getElementById('btn_aires');
+  const selectTiendaAires = document.getElementById('select_tienda_aires');
+
+  // En aires no se elige equipo: solo la tienda.
+  function mostrarCampos() {
+    const esAires = tipo === 'aires';
+    document.getElementById('campo_tienda_aires').classList.toggle('d-none', !esAires);
+    document.getElementById('campo_tienda').classList.toggle('d-none', esAires);
+    document.getElementById('campo_equipo').classList.toggle('d-none', esAires);
+  }
+
+  [btnRack, btnUnidad, btnPlanta, btnAires].forEach(function (boton) {
+    boton.addEventListener('change', function () { tipo = boton.value; mostrarCampos(); poblarEquipos(); });
   });
   selectTienda.addEventListener('change', poblarEquipos);
 
@@ -169,6 +205,11 @@
   }
 
   btnContinuar.addEventListener('click', function () {
+    if (tipo === 'aires') {
+      if (selectTiendaAires.value) window.location.href = URLS.ficha_aires.replace('999999', selectTiendaAires.value);
+      else resultado.innerHTML = '<div class="alert alert-secondary border-0 small text-center">Seleccione una tienda para continuar.</div>';
+      return;
+    }
     const idQr = selectEquipo.value;
     if (!idQr) {
       resultado.innerHTML = '<div class="alert alert-secondary border-0 small text-center"><i class="bi bi-info-circle me-2"></i>Seleccione un equipo del listado para continuar.</div>';

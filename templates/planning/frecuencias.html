@@ -10,10 +10,10 @@
 
     <div class="row g-3 mb-3">
       {% for t in tipos %}
-      <div class="col-md-4">
+      <div class="col-sm-6 col-lg-3">
         <div class="card border-0 shadow-sm h-100">
           <div class="card-body">
-            <div class="text-muted small fw-bold"><i class="bi {% if t.valor == 'rack' %}bi-snow{% elif t.valor == 'unidad' %}bi-fan{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ t.etiqueta }}</div>
+            <div class="text-muted small fw-bold"><i class="bi {% if t.valor == 'rack' %}bi-snow{% elif t.valor == 'unidad' %}bi-fan{% elif t.valor == 'aire' %}bi-thermometer-snow{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ t.etiqueta }}</div>
             <div class="h4 fw-bold my-1">{% if t.regla %}{{ t.regla.get_frecuencia_display }}{% else %}<span class="text-muted">Sin regla</span>{% endif %}</div>
             <div class="small text-muted">
               {{ t.planes }} plan{{ t.planes|pluralize:"es" }} activo{{ t.planes|pluralize }}
@@ -29,9 +29,10 @@
     <form method="post" class="card border-0 shadow-sm mb-3" onsubmit="return !this.ajustar_planes.checked || confirm('Los planes que no cumplan se reprogramarán. ¿Continuar?');">
       {% csrf_token %}
       <div class="card-body row g-3">
-        <div class="col-md-4">{{ form.rack.label_tag }}{{ form.rack }}</div>
-        <div class="col-md-4">{{ form.unidad.label_tag }}{{ form.unidad }}</div>
-        <div class="col-md-4">{{ form.planta.label_tag }}{{ form.planta }}</div>
+        <div class="col-sm-6 col-lg-3">{{ form.rack.label_tag }}{{ form.rack }}</div>
+        <div class="col-sm-6 col-lg-3">{{ form.unidad.label_tag }}{{ form.unidad }}</div>
+        <div class="col-sm-6 col-lg-3">{{ form.planta.label_tag }}{{ form.planta }}</div>
+        <div class="col-sm-6 col-lg-3">{{ form.aire.label_tag }}{{ form.aire }}</div>
         <div class="col-12">
           <div class="form-check">{{ form.ajustar_planes }} <label class="form-check-label" for="{{ form.ajustar_planes.id_for_label }}">{{ form.ajustar_planes.label }}</label></div>
           <div class="form-text">{{ form.ajustar_planes.help_text }}</div>

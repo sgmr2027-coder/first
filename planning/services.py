@@ -21,7 +21,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack
+from inventory.models import SIN_AIRES, AireAcondicionado, AsignacionTecnico, Especialidad, PlantaElectrica, Rack
 from operations.models import TipoActividad
 from users.zonas import limitar_a_zonas, zonas_visibles
 
@@ -36,6 +36,7 @@ from .models import (
     PoliticaFrecuencia,
     TipoEquipo,
     TipoEvento,
+    filtro_equipo,
     filtro_tipo,
     reservar_tickets,
     tipo_de,
@@ -143,7 +144,28 @@ def frecuencia_obligatoria(tipo):
     return PoliticaFrecuencia.objects.filter(tipo_equipo=tipo).values_list('frecuencia', flat=True).first()
 
 
-_LOS_TIPOS = {'rack': 'los racks', 'unidad': 'las unidades 1 a 1', 'planta': 'las plantas eléctricas'}
+_LOS_TIPOS = {'rack': 'los racks', 'unidad': 'las unidades 1 a 1', 'planta': 'las plantas eléctricas',
+              'aire': 'los aires acondicionados'}
+
+
+def especialidad_de(equipo):
+    if isinstance(equipo, Rack):
+        return Especialidad.RACKS
+    return Especialidad.AIRES if isinstance(equipo, AireAcondicionado) else Especialidad.PLANTAS
+
+
+def aire_inactivo(equipo_o_plan):
+    """¿Es un aire (o su plan/orden) de una tienda cuya zona no tiene aires activos?"""
+    if isinstance(equipo_o_plan, AireAcondicionado):
+        return not equipo_o_plan.tienda.aires_activo
+    if getattr(equipo_o_plan, 'aire_id', None):
+        return not equipo_o_plan.aire.tienda.aires_activo
+    return False
+
+
+def _exigir_aires_activos(equipo):
+    if aire_inactivo(equipo):
+        raise ValidationError(SIN_AIRES)
 
 
 def validar_frecuencia(equipo, frecuencia):
@@ -179,7 +201,8 @@ def definir_frecuencia(tipo, frecuencia, usuario, ajustar_planes=False):
     ajustados = 0
     if ajustar_planes:
         planes = (PlanMantenimiento.objects.filter(activo=True, **filtro_tipo(tipo))
-                  .exclude(frecuencia=frecuencia).select_related('rack__tienda', 'planta__tienda', 'tecnico'))
+                  .exclude(frecuencia=frecuencia)
+                  .select_related('rack__tienda', 'planta__tienda', 'aire__tienda__zona', 'tecnico'))
         for plan in planes:
             antes = plan.frecuencia
             plan.frecuencia = frecuencia
@@ -207,10 +230,9 @@ def planes_fuera_de_regla():
 
 def tecnico_asignado(equipo):
     """Técnico asignado a la tienda del equipo para su especialidad (sugerencia)."""
-    especialidad = Especialidad.RACKS if isinstance(equipo, Rack) else Especialidad.PLANTAS
     asignacion = (
         AsignacionTecnico.objects
-        .filter(tienda=equipo.tienda, especialidad=especialidad, activo=True, tecnico__activo=True)
+        .filter(tienda=equipo.tienda, especialidad=especialidad_de(equipo), activo=True, tecnico__activo=True)
         .select_related('tecnico').order_by('id').first()
     )
     return asignacion.tecnico if asignacion else None
@@ -230,7 +252,7 @@ def bloqueo_plan(pk):
 def generar_ordenes_plan(plan, hasta, hoy=None):
     """Crea las órdenes del plan entre hoy y `hasta`. Devuelve cuántas creó."""
     hoy = hoy or timezone.localdate()
-    if not plan.activo:
+    if not plan.activo or aire_inactivo(plan):
         return 0
 
     # Se continúa después de la última ocurrencia ya generada (nunca se
@@ -259,6 +281,7 @@ def _ordenes_nuevas(plan, desde, hasta, tecnico):
             plan=plan,
             rack_id=plan.rack_id,
             planta_id=plan.planta_id,
+            aire_id=plan.aire_id,
             tienda_id=tienda_id,
             tecnico=tecnico,
             programada_por_id=plan.creado_por_id,
@@ -303,7 +326,7 @@ def generar_ordenes(dias=HORIZONTE_DIAS_DEFECTO, hoy=None, planes=None):
     hoy = hoy or timezone.localdate()
     hasta = hoy + timedelta(days=dias)
     planes = planes if planes is not None else PlanMantenimiento.objects.filter(activo=True)
-    planes = planes.select_related('rack__tienda', 'planta__tienda', 'tecnico')
+    planes = planes.select_related('rack__tienda', 'planta__tienda', 'aire__tienda__zona', 'tecnico')
     total = 0
     for plan in planes:
         with transaction.atomic():
@@ -316,17 +339,16 @@ def generar_ordenes(dias=HORIZONTE_DIAS_DEFECTO, hoy=None, planes=None):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _equipo_kwargs(equipo):
-    if isinstance(equipo, Rack):
-        return {'rack': equipo, 'planta': None}
-    if isinstance(equipo, PlantaElectrica):
-        return {'rack': None, 'planta': equipo}
-    raise ValueError('Equipo no válido.')
+    if not isinstance(equipo, (Rack, PlantaElectrica, AireAcondicionado)):
+        raise ValueError('Equipo no válido.')
+    return {'rack': None, 'planta': None, 'aire': None, **filtro_equipo(equipo)}
 
 
 @transaction.atomic
 def crear_plan(equipo, usuario, dias=HORIZONTE_DIAS_DEFECTO, **datos):
     """Crea un plan recurrente y programa de inmediato sus órdenes (con ticket).
     Respeta la frecuencia obligatoria que definió el jefe."""
+    _exigir_aires_activos(equipo)
     plan = PlanMantenimiento(creado_por=usuario, **_equipo_kwargs(equipo), **datos)
     validar_frecuencia(equipo, plan.frecuencia)
     plan.full_clean()
@@ -355,7 +377,7 @@ def equipos_sin_plan(tipo='todos', zona=None, tienda=None, usuario=None):
     """Equipos activos sin plan activo, filtrados por zona/tienda. Con `usuario`,
     solo los de las zonas que puede ver."""
     def filtrar(qs):
-        qs = qs.filter(activo=True).exclude(planes__activo=True).select_related('tienda')
+        qs = qs.filter(activo=True).exclude(planes__activo=True).select_related('tienda__zona')
         if usuario is not None:
             qs = limitar_a_zonas(qs, usuario)
         if zona:
@@ -363,23 +385,28 @@ def equipos_sin_plan(tipo='todos', zona=None, tienda=None, usuario=None):
         if tienda:
             qs = qs.filter(tienda=tienda)
         return list(qs.order_by('tienda__nombre', 'id_qr'))
+    aires = (filtrar(AireAcondicionado.objects.filter(tienda__zona__aires_activo=True)
+                     .select_related('tienda__zona'))
+             if tipo in ('todos', 'aires') else [])
     racks = filtrar(Rack.objects.filter(clase=Rack.Clase.RACK)) if tipo in ('todos', 'racks') else []
     unidades = filtrar(Rack.objects.filter(clase=Rack.Clase.UNIDAD)) if tipo in ('todos', 'unidades') else []
     plantas = filtrar(PlantaElectrica.objects.all()) if tipo in ('todos', 'plantas') else []
-    return racks + unidades + plantas
+    return racks + unidades + plantas + aires
 
 
 @transaction.atomic
 def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto=20,
-                        tecnico=None, tolerancia_dias=3, dias=HORIZONTE_DIAS_DEFECTO):
+                        tecnico=None, tolerancia_dias=3, dias=HORIZONTE_DIAS_DEFECTO, fecha_fija=False):
     """Crea un plan para cada equipo. Las tiendas se reparten entre `dias_reparto`
     días hábiles; los equipos de una misma tienda caen el mismo día (una sola visita).
-    `tecnico=None` usa el técnico asignado a cada tienda (todos deben tenerlo)."""
+    `tecnico=None` usa el técnico asignado a cada tienda (todos deben tenerlo).
+    `fecha_fija` pone todo exactamente en `fecha_inicio`, aunque no sea día hábil."""
     # Todo por lotes: crear los planes uno a uno hacía ~26 consultas por equipo y, con
     # cientos de equipos, la petición superaba el límite del servidor (error 502).
     # Frecuencia: la indicada o, si es None, la regla del jefe de cada tipo de equipo.
     frecuencias = {}
     for equipo in equipos:
+        _exigir_aires_activos(equipo)
         tipo = tipo_de(equipo)
         if tipo not in frecuencias:
             frecuencias[tipo] = frecuencia or frecuencia_obligatoria(tipo)
@@ -395,16 +422,15 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
                   .filter(tienda_id__in={e.tienda_id for e in equipos}, activo=True, tecnico__activo=True)
                   .select_related('tecnico').order_by('id')):
             asignados.setdefault((a.tienda_id, a.especialidad), a.tecnico)
-        especialidad = lambda e: Especialidad.RACKS if isinstance(e, Rack) else Especialidad.PLANTAS
         sin_tecnico = [f'{e.tienda.nombre} ({e.id_qr})' for e in equipos
-                       if (e.tienda_id, especialidad(e)) not in asignados]
+                       if (e.tienda_id, especialidad_de(e)) not in asignados]
         if sin_tecnico:
             raise ValidationError(
                 'Estas tiendas no tienen técnico asignado para ese tipo de equipo: '
                 + ', '.join(sin_tecnico[:8]) + ('…' if len(sin_tecnico) > 8 else '')
                 + '. Elige un técnico para el bloque o asígnalos primero.'
             )
-    slots = _dias_habiles(fecha_inicio, max(dias_reparto, 1))
+    slots = [fecha_inicio] if fecha_fija else _dias_habiles(fecha_inicio, max(dias_reparto, 1))
     dia_por_tienda = {}
     planes = []
     for equipo in equipos:
@@ -414,7 +440,7 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
             creado_por=usuario, **_equipo_kwargs(equipo),
             frecuencia=frecuencias[tipo_de(equipo)],
             fecha_inicio=dia_por_tienda[equipo.tienda_id],
-            tecnico=tecnico or asignados[equipo.tienda_id, especialidad(equipo)],
+            tecnico=tecnico or asignados[equipo.tienda_id, especialidad_de(equipo)],
             tolerancia_dias=tolerancia_dias,
         ))
     PlanMantenimiento.objects.bulk_create(planes, batch_size=500)
@@ -437,6 +463,7 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
 @transaction.atomic
 def crear_orden_puntual(equipo, fecha, usuario, tecnico=None, tolerancia_dias=3, notas=''):
     """Preventivo de una sola vez (sin plan recurrente)."""
+    _exigir_aires_activos(equipo)
     kwargs = _equipo_kwargs(equipo)
     if tecnico is None:
         tecnico = tecnico_asignado(equipo)
@@ -467,6 +494,9 @@ def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None, usuario=None):
     futuras aún no tocadas y las vuelve a generar. No se borran para que el
     consecutivo MP-T nunca tenga huecos sin explicación."""
     hoy = hoy or timezone.localdate()
+    # Zona desactivada: no se cancela ni se crea nada (salvo que se esté pausando el plan).
+    if plan.activo and aire_inactivo(plan):
+        return 0
     marca = timezone.localtime().strftime('%d/%m/%Y %H:%M')
     for orden in plan.ordenes.filter(
         estado=EstadoOrden.PROGRAMADA,
@@ -474,6 +504,7 @@ def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None, usuario=None):
         veces_reprogramada=0,
         registro_rack__isnull=True,
         registro_planta__isnull=True,
+        visita_aires__isnull=True,
     ).select_related('rack'):
         orden.estado = EstadoOrden.CANCELADA
         orden.reemplazada = True
@@ -572,7 +603,7 @@ def solo_programado(hoy=None):
 def estado_preventivo(equipo, hoy=None):
     """Si el técnico puede iniciar hoy un preventivo en este equipo, y por qué."""
     hoy = hoy or timezone.localdate()
-    filtro = {'rack': equipo} if isinstance(equipo, Rack) else {'planta': equipo}
+    filtro = filtro_equipo(equipo)
     orden = _orden_pendiente(filtro, hoy)
     proxima = None
     if orden is None:
@@ -590,6 +621,77 @@ def estado_preventivo(equipo, hoy=None):
         mensaje = (f'Sin preventivo programado. Hasta el {settings.PREVENTIVO_SOLO_PROGRAMADO_DESDE:%d/%m/%Y} '
                    'se permite hacerlo igual; después solo se podrá según la programación.')
     return {'permitido': bool(orden) or not exige, 'orden': orden, 'proxima': proxima, 'exige': exige, 'mensaje': mensaje}
+
+
+def estados_aires(aires, hoy=None):
+    """Como estado_preventivo, pero para todos los aires de una tienda en dos consultas.
+    Cada aire recibe `orden` (la que se puede ejecutar hoy), `proxima` y `permitido`."""
+    hoy = hoy or timezone.localdate()
+    exige = solo_programado(hoy)
+    primeras = {}
+    for orden in (OrdenPreventiva.objects
+                  .filter(aire__in=[a.pk for a in aires], estado=EstadoOrden.PROGRAMADA)
+                  .order_by('fecha_programada', 'pk')):
+        primeras.setdefault(orden.aire_id, orden)
+    for aire in aires:
+        primera = primeras.get(aire.pk)
+        en_ventana = primera and primera.fecha_programada - timedelta(days=primera.tolerancia_dias) <= hoy
+        aire.orden = primera if en_ventana else None
+        aire.proxima = None if en_ventana else primera
+        aire.permitido = bool(aire.orden) or not exige
+    return aires
+
+
+def vincular_inicio_aires(visita, ordenes):
+    """Marca en ejecución las órdenes de los aires que entran a la visita."""
+    ids = [o.pk for o in ordenes]
+    bloqueadas = OrdenPreventiva.objects.select_for_update().filter(pk__in=ids, estado=EstadoOrden.PROGRAMADA)
+    for orden in bloqueadas.order_by('pk'):
+        orden.estado = EstadoOrden.EN_EJECUCION
+        orden.visita_aires = visita
+        orden.iniciada_en = visita.hora_inicio
+        if orden.tecnico_id is None:
+            orden.tecnico = visita.tecnico
+        orden.save()
+        _evento_inicio(orden, visita)
+
+
+def vincular_cierre_aires(visita, revisiones):
+    """Al finalizar la visita: completa las órdenes de los aires revisados; las de los
+    no revisados vuelven a programada con el motivo."""
+    hoy = timezone.localdate(visita.hora_inicio)
+    for revision in revisiones:
+        orden = None
+        if revision.orden_id:
+            orden = (OrdenPreventiva.objects.select_for_update()
+                     .filter(pk=revision.orden_id, visita_aires=visita).order_by('pk').first())
+        if revision.revisado:
+            if orden is None:  # se programó después de iniciar la visita
+                orden = _orden_pendiente({'aire': revision.aire_id}, hoy)
+                if orden is None:
+                    continue
+                orden.visita_aires = visita
+                orden.iniciada_en = visita.hora_inicio
+                revision.orden = orden
+                revision.save(update_fields=['orden'])
+            if orden.estado not in ESTADOS_ABIERTOS:
+                continue
+            if orden.tecnico_id is None:
+                orden.tecnico = visita.tecnico
+            orden.estado = EstadoOrden.COMPLETADA
+            orden.completada_en = visita.hora_fin
+            orden.save()
+            _evento_cierre(orden, visita)
+        elif orden is not None and orden.estado == EstadoOrden.EN_EJECUCION:
+            orden.estado = EstadoOrden.PROGRAMADA
+            orden.visita_aires = None
+            orden.iniciada_en = None
+            _nota(orden, f'No revisado en la visita: {revision.motivo}', visita.tecnico)
+            orden.save()
+            registrar_evento(
+                TipoEvento.NO_REVISADA, visita.tecnico, orden=orden, detalle=revision.motivo,
+                datos={'registro': visita.pk, 'motivo': revision.motivo},
+            )
 
 
 def vincular_inicio_rack(registro):
@@ -688,6 +790,8 @@ def _nota(orden, texto, usuario):
 def reprogramar(orden, nueva_fecha, motivo, usuario=None):
     if not orden.esta_abierta:
         raise ValueError('Solo se pueden reprogramar órdenes abiertas.')
+    if aire_inactivo(orden):
+        raise ValueError(SIN_AIRES)
     if not motivo or not motivo.strip():
         raise ValueError('Indica el motivo de la reprogramación.')
     anterior = orden.fecha_programada

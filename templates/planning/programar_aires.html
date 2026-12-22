@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Programar aires de una tienda — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-7">
+    <h1 class="h4 fw-bold mb-1">Programar aires de una tienda</h1>
+    <p class="text-muted small">Cada aire queda con su plan y su ticket MP-T, todos para la misma fecha y el mismo técnico.</p>
+
+    {% if visitas_abiertas %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-1">Visitas en curso</h2>
+        <p class="text-muted small mb-2">Ciérrala solo si el técnico la dejó abandonada: lo revisado cuenta y lo demás vuelve a quedar programado.</p>
+        {% for v in visitas_abiertas %}
+        <form method="post" class="d-flex justify-content-between align-items-center gap-2 py-2 border-top"
+              onsubmit="return confirm('¿Cerrar esta visita? El técnico ya no podrá continuarla.');">
+          {% csrf_token %}
+          <input type="hidden" name="accion" value="cerrar_visita">
+          <input type="hidden" name="visita" value="{{ v.pk }}">
+          <span class="small"><span class="fw-semibold">{{ v.tienda.nombre }}</span>
+            <span class="d-block text-muted">{{ v.tecnico.nombre_visible }}, desde el {{ v.hora_inicio|date:"d/m/Y H:i" }}</span></span>
+          <button class="btn btn-outline-danger btn-sm text-nowrap">Cerrar visita</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <form method="get" class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <label class="form-label" for="tienda-aires">Tienda</label>
+        <select class="form-select" id="tienda-aires" name="tienda" onchange="this.form.submit()">
+          <option value="">— Seleccionar tienda —</option>
+          {% for t in tiendas %}<option value="{{ t.pk }}" {% if t.pk == tienda.pk %}selected{% endif %}>{{ t.nombre }}</option>{% endfor %}
+        </select>
+        {% if not tiendas %}<div class="form-text">No hay tiendas con aires registrados en zonas con aires activos.</div>{% endif %}
+        <noscript><button class="btn btn-sm btn-outline-primary mt-2">Ver aires</button></noscript>
+      </div>
+    </form>
+
+    {% if form %}
+    {% if ya_programados %}<div class="alert alert-info small">{{ ya_programados }} aire{{ ya_programados|pluralize }} de esta tienda ya tiene{{ ya_programados|pluralize:"n" }} plan activo y no se vuelve{{ ya_programados|pluralize:"n" }} a programar.</div>{% endif %}
+    {% if form.aires.field.queryset %}
+    <form method="post" class="card border-0 shadow-sm" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
+      {% csrf_token %}
+      <input type="hidden" name="tienda" value="{{ tienda.pk }}">
+      <div class="card-body row g-3">
+        {% if form.non_field_errors %}<div class="col-12 alert alert-danger small mb-0">{{ form.non_field_errors }}</div>{% endif %}
+        <fieldset class="col-12">
+          <legend class="form-label fs-6">{{ form.aires.label }}</legend>
+          {% for opcion in form.aires %}<div class="py-1">{{ opcion }}</div>{% endfor %}
+          <div class="text-danger small">{{ form.aires.errors }}</div>
+        </fieldset>
+        <div class="col-md-6">{{ form.fecha.label_tag }}{{ form.fecha }}<div class="text-danger small">{{ form.fecha.errors }}</div></div>
+        <div class="col-md-6">{{ form.frecuencia.label_tag }}{{ form.frecuencia }}<div class="text-danger small">{{ form.frecuencia.errors }}</div></div>
+        <div class="col-md-8">{{ form.tecnico.label_tag }}{{ form.tecnico }}<div class="text-danger small">{{ form.tecnico.errors }}</div></div>
+        <div class="col-md-4">{{ form.tolerancia_dias.label_tag }}{{ form.tolerancia_dias }}<div class="text-danger small">{{ form.tolerancia_dias.errors }}</div></div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-end gap-2">
+        <a class="btn btn-light" href="{% url 'planning:planes' %}">Cancelar</a>
+        <button type="submit" class="btn btn-primary">Programar aires</button>
+      </div>
+    </form>
+    {% else %}
+    <div class="alert alert-success small">Todos los aires activos de esta tienda ya tienen programación.</div>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

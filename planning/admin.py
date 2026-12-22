@@ -10,15 +10,16 @@ from .models import EventoProgramacion, OrdenPreventiva, PlanMantenimiento, Poli
 @admin.register(PlanMantenimiento)
 class PlanMantenimientoAdmin(admin.ModelAdmin):
     list_display = ('equipo_txt', 'tienda_txt', 'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'activo')
-    list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona')
-    search_fields = ('rack__id_qr', 'planta__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre')
-    autocomplete_fields = ('rack', 'planta')
+    list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona', 'aire__tienda__zona')
+    search_fields = ('rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre',
+                     'aire__tienda__nombre')
+    autocomplete_fields = ('rack', 'planta', 'aire')
     list_editable = ('activo',)
     actions = ['accion_generar', 'accion_replanificar']
 
     @admin.display(description='Equipo')
     def equipo_txt(self, obj):
-        return f'{obj.rack.nombre_tipo if obj.rack_id else "Planta"} {obj.equipo.id_qr}'
+        return f'{obj.equipo.nombre_tipo} {obj.equipo.id_qr}'
 
     @admin.display(description='Tienda')
     def tienda_txt(self, obj):
@@ -53,9 +54,9 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
 class OrdenPreventivaAdmin(admin.ModelAdmin):
     list_display = ('ticket', 'fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
     list_filter = ('estado', 'tienda__zona', 'tecnico', 'fecha_programada')
-    search_fields = ('ticket', 'rack__id_qr', 'planta__id_qr', 'tienda__nombre')
+    search_fields = ('ticket', 'rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'tienda__nombre')
     date_hierarchy = 'fecha_programada'
-    raw_id_fields = ('plan', 'rack', 'planta', 'registro_rack', 'registro_planta')
+    raw_id_fields = ('plan', 'rack', 'planta', 'aire', 'registro_rack', 'registro_planta', 'visita_aires')
     readonly_fields = ('ticket', 'programada_por', 'fecha_original', 'fecha_limite', 'iniciada_en', 'completada_en', 'actualizado')
 
     @admin.display(description='Equipo')

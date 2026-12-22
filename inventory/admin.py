@@ -1,23 +1,23 @@
 from django.contrib import admin
 from .models import (
     Marca, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
-    AsignacionTecnico,
+    AsignacionTecnico, AireAcondicionado,
 )
 
 
 @admin.register(Marca)
 class MarcaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'tipo_equipo', 'activo', 'creada_por', 'creada')
-    list_filter = ('tipo_equipo', 'activo')
+    list_display = ('nombre', 'tipo_equipo', 'para_aires', 'activo', 'creada_por', 'creada')
+    list_filter = ('tipo_equipo', 'para_aires', 'activo')
     search_fields = ('nombre',)
     readonly_fields = ('creada_por', 'creada')
 
 
 @admin.register(Zona)
 class ZonaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'descripcion', 'total_tiendas', 'activo')
+    list_display = ('nombre', 'descripcion', 'total_tiendas', 'aires_activo', 'activo')
     search_fields = ('nombre',)
-    list_editable = ('activo',)
+    list_editable = ('aires_activo', 'activo')
 
     @admin.display(description='Tiendas')
     def total_tiendas(self, obj):
@@ -68,6 +68,16 @@ class PlantaElectricaAdmin(admin.ModelAdmin):
     list_filter = ('marca', 'activo', 'tienda')
     readonly_fields = ('registrado_por', 'registrado_en')
     search_fields = ('id_qr', 'marca', 'modelo', 'serie')
+    list_editable = ('activo',)
+
+
+@admin.register(AireAcondicionado)
+class AireAcondicionadoAdmin(admin.ModelAdmin):
+    list_display = ('id_qr', 'tienda', 'tipo', 'marca', 'modelo', 'serie', 'capacidad_btu', 'ubicacion', 'activo',
+                    'registrado_por')
+    list_filter = ('tipo', 'marca', 'activo', 'tienda')
+    readonly_fields = ('registrado_por', 'registrado_en')
+    search_fields = ('id_qr', 'marca', 'modelo', 'serie', 'tienda__nombre')
     list_editable = ('activo',)
 
 

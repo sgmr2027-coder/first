@@ -65,6 +65,17 @@
             </div>
             <div><span class="text-muted">Coordinadores:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
             <div><span class="text-muted">Técnicos:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+              <span><i class="bi bi-thermometer-snow me-1"></i>Aires acondicionados:
+                <strong>{% if z.aires_activo %}activos{% else %}inactivos{% endif %}</strong></span>
+              {% if es_admin %}
+              <form method="post">
+                {% csrf_token %}<input type="hidden" name="accion" value="aires"><input type="hidden" name="zona" value="{{ z.pk }}">
+                <input type="hidden" name="activar" value="{% if z.aires_activo %}0{% else %}1{% endif %}">
+                <button class="btn btn-sm btn-outline-{% if z.aires_activo %}secondary{% else %}primary{% endif %}">{% if z.aires_activo %}Desactivar{% else %}Activar{% endif %} aires</button>
+              </form>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>

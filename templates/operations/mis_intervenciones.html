@@ -25,7 +25,7 @@
           <tbody>
             {% for item in intervenciones %}
             <tr>
-              <td class="px-3 py-3 fw-semibold">{{ item.tienda }}</td>
+              <td class="px-3 py-3 fw-semibold">{{ item.tienda }}{% if item.detalle %}<div class="small text-muted fw-normal">{{ item.detalle }}</div>{% endif %}</td>
               <td class="px-3 py-3">
                 {% if item.tipo == 'Planta' %}
                 <span class="badge text-bg-warning"><i class="bi bi-lightning-charge me-1"></i>Planta</span>

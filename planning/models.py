@@ -1,9 +1,9 @@
 """
 Programación de mantenimientos preventivos.
 
-- PlanMantenimiento: regla de recurrencia sobre UN equipo (rack, unidad 1 a 1 o planta).
+- PlanMantenimiento: regla de recurrencia sobre UN equipo (rack, unidad 1 a 1, planta o aire).
 - OrdenPreventiva: cada ocurrencia concreta del plan en el calendario.
-  Se enlaza con el registro de campo (RegistroActividad / RegistroPlanta)
+  Se enlaza con el registro de campo (RegistroActividad / RegistroPlanta / VisitaAires)
   cuando el técnico ejecuta el preventivo, de modo que el cumplimiento se
   mide contra lo programado y no solo contra "lo que se hizo".
 """
@@ -15,8 +15,8 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from inventory.models import Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda
-from operations.models import RegistroActividad
+from inventory.models import SIN_AIRES, AireAcondicionado, Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda
+from operations.models import RegistroActividad, VisitaAires
 
 
 PREFIJO_TICKET = 'MP-T'
@@ -87,6 +87,9 @@ class PlanMantenimiento(models.Model):
     planta = models.ForeignKey(
         PlantaElectrica, on_delete=models.CASCADE, null=True, blank=True, related_name='planes'
     )
+    aire = models.ForeignKey(
+        AireAcondicionado, on_delete=models.CASCADE, null=True, blank=True, related_name='planes'
+    )
     frecuencia = models.CharField(max_length=12, choices=Frecuencia.choices, default=Frecuencia.MENSUAL)
     fecha_inicio = models.DateField(
         help_text='Fecha de la primera ocurrencia. Las siguientes se calculan desde aquí '
@@ -119,12 +122,13 @@ class PlanMantenimiento(models.Model):
     class Meta:
         verbose_name = 'Plan de mantenimiento'
         verbose_name_plural = 'Planes de mantenimiento'
-        ordering = ['rack__tienda__nombre', 'planta__tienda__nombre']
+        ordering = ['rack__tienda__nombre', 'planta__tienda__nombre', 'aire__tienda__nombre']
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    (Q(rack__isnull=False) & Q(planta__isnull=True))
-                    | (Q(rack__isnull=True) & Q(planta__isnull=False))
+                    Q(rack__isnull=False, planta__isnull=True, aire__isnull=True)
+                    | Q(rack__isnull=True, planta__isnull=False, aire__isnull=True)
+                    | Q(rack__isnull=True, planta__isnull=True, aire__isnull=False)
                 ),
                 name='plan_un_solo_equipo',
             ),
@@ -134,8 +138,11 @@ class PlanMantenimiento(models.Model):
         return f'{self.equipo} — {self.get_frecuencia_display()}'
 
     def clean(self):
-        if bool(self.rack_id) == bool(self.planta_id):
-            raise ValidationError('El plan debe tener exactamente un equipo: un rack, una unidad 1 a 1 o una planta.')
+        if sum(map(bool, (self.rack_id, self.planta_id, self.aire_id))) != 1:
+            raise ValidationError('El plan debe tener exactamente un equipo: un rack, una unidad 1 a 1, '
+                                  'una planta o un aire acondicionado.')
+        if self.activo and self.aire_id and not self.aire.tienda.aires_activo:
+            raise ValidationError(SIN_AIRES)
         # Regla del jefe (también aplica a ediciones desde el admin).
         if self.activo and self.frecuencia:
             tipo = tipo_de(self)
@@ -148,7 +155,7 @@ class PlanMantenimiento(models.Model):
 
     @property
     def equipo(self):
-        return self.rack or self.planta
+        return self.rack or self.planta or self.aire
 
     @property
     def tienda(self):
@@ -157,11 +164,15 @@ class PlanMantenimiento(models.Model):
     @property
     def especialidad(self):
         # RACKS = refrigeración: racks y unidades 1 a 1 los atiende el mismo técnico.
-        return Especialidad.RACKS if self.rack_id else Especialidad.PLANTAS
+        if self.rack_id:
+            return Especialidad.RACKS
+        return Especialidad.PLANTAS if self.planta_id else Especialidad.AIRES
 
     @property
     def icono(self):
-        return self.rack.icono if self.rack_id else 'bi-lightning-charge'
+        if self.rack_id:
+            return self.rack.icono
+        return PlantaElectrica.icono if self.planta_id else AireAcondicionado.icono
 
 
 class EstadoOrden(models.TextChoices):
@@ -184,9 +195,7 @@ class OrdenPreventivaQuerySet(models.QuerySet):
         return self.abiertas().filter(fecha_limite__lt=hoy)
 
     def de_equipo(self, equipo):
-        if isinstance(equipo, Rack):
-            return self.filter(rack=equipo)
-        return self.filter(planta=equipo)
+        return self.filter(**filtro_equipo(equipo))
 
 
 class OrdenPreventiva(models.Model):
@@ -203,6 +212,8 @@ class OrdenPreventiva(models.Model):
     # Copias desnormalizadas para filtrar rápido el calendario.
     rack = models.ForeignKey(Rack, on_delete=models.CASCADE, null=True, blank=True, related_name='ordenes_preventivas')
     planta = models.ForeignKey(PlantaElectrica, on_delete=models.CASCADE, null=True, blank=True, related_name='ordenes_preventivas')
+    aire = models.ForeignKey(AireAcondicionado, on_delete=models.CASCADE, null=True, blank=True,
+                             related_name='ordenes_preventivas')
     tienda = models.ForeignKey(Tienda, on_delete=models.CASCADE, related_name='ordenes_preventivas')
     tecnico = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -220,6 +231,10 @@ class OrdenPreventiva(models.Model):
     )
     registro_planta = models.OneToOneField(
         RegistroPlanta, on_delete=models.SET_NULL, null=True, blank=True, related_name='orden_preventiva'
+    )
+    # Una visita de aires cubre varias órdenes (una por aire): FK, no OneToOne.
+    visita_aires = models.ForeignKey(
+        VisitaAires, on_delete=models.SET_NULL, null=True, blank=True, related_name='ordenes'
     )
     iniciada_en = models.DateTimeField(null=True, blank=True)
     completada_en = models.DateTimeField(null=True, blank=True)
@@ -257,8 +272,9 @@ class OrdenPreventiva(models.Model):
         return f'{self.ticket} · {self.equipo} — {self.fecha_programada:%d/%m/%Y}'
 
     def clean(self):
-        if bool(self.rack_id) == bool(self.planta_id):
-            raise ValidationError('La orden debe tener exactamente un equipo: un rack, una unidad 1 a 1 o una planta.')
+        if sum(map(bool, (self.rack_id, self.planta_id, self.aire_id))) != 1:
+            raise ValidationError('La orden debe tener exactamente un equipo: un rack, una unidad 1 a 1, '
+                                  'una planta o un aire acondicionado.')
 
     def save(self, *args, **kwargs):
         if not self.ticket:
@@ -269,16 +285,20 @@ class OrdenPreventiva(models.Model):
 
     @property
     def equipo(self):
-        return self.rack or self.planta
+        return self.rack or self.planta or self.aire
 
     @property
     def tipo_equipo(self):
-        """'Rack', 'Unidad 1 a 1' o 'Planta'. Requiere select_related('rack') en listados."""
-        return self.rack.nombre_tipo if self.rack_id else 'Planta'
+        """'Rack', 'Unidad 1 a 1', 'Planta' o 'Aire acondicionado'. Requiere select_related('rack') en listados."""
+        if self.rack_id:
+            return self.rack.nombre_tipo
+        return PlantaElectrica.nombre_tipo if self.planta_id else AireAcondicionado.nombre_tipo
 
     @property
     def icono(self):
-        return self.rack.icono if self.rack_id else 'bi-lightning-charge'
+        if self.rack_id:
+            return self.rack.icono
+        return PlantaElectrica.icono if self.planta_id else AireAcondicionado.icono
 
     @property
     def esta_abierta(self):
@@ -308,7 +328,7 @@ class OrdenPreventiva(models.Model):
 
     @property
     def registro(self):
-        return self.registro_rack or self.registro_planta
+        return self.registro_rack or self.registro_planta or self.visita_aires
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -319,12 +339,19 @@ class TipoEquipo(models.TextChoices):
     RACK = 'rack', 'Racks de refrigeración'
     UNIDAD = 'unidad', 'Unidades 1 a 1'
     PLANTA = 'planta', 'Plantas eléctricas'
+    AIRE = 'aire', 'Aires acondicionados'
 
 
 def tipo_de(equipo_o_plan):
-    """'rack', 'unidad' o 'planta' para un equipo, plan u orden. En planes y órdenes
+    """'rack', 'unidad', 'planta' o 'aire' para un equipo, plan u orden. En planes y órdenes
     lee `rack.clase`: en listados hay que traerlo con select_related."""
+    if isinstance(equipo_o_plan, PlantaElectrica):
+        return TipoEquipo.PLANTA
+    if isinstance(equipo_o_plan, AireAcondicionado):
+        return TipoEquipo.AIRE
     if not isinstance(equipo_o_plan, Rack):
+        if getattr(equipo_o_plan, 'aire_id', None):
+            return TipoEquipo.AIRE
         if not getattr(equipo_o_plan, 'rack_id', None):
             return TipoEquipo.PLANTA
         equipo_o_plan = equipo_o_plan.rack
@@ -332,10 +359,21 @@ def tipo_de(equipo_o_plan):
 
 
 def filtro_tipo(tipo):
-    """Filtro de planes u órdenes por tipo ('rack', 'unidad' o 'planta')."""
+    """Filtro de planes u órdenes por tipo ('rack', 'unidad', 'planta' o 'aire')."""
     if tipo == TipoEquipo.PLANTA:
         return {'planta__isnull': False}
+    if tipo == TipoEquipo.AIRE:
+        return {'aire__isnull': False}
     return {'rack__clase': tipo}
+
+
+def filtro_equipo(equipo):
+    """Filtro de planes u órdenes de UN equipo."""
+    if isinstance(equipo, Rack):
+        return {'rack': equipo}
+    if isinstance(equipo, AireAcondicionado):
+        return {'aire': equipo}
+    return {'planta': equipo}
 
 
 class PoliticaFrecuencia(models.Model):
@@ -368,6 +406,7 @@ class TipoEvento(models.TextChoices):
     INICIADA = 'iniciada', 'Inicio en campo'
     COMPLETADA = 'completada', 'Completado'
     CANCELADA = 'cancelada', 'Cancelado'
+    NO_REVISADA = 'no_revisada', 'No revisado en la visita'
     REEMPLAZADA = 'reemplazada', 'Reemplazado por cambio de plan'
     PLAN_CREADO = 'plan_creado', 'Plan creado'
     PLAN_MODIFICADO = 'plan_modificado', 'Plan modificado'
@@ -404,6 +443,7 @@ class EventoProgramacion(models.Model):
             TipoEvento.INICIADA: 'bi-play-circle text-warning',
             TipoEvento.COMPLETADA: 'bi-check-circle-fill text-success',
             TipoEvento.CANCELADA: 'bi-x-circle text-danger',
+            TipoEvento.NO_REVISADA: 'bi-slash-circle text-warning',
             TipoEvento.REEMPLAZADA: 'bi-arrow-repeat text-secondary',
             TipoEvento.PLAN_CREADO: 'bi-plus-square text-primary',
             TipoEvento.PLAN_MODIFICADO: 'bi-pencil-square text-info',

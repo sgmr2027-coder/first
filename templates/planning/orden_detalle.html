@@ -45,6 +45,9 @@
         {% elif orden.registro_planta and orden.registro_planta.cerrado %}
         <div class="col-6 col-md-4"><div class="text-muted fw-bold">Reporte</div>
           <a href="{% url 'operations:pdf_planta' orden.registro_planta.pk %}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Ver PDF</a></div>
+        {% elif orden.visita_aires and orden.visita_aires.cerrado %}
+        <div class="col-6 col-md-4"><div class="text-muted fw-bold">Reporte de la visita</div>
+          <a href="{% url 'operations:pdf_aires' orden.visita_aires.pk %}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Ver PDF</a></div>
         {% endif %}
       </div>
     </div>

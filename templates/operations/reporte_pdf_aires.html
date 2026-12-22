@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Preventivo de aires acondicionados - SIGMA</title>
+    <style>
+        @page { size: letter landscape; margin: 0.6cm; }
+        body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 8pt; color: #1E2A45; margin: 0; padding: 0; }
+        .header-table { width: 100%; border-bottom: 2px solid #0047BB; margin-bottom: 8px; padding-bottom: 5px; }
+        .doc-title { font-size: 13pt; font-weight: bold; color: #0047BB; text-transform: uppercase; text-align: center; }
+        .doc-subtitle { font-size: 8pt; color: #6B7DA0; margin-top: 2px; text-align: center; }
+        .info-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+        .info-table td { border: 1px solid #D8E0EE; padding: 3px 5px; }
+        .lbl { background-color: #F7F9FC; font-weight: bold; color: #6B7DA0; font-size: 7pt; }
+        .section-bar { -pdf-keep-with-next: true; background: #2E3A4E; color: #FFFFFF; padding: 4px 10px;
+                       font-weight: bold; font-size: 8.5pt; margin-top: 8px; }
+        .lista { width: 100%; border-collapse: collapse; margin-top: 4px; }
+        .lista th { background: #1E2A45; color: #FFF; font-size: 7pt; padding: 3px 4px; text-align: left; }
+        .lista td { border: 1px solid #D8E0EE; padding: 3px 4px; font-size: 7.5pt; }
+        .obs-box { border: 1px solid #D8E0EE; padding: 8px; margin-top: 4px; }
+        .footer-table { width: 100%; margin-top: 28px; }
+        .sig-box { border-top: 1px solid #1E2A45; width: 80%; padding-top: 4px; text-align: center; font-size: 7.5pt; }
+    </style>
+</head>
+<body>
+{% load static %}
+<table class="header-table">
+    <tr>
+        <td style="width: 18%;"><img src="{% static 'image/logo_sostenibilidad.png' %}" width="110"></td>
+        <td style="width: 60%;">
+            <div class="doc-title">Preventivo de aires acondicionados</div>
+            <div class="doc-subtitle">SIGMA · Mantenimiento Olímpica S.A.</div>
+        </td>
+        <td style="width: 22%; text-align: right; font-size: 7.5pt;">
+            <b>VISITA:</b> #{{ registro.pk }}<br><b>FECHA:</b> {{ fecha|date:"d/m/Y" }}<br>
+            <b>ESTADO:</b> {% if registro.cerrado %}CERRADO{% else %}ABIERTO{% endif %}
+        </td>
+    </tr>
+</table>
+
+<table class="info-table">
+    <tr>
+        <td class="lbl" style="width: 10%;">Tienda</td><td style="width: 23%;">{{ registro.tienda.nombre }}</td>
+        <td class="lbl" style="width: 10%;">Zona</td><td style="width: 23%;">{{ registro.tienda.zona.nombre|default:"—" }}</td>
+        <td class="lbl" style="width: 10%;">Técnico</td><td style="width: 24%;">{{ registro.tecnico.nombre_visible }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">Inicio</td><td>{{ registro.hora_inicio|date:"d/m/Y H:i" }}</td>
+        <td class="lbl">Fin</td><td>{{ registro.hora_fin|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td class="lbl">Aires revisados</td><td>{{ revisados }} de {{ filas|length }}</td>
+    </tr>
+</table>
+
+<div class="section-bar">Aires de la visita</div>
+<table class="lista" repeat="1">
+    <tr>
+        <th style="width: 10%;">Código</th><th style="width: 17%;">Ubicación</th><th style="width: 11%;">Tipo</th>
+        <th style="width: 14%;">Marca / modelo</th><th style="width: 11%;">Ticket</th>
+        <th style="width: 10%;">Resultado</th><th style="width: 27%;">Motivo (no revisado)</th>
+    </tr>
+    {% for f in filas %}
+    <tr>
+        <td>{{ f.aire.id_qr }}</td><td>{{ f.aire.ubicacion|default:"—" }}</td><td>{{ f.aire.get_tipo_display }}</td>
+        <td>{{ f.aire.marca|default:"—" }} {{ f.aire.modelo }}</td><td>{{ f.ticket }}</td><td><b>{{ f.resultado }}</b></td>
+        <td>{% if f.revision.revisado is False %}{{ f.revision.motivo|default:"—" }}{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+</table>
+
+{% for f in filas %}{% if f.revision.revisado is not False %}
+<div class="section-bar">{{ f.aire.ubicacion }} · {{ f.aire.id_qr }} · {{ f.ticket }}</div>
+<table class="info-table" style="margin-top: 2px;">
+    {% for grupo in f.grupos %}
+    <tr>
+        {% for etiqueta, valor in grupo %}<td class="lbl" style="width: 15%;">{{ etiqueta }}</td><td style="width: 10%;">{{ valor }}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+    <tr>
+        <td class="lbl">Observación</td><td colspan="7">{{ f.revision.datos.observacion|default:"—" }}</td>
+    </tr>
+</table>
+{% endif %}{% endfor %}
+
+<div class="section-bar">Observaciones del técnico</div>
+<div class="obs-box">{{ registro.observaciones|default:"Sin observaciones adicionales registradas."|linebreaksbr }}</div>
+
+<table class="footer-table">
+    <tr>
+        <td><div class="sig-box">{{ registro.tecnico.nombre_visible }}<br><b>Responsable Técnico</b></div></td>
+        <td><div class="sig-box">&nbsp;<br><b>Coordinador de Mantenimiento</b></div></td>
+        <td><div class="sig-box">&nbsp;<br><b>Jefe de Mantenimiento</b></div></td>
+    </tr>
+</table>
+
+<div style="text-align: center; margin-top: 12px; font-size: 6pt; color: #6B7DA0;">
+    Generado automáticamente por SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos) · Documento técnico oficial
+</div>
+
+{% include 'operations/_fotos_pdf.html' %}
+</body>
+</html>

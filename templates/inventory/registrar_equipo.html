@@ -9,7 +9,7 @@
       El sistema no deja registrar un equipo que ya existe.</p>
 
     <div class="row g-2 mb-3">
-      <div class="col-4">
+      <div class="col-6 col-sm-3">
         <a href="?tipo=rack" class="card text-decoration-none h-100 {% if tipo == 'rack' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-snow fs-3 {% if tipo == 'rack' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -17,7 +17,7 @@
           </div>
         </a>
       </div>
-      <div class="col-4">
+      <div class="col-6 col-sm-3">
         <a href="?tipo=unidad" class="card text-decoration-none h-100 {% if tipo == 'unidad' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-fan fs-3 {% if tipo == 'unidad' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -25,11 +25,19 @@
           </div>
         </a>
       </div>
-      <div class="col-4">
+      <div class="col-6 col-sm-3">
         <a href="?tipo=planta" class="card text-decoration-none h-100 {% if tipo == 'planta' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-lightning-charge fs-3 {% if tipo == 'planta' %}text-primary{% else %}text-muted{% endif %}"></i>
             <div class="fw-bold text-dark">Planta</div><div class="small text-muted">Eléctrica</div>
+          </div>
+        </a>
+      </div>
+      <div class="col-6 col-sm-3">
+        <a href="?tipo=aire" class="card text-decoration-none h-100 {% if tipo == 'aire' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3 px-1">
+            <i class="bi bi-thermometer-snow fs-3 {% if tipo == 'aire' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Aire</div><div class="small text-muted">Acondicionado</div>
           </div>
         </a>
       </div>
@@ -45,6 +53,9 @@
         {% if form.non_field_errors %}<div class="alert alert-danger small">{% for e in form.non_field_errors %}{{ e }}<br>{% endfor %}</div>{% endif %}
         {% if errores_compresores %}<div class="alert alert-danger small">{% for e in errores_compresores %}{{ e }}<br>{% endfor %}</div>{% endif %}
 
+        {% if tipo == 'aire' and not form.tienda.field.queryset.exists %}
+        <div class="alert alert-warning small">Ninguna zona que veas tiene activo el preventivo de aires. El jefe o el coordinador transversal lo activan en Zonas.</div>
+        {% endif %}
         <h2 class="h6 fw-bold text-muted small">Ubicación e identificación</h2>
         <div class="row g-3 mb-3">
           {% for f in form %}{% if f.name in 'tienda id_qr ubicacion' %}
@@ -98,7 +109,7 @@
       </div>
       <div class="card-footer bg-white d-flex justify-content-between align-items-center">
         <span class="small text-muted"><span class="text-danger">*</span> obligatorio</span>
-        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% else %}planta{% endif %}</button>
+        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% elif tipo == 'planta' %}planta{% else %}aire{% endif %}</button>
       </div>
     </form>
     {% endif %}

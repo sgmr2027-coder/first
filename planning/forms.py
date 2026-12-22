@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from inventory.models import PlantaElectrica, Rack, Tienda, Zona
+from inventory.models import SIN_AIRES, AireAcondicionado, PlantaElectrica, Rack, Tienda, Zona
 from users.models import Rol
 from users.zonas import limitar_a_zonas, zonas_visibles
 
@@ -21,8 +21,9 @@ def _tecnicos():
 
 
 def opciones_equipo(usuario):
-    """Select agrupado: Racks / Unidades 1 a 1 / Plantas, valor 'rack:ID', 'unidad:ID' o 'planta:ID',
-    solo de las zonas que ve el usuario. Devuelve (opciones, {valor: zona de la tienda})."""
+    """Select agrupado: Racks / Unidades 1 a 1 / Plantas / Aires, valor 'rack:ID', 'unidad:ID', 'planta:ID'
+    o 'aire:ID', solo de las zonas que ve el usuario (los aires, además, de zonas con aires activos).
+    Devuelve (opciones, {valor: zona de la tienda})."""
     racks, unidades, plantas, zonas = [], [], [], {}
 
     def consulta(modelo):
@@ -39,8 +40,9 @@ def opciones_equipo(usuario):
         grupo, tipo = (unidades, 'unidad') if r.es_unidad else (racks, 'rack')
         grupo.append(opcion(tipo, r))
     plantas = [opcion('planta', p) for p in consulta(PlantaElectrica)]
+    aires = [opcion('aire', a) for a in consulta(AireAcondicionado).filter(tienda__zona__aires_activo=True)]
     opciones = [('', '— Seleccionar equipo —'), ('Racks', racks), ('Unidades 1 a 1', unidades),
-                ('Plantas eléctricas', plantas)]
+                ('Plantas eléctricas', plantas), ('Aires acondicionados', aires)]
     return opciones, zonas
 
 
@@ -50,6 +52,7 @@ def resolver_equipo(valor, usuario):
         'rack': Rack.objects.filter(clase=Rack.Clase.RACK),
         'unidad': Rack.objects.filter(clase=Rack.Clase.UNIDAD),
         'planta': PlantaElectrica.objects.all(),
+        'aire': AireAcondicionado.objects.filter(tienda__zona__aires_activo=True),
     }.get(tipo)
     if consulta is None or not pk.isdigit():
         return None
@@ -178,6 +181,7 @@ class PlanForm(forms.ModelForm):
         # La validación del modelo (exactamente un equipo) corre después: se asigna aquí.
         self.instance.rack = equipo if isinstance(equipo, Rack) else None
         self.instance.planta = equipo if isinstance(equipo, PlantaElectrica) else None
+        self.instance.aire = equipo if isinstance(equipo, AireAcondicionado) else None
         return equipo
 
     def clean(self):
@@ -203,6 +207,9 @@ class FrecuenciasForm(forms.Form):
     planta = forms.ChoiceField(label='Plantas eléctricas', required=False,
                                choices=[('', 'Sin regla (libre)')] + list(Frecuencia.choices),
                                widget=forms.Select(attrs={'class': 'form-select'}))
+    aire = forms.ChoiceField(label='Aires acondicionados', required=False,
+                             choices=[('', 'Sin regla (libre)')] + list(Frecuencia.choices),
+                             widget=forms.Select(attrs={'class': 'form-select'}))
     ajustar_planes = forms.BooleanField(
         label='Ajustar también los planes existentes que tengan otra frecuencia', required=False,
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -218,7 +225,8 @@ class FrecuenciasForm(forms.Form):
 class ProgramacionMasivaForm(forms.Form):
     tipo = forms.ChoiceField(
         label='Equipos', choices=[('todos', 'Todos los equipos'), ('racks', 'Solo racks'),
-                                  ('unidades', 'Solo unidades 1 a 1'), ('plantas', 'Solo plantas')],
+                                  ('unidades', 'Solo unidades 1 a 1'), ('plantas', 'Solo plantas'),
+                                  ('aires', 'Solo aires acondicionados')],
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     zona = forms.ModelChoiceField(
@@ -258,6 +266,51 @@ class ProgramacionMasivaForm(forms.Form):
     def clean_frecuencia(self):
         valor = self.cleaned_data['frecuencia']
         return None if valor == 'regla' else valor
+
+
+class ProgramarAiresForm(forms.Form):
+    """Programa de una vez los aires (sin plan) de UNA tienda: misma fecha y técnico."""
+    aires = forms.ModelMultipleChoiceField(
+        queryset=AireAcondicionado.objects.none(), label='Aires a programar',
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={'required': 'Marca al menos un aire.'},
+    )
+    frecuencia = forms.ChoiceField(label='Frecuencia', choices=list(Frecuencia.choices), initial=Frecuencia.MENSUAL,
+                                   widget=forms.Select(attrs={'class': 'form-select'}))
+    fecha = forms.DateField(label='Fecha de la primera visita', widget=FECHA_WIDGET)
+    tecnico = TecnicoField(label='Técnico')
+    tolerancia_dias = forms.IntegerField(
+        label='Tolerancia (días)', initial=3, min_value=0, max_value=60,
+        widget=forms.NumberInput(attrs={'class': 'form-control'}),
+    )
+
+    def __init__(self, *args, usuario, tienda, **kwargs):
+        super().__init__(*args, **kwargs)
+        campo = self.fields['aires']
+        campo.queryset = (AireAcondicionado.objects
+                          .filter(tienda=tienda, activo=True, tienda__zona__aires_activo=True)
+                          .exclude(planes__activo=True).select_related('tienda__zona').order_by('ubicacion', 'id_qr'))
+        campo.label_from_instance = lambda a: f'{a.id_qr} · {a.get_tipo_display()} · {a.ubicacion}'
+        campo.initial = [a.pk for a in campo.queryset]
+        regla = reglas_frecuencia().get('aire')
+        if regla:
+            self.fields['frecuencia'].initial = regla
+        self.fields['fecha'].initial = timezone.localdate()
+        self.fields['tecnico'].agrupar(usuario, tienda.zona)
+
+    def clean_fecha(self):
+        fecha = self.cleaned_data['fecha']
+        if fecha < timezone.localdate():
+            raise forms.ValidationError('No se puede programar en una fecha pasada.')
+        return fecha
+
+    def clean_frecuencia(self):
+        valor = self.cleaned_data['frecuencia']
+        regla = reglas_frecuencia().get('aire')
+        if regla and valor != regla:
+            raise forms.ValidationError(
+                f'El jefe definió que los aires se programan con frecuencia {Frecuencia(regla).label.lower()}.')
+        return valor
 
 
 class OrdenPuntualForm(forms.Form):

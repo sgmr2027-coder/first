@@ -9,6 +9,9 @@ from django.utils import timezone
 from django.http import JsonResponse, HttpResponse
 from django.template.loader import get_template
 from django.views.decorators.http import require_GET
+from django.contrib import messages
+from django.db import transaction
+from django.db.models import Count, Q
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
@@ -18,8 +21,8 @@ import io
 import os
 from datetime import timedelta
  
-from inventory.models import Rack, PlantaElectrica, RegistroPlanta, Tienda
-from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad
+from inventory.models import AireAcondicionado, Rack, PlantaElectrica, RegistroPlanta, Tienda
+from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad, VisitaAires
 from . import fotos
 from .services import (
     tecnico_tiene_tarea_abierta,
@@ -27,8 +30,13 @@ from .services import (
     iniciar_actividad,
     duracion_minutos,
     es_duracion_sospechosa,
+    visita_abierta,
+    aires_de_tienda,
+    iniciar_visita_aires,
 )
-from .forms import ParametrosEntradaForm, ParametrosSalidaForm, CierreForm
+from .forms import (
+    CHECKLIST_AIRE, CierreForm, ParametrosEntradaForm, ParametrosSalidaForm, RevisionAireForm,
+)
 from planning import services as programacion
  
  
@@ -37,7 +45,7 @@ from planning import services as programacion
 # ─────────────────────────────────────────────────────────────────────────────
  
 class ScannerView(TecnicoRequiredMixin, View):
-    """Pantalla principal: elige tipo de equipo (Rack o Planta) y luego el equipo."""
+    """Pantalla principal: elige tipo de equipo y luego el equipo (en aires, solo la tienda)."""
     def get(self, request):
         tarea_abierta = obtener_tarea_abierta(request.user)
         racks_qs = Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'ubicacion')
@@ -45,6 +53,9 @@ class ScannerView(TecnicoRequiredMixin, View):
         return render(request, 'operations/scanner.html', {
             'tarea_abierta': tarea_abierta,
             'tiendas': Tienda.objects.all(),
+            'tiendas_aires': Tienda.objects.filter(zona__aires_activo=True, aires__activo=True).distinct()
+                             .order_by('nombre'),
+            'visita_aires': visita_abierta(request.user),
             'racks': racks_qs,
             'plantas': plantas_qs,
             # Racks y unidades 1 a 1 comparten API y ficha; el escáner los separa por `clase`.
@@ -82,7 +93,23 @@ class MisIntervencionesView(TecnicoRequiredMixin, View):
             hora_fin__lt=mes_siguiente,
         ).select_related('planta__tienda')
 
+        visitas = VisitaAires.objects.filter(
+            tecnico=request.user,
+            cerrado=True,
+            hora_fin__gte=inicio_mes,
+            hora_fin__lt=mes_siguiente,
+        ).select_related('tienda').annotate(
+            total=Count('revisiones'), revisados=Count('revisiones', filter=Q(revisiones__revisado=True)))
+
         intervenciones = []
+        for v in visitas:
+            intervenciones.append({
+                'tienda': v.tienda.nombre,
+                'tipo': 'Aires acondicionados',
+                'icono': AireAcondicionado.icono,
+                'fecha': v.hora_fin,
+                'detalle': f'{v.revisados} de {v.total} aires revisados',
+            })
         for r in racks:
             intervenciones.append({
                 'tienda': r.rack.tienda.nombre,
@@ -404,6 +431,159 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
  
  
 # ─────────────────────────────────────────────────────────────────────────────
+# AIRES ACONDICIONADOS — ficha de la tienda y visita
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _tienda_de_aires(request, tienda_id):
+    """Tienda de una zona con aires activos (o donde el técnico dejó una visita abierta)."""
+    tienda = get_object_or_404(Tienda.objects.select_related('zona'), pk=tienda_id)
+    if not tienda.aires_activo and not tienda.visitas_aires.filter(tecnico=request.user, cerrado=False).exists():
+        raise Http404
+    return tienda
+
+
+def _render_ficha_aires(request, tienda, error=''):
+    abierta = VisitaAires.objects.filter(tienda=tienda, cerrado=False).select_related('tecnico').first()
+    if abierta:
+        revisiones = abierta.revisiones.select_related('aire', 'orden')
+        aires = []
+        for revision in revisiones:
+            revision.aire.revision = revision
+            aires.append(revision.aire)
+    else:
+        aires = programacion.estados_aires(list(aires_de_tienda(tienda)))
+    mia = visita_abierta(request.user)
+    return render(request, 'operations/ficha_aires.html', {
+        'tienda': tienda,
+        'aires': aires,
+        'abierta': abierta,
+        'es_mia': bool(abierta) and abierta.tecnico_id == request.user.pk,
+        'otra_mia': mia if mia and mia.tienda_id != tienda.pk else None,
+        'incluidos': 0 if abierta else sum(1 for a in aires if a.permitido),
+        'exige': programacion.solo_programado(),
+        'error': error,
+    })
+
+
+class FichaAiresView(TecnicoRequiredMixin, View):
+    """Aires de la tienda y el estado del preventivo de cada uno."""
+    def get(self, request, tienda_id):
+        return _render_ficha_aires(request, _tienda_de_aires(request, tienda_id))
+
+
+class IniciarVisitaAiresView(TecnicoRequiredMixin, View):
+    def post(self, request, tienda_id):
+        tienda = _tienda_de_aires(request, tienda_id)
+        try:
+            visita = iniciar_visita_aires(request.user, tienda)
+        except ValueError as e:
+            return _render_ficha_aires(request, tienda, str(e))
+        return redirect('operations:visita_aires', registro_id=visita.pk)
+
+
+class VisitaAiresView(TecnicoRequiredMixin, View):
+    """Una sola página para toda la visita: un bloque por aire, fotos y cierre."""
+
+    def _revisiones(self, visita):
+        return list(visita.revisiones.select_related('aire').order_by('aire__ubicacion', 'aire__id_qr'))
+
+    def _render(self, request, visita, formas, observaciones):
+        return render(request, 'operations/visita_aires.html', {
+            'registro': visita,
+            'formas': formas,
+            'observaciones': observaciones,
+            'con_resultado': sum(1 for f in formas if f.revision.revisado is not None),
+            'hay_errores': any(f.is_bound and f.errors for f in formas),
+            'secciones': fotos.secciones(visita),
+        })
+
+    def get(self, request, registro_id):
+        visita = get_object_or_404(VisitaAires.objects.select_related('tienda'), pk=registro_id, tecnico=request.user)
+        if visita.cerrado:
+            return redirect('operations:pdf_aires', registro_id=visita.pk)
+        formas = [RevisionAireForm(revision=r) for r in self._revisiones(visita)]
+        return self._render(request, visita, formas, visita.observaciones)
+
+    def post(self, request, registro_id):
+        finalizar = request.POST.get('accion') == 'finalizar'
+        with transaction.atomic():
+            # La fila de la visita queda bloqueada: un doble envío no la cierra dos veces.
+            visita = get_object_or_404(VisitaAires.objects.select_for_update().order_by('pk'),
+                                       pk=registro_id, tecnico=request.user)
+            if visita.cerrado:
+                return redirect('operations:pdf_aires', registro_id=visita.pk)
+            revisiones = self._revisiones(visita)
+            formas = [RevisionAireForm(request.POST, revision=r) for r in revisiones]
+            for forma in formas:
+                if finalizar:
+                    forma.validar_cierre()
+                forma.guardar()  # aun con errores: nada de lo escrito se pierde
+            visita.observaciones = request.POST.get('observaciones', '').strip()
+            valido = not any(f.errors for f in formas)
+            if finalizar and valido:
+                visita.hora_fin = timezone.now()
+                visita.cerrado = True
+            visita.save(update_fields=['observaciones', 'hora_fin', 'cerrado'])
+            if visita.cerrado:
+                programacion.vincular_cierre_aires(visita, revisiones)
+        if visita.cerrado:
+            return redirect('operations:pdf_aires', registro_id=visita.pk)
+        if valido:
+            messages.success(request, 'Avance guardado. La visita sigue abierta.')
+            return redirect('operations:visita_aires', registro_id=visita.pk)
+        return self._render(request, visita, formas, visita.observaciones)
+
+
+def _filas_pdf_aires(visita):
+    filas = []
+    for revision in visita.revisiones.select_related('aire', 'orden').order_by('aire__ubicacion', 'aire__id_qr'):
+        valores = []
+        for nombre, etiqueta, tipo in CHECKLIST_AIRE:
+            valor = revision.datos.get(nombre)
+            if valor in (None, ''):
+                texto = '—'
+            elif isinstance(tipo, list):
+                texto = dict(tipo).get(valor, valor)
+            else:
+                texto = f'{valor:g} {tipo}'
+            valores.append((etiqueta, texto))
+        filas.append({
+            'revision': revision,
+            'aire': revision.aire,
+            'ticket': revision.orden.ticket if revision.orden else '—',
+            'resultado': {True: 'Revisado', False: 'No revisado'}.get(revision.revisado, 'Pendiente'),
+            # xhtml2pdf colapsa las columnas con celdas vacías: siempre va algo (raya).
+            'grupos': [valores[i:i + 4] for i in range(0, len(valores), 4)],
+        })
+    return filas
+
+
+class AiresPDFView(LoginRequiredMixin, View):
+    """Informe único de la visita de aires."""
+    def get(self, request, registro_id):
+        visita = get_object_or_404(VisitaAires.objects.select_related('tienda__zona', 'tecnico'), pk=registro_id)
+        _verificar_acceso_reporte(request.user, visita)
+        filas = _filas_pdf_aires(visita)
+        context = {
+            'registro': visita,
+            'filas': filas,
+            'revisados': sum(1 for f in filas if f['revision'].revisado),
+            'fecha': visita.hora_fin or visita.hora_inicio,
+            'fotos_pdf': fotos.secciones_pdf(visita),
+            'titulo_anexo': f'{visita.tienda.nombre} · Aires acondicionados',
+        }
+        html = get_template('operations/reporte_pdf_aires.html').render(context)
+        result = io.BytesIO()
+        pdf = pisa.pisaDocument(io.BytesIO(html.encode('UTF-8')), result, link_callback=link_callback)
+        if not pdf.err:
+            response = HttpResponse(result.getvalue(), content_type='application/pdf')
+            filename = f"Aires_{visita.tienda.codigo or visita.tienda_id}_{timezone.localtime(context['fecha']):%Y%m%d}.pdf"
+            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            return response
+        return HttpResponse('Error al generar PDF', status=500)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # PDF — helper link_callback (compartido)
 # ─────────────────────────────────────────────────────────────────────────────
  
@@ -444,8 +624,11 @@ def _verificar_acceso_reporte(user, registro):
     """Jefe y coordinadores ven los reportes de sus zonas (otra zona = 404);
     técnicos, solo los propios, sean de la zona que sean."""
     if getattr(user, 'is_gestion', False) or user.is_superuser:
-        equipo = getattr(registro, 'rack', None) or registro.planta
-        if not zona_visible(user, equipo.tienda.zona_id):
+        if isinstance(registro, VisitaAires):
+            tienda = registro.tienda
+        else:
+            tienda = (getattr(registro, 'rack', None) or registro.planta).tienda
+        if not zona_visible(user, tienda.zona_id):
             raise Http404
         return
     if registro.tecnico_id != user.id:
@@ -595,7 +778,7 @@ class PlantaPDFView(LoginRequiredMixin, View):
 # FOTOS de la intervención (antes, después y orden de trabajo)
 # ─────────────────────────────────────────────────────────────────────────────
 
-MODELOS_CON_FOTOS = {'rack': RegistroActividad, 'planta': RegistroPlanta}
+MODELOS_CON_FOTOS = {'rack': RegistroActividad, 'planta': RegistroPlanta, 'aires': VisitaAires}
 
 
 def _error_json(error):

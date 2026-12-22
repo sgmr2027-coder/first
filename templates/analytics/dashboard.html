@@ -543,6 +543,8 @@
   .cov-card.racks .cov-bar > span { background: var(--azul); }
   .cov-card.unidades .cov-bar > span { background: var(--verde); }
   .cov-card.plantas .cov-bar > span { background: var(--ink-2); }
+  .cov-card.aires .cov-pct { color: var(--azul); }
+  .cov-card.aires .cov-bar > span, .mini-bar.aires > span { background: var(--azul); }
   .cov-card .cov-label { text-transform: none; letter-spacing: .005em; font-size: .84rem; }
   .cov-card .cov-pct { font-weight: 640; }
   .tipo-pill { text-transform: none; }
@@ -600,7 +602,7 @@
   <!-- Totales globales -->
   <div class="p-3 pb-0">
     <div class="row g-3">
-      <div class="col-12 {% if hay_unidades %}col-md-4{% else %}col-md-6{% endif %}">
+      <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card racks">
           <div class="cov-label"><i class="bi bi-snow"></i> Racks</div>
           <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
@@ -609,7 +611,7 @@
         </div>
       </div>
       {% if hay_unidades %}
-      <div class="col-12 col-md-4">
+      <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card unidades">
           <div class="cov-label"><i class="bi bi-fan"></i> Unidades 1 a 1</div>
           <div class="cov-pct">{{ cobertura_global.unidades.pct|default:"—" }}{% if cobertura_global.unidades.pct != None %}%{% endif %}</div>
@@ -618,7 +620,7 @@
         </div>
       </div>
       {% endif %}
-      <div class="col-12 {% if hay_unidades %}col-md-4{% else %}col-md-6{% endif %}">
+      <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card plantas">
           <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas eléctricas</div>
           <div class="cov-pct">{{ cobertura_global.plantas.pct|default:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
@@ -626,6 +628,16 @@
           <div class="cov-bar"><span style="width:{{ cobertura_global.plantas.pct|default:0|unlocalize }}%;"></span></div>
         </div>
       </div>
+      {% if hay_aires %}
+      <div class="col-12 {{ ancho_tarjeta }}">
+        <div class="cov-card aires">
+          <div class="cov-label"><i class="bi bi-thermometer-snow"></i> Aires acondicionados</div>
+          <div class="cov-pct">{{ cobertura_global.aires.pct|default:"—" }}{% if cobertura_global.aires.pct != None %}%{% endif %}</div>
+          <div class="cov-sub">{{ cobertura_global.aires.hechos }} completados de {{ cobertura_global.aires.total }} que ya debían hacerse · {{ cobertura_global.aires.programados }} programados{% if cobertura_global.aires.en_plazo %} ({{ cobertura_global.aires.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.aires.vencidos %} · <b style="color:#c62828">{{ cobertura_global.aires.vencidos }} vencidos</b>{% endif %}</div>
+          <div class="cov-bar"><span style="width:{{ cobertura_global.aires.pct|default:0|unlocalize }}%;"></span></div>
+        </div>
+      </div>
+      {% endif %}
     </div>
   </div>
 
@@ -657,6 +669,8 @@
               <th></th>{% endif %}
               <th>Plantas</th>
               <th></th>
+              {% if hay_aires %}<th>Aires acondicionados</th>
+              <th></th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -686,10 +700,19 @@
                   <span class="pct-num">{{ z.plantas_pct|default:"—" }}{% if z.plantas_pct != None %}%{% endif %}</span>
                 </div>
               </td>
+              {% if hay_aires %}
+              <td style="font-size:12px;color:var(--gray-500);">{% if z.aires_programados %}{{ z.aires_hechos }} / {{ z.aires_total }} exigibles<br><span style="font-size:11px;">{{ z.aires_programados }} programados{% if z.aires_vencidos %} · {{ z.aires_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}</td>
+              <td>
+                <div class="pct-cell">
+                  <span class="mini-bar aires"><span style="width:{{ z.aires_pct|default:0|unlocalize }}%;"></span></span>
+                  <span class="pct-num">{{ z.aires_pct|default:"—" }}{% if z.aires_pct != None %}%{% endif %}</span>
+                </div>
+              </td>
+              {% endif %}
             </tr>
             {% empty %}
             <tr>
-              <td colspan="{% if hay_unidades %}7{% else %}5{% endif %}">
+              <td colspan="{{ columnas_cobertura }}">
                 <div class="empty-state">
                   <i class="bi bi-geo-alt"></i>
                   <p>No hay preventivos programados en este periodo. Los coordinadores programan desde Programación.</p>
@@ -715,6 +738,8 @@
               <th></th>{% endif %}
               <th>Plantas (programadas)</th>
               <th></th>
+              {% if hay_aires %}<th>Aires (programados)</th>
+              <th></th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -759,10 +784,23 @@
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
+              {% if hay_aires %}
+              <td style="font-size:12px;color:var(--gray-500);">
+                {% if tec.aires_programados %}{{ tec.aires_hechos }} / {{ tec.aires_total }} exigibles<br><span style="font-size:11px;">{{ tec.aires_programados }} programados{% if tec.aires_vencidos %} · {{ tec.aires_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}
+              </td>
+              <td>
+                {% if tec.aires_programados %}
+                <div class="pct-cell">
+                  <span class="mini-bar aires"><span style="width:{{ tec.aires_pct|default:0|unlocalize }}%;"></span></span>
+                  <span class="pct-num">{{ tec.aires_pct|default:"—" }}{% if tec.aires_pct != None %}%{% endif %}</span>
+                </div>
+                {% else %}<span class="text-muted small">—</span>{% endif %}
+              </td>
+              {% endif %}
             </tr>
             {% empty %}
             <tr>
-              <td colspan="{% if hay_unidades %}7{% else %}5{% endif %}">
+              <td colspan="{{ columnas_cobertura }}">
                 <div class="empty-state">
                   <i class="bi bi-person-badge"></i>
                   <p>No hay preventivos programados en este periodo.</p>
@@ -807,6 +845,7 @@
             <option value="racks">Solo Racks</option>
             <option value="unidades">Solo Unidades 1 a 1</option>
             <option value="plantas">Solo Plantas</option>
+            <option value="aires">Solo Aires acondicionados</option>
           </select>
         </div>
         <div class="col-12 col-sm-6 col-md-auto">
@@ -868,14 +907,19 @@
             {{ r.tecnico.nombre_visible }}
           </td>
           <td>
-            {% if not r.es_planta %}
+            {% if r.es_aire %}
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2"><i class="bi bi-thermometer-snow me-1"></i>AIRES</span>
+            {% elif not r.es_planta %}
               <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">{% if r.rack.es_unidad %}<i class="bi bi-fan me-1"></i>UNIDAD 1 A 1{% else %}RACK{% endif %}</span>
             {% else %}
               <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2">PLANTA</span>
             {% endif %}
           </td>
           <td>
-            {% if not r.es_planta %}
+            {% if r.es_aire %}
+              <span class="codigo-equipo">{{ r.n_aires }} aire{{ r.n_aires|pluralize }}</span><br>
+              <small class="text-muted">{{ r.tienda.nombre }}</small>
+            {% elif not r.es_planta %}
               <span class="codigo-equipo">{{ r.rack.id_qr }}</span><br>
               <small class="text-muted">{{ r.rack.tienda.nombre }}</small>
             {% else %}
@@ -891,7 +935,9 @@
               <span class="status-dot abierto" title="En curso"></span>
               {% endif %}
 
-              {% if not r.es_planta %}
+              {% if r.es_aire %}
+                <span class="tipo-pill preventivo">Preventivo</span>
+              {% elif not r.es_planta %}
                 {% if "preventivo" in r.get_tipo_actividad_display|lower %}
                 <span class="tipo-pill preventivo">{{ r.get_tipo_actividad_display }}</span>
                 {% elif "correctivo" in r.get_tipo_actividad_display|lower %}
@@ -906,7 +952,11 @@
           </td>
           <td class="text-end">
             {% if r.cerrado %}
-              {% if not r.es_planta %}
+              {% if r.es_aire %}
+                <a href="{% url 'operations:pdf_aires' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
+                  <i class="bi bi-file-earmark-pdf"></i> PDF
+                </a>
+              {% elif not r.es_planta %}
                 <a href="{% url 'operations:pdf_rack' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
                   <i class="bi bi-file-earmark-pdf"></i> PDF
                 </a>

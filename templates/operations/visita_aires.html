@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Visita de aires — {{ registro.tienda.nombre }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-10 col-lg-8">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+      <div>
+        <h1 class="h4 fw-bold mb-0"><i class="bi bi-thermometer-snow me-1"></i>{{ registro.tienda.nombre }}</h1>
+        <div class="text-muted small">Visita de aires · inició {{ registro.hora_inicio|date:"d/m/Y H:i" }}</div>
+      </div>
+      <span class="badge bg-warning text-dark">EN PROCESO</span>
+    </div>
+    <p class="small fw-semibold" id="progreso" aria-live="polite">{{ con_resultado }} de {{ formas|length }} con resultado</p>
+
+    {% if hay_errores %}
+    <div class="alert alert-danger small" role="alert">Revisa los aires marcados en rojo. Lo que escribiste quedó guardado; la visita sigue abierta.</div>
+    {% endif %}
+
+    <form method="post" novalidate data-esperar-fotos id="visita-form">
+      {% csrf_token %}
+      {% for f in formas %}
+      {% with a=f.revision.aire %}
+      <details class="card mb-2 aire{% if f.is_bound and f.errors %} border-danger{% endif %}" {% if f.is_bound and f.errors or formas|length == 1 %}open{% endif %}>
+        <summary class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+          <span class="text-break">
+            <span class="fw-semibold">{{ a.ubicacion }}</span>
+            <span class="d-block small text-muted">{{ a.id_qr }} · {{ a.get_tipo_display }}{% if a.marca %} · {{ a.marca }}{% endif %}</span>
+          </span>
+          <span class="badge aire-estado {% if f.revision.revisado %}text-bg-success{% elif f.revision.revisado is False %}text-bg-warning{% else %}text-bg-light border{% endif %}">{% if f.revision.revisado %}Revisado{% elif f.revision.revisado is False %}No revisado{% else %}Pendiente{% endif %}</span>
+        </summary>
+        <div class="card-body">
+          {% if f.non_field_errors %}<div class="alert alert-danger small">{{ f.non_field_errors.0 }}</div>{% endif %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="{{ f.estado.id_for_label }}">{{ f.estado.label }}</label>
+            {{ f.estado }}
+            {% if f.estado.errors %}<div class="invalid-feedback d-block">{{ f.estado.errors.0 }}</div>{% endif %}
+          </div>
+          <div class="mb-3 aire-motivo">
+            <label class="form-label small fw-semibold" for="{{ f.motivo.id_for_label }}">{{ f.motivo.label }}</label>
+            {{ f.motivo }}
+            {% if f.motivo.errors %}<div class="invalid-feedback d-block">{{ f.motivo.errors.0 }}</div>{% endif %}
+          </div>
+          <div class="row g-2">
+            {% for campo in f.checklist %}
+            <div class="col-6">
+              <label class="form-label small mb-1" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+              {{ campo }}
+              {% if campo.errors %}<div class="invalid-feedback d-block">{{ campo.errors.0 }}</div>{% endif %}
+            </div>
+            {% endfor %}
+            <div class="col-12">
+              <label class="form-label small mb-1" for="{{ f.observacion.id_for_label }}">{{ f.observacion.label }}</label>
+              {{ f.observacion }}
+              {% if f.observacion.errors %}<div class="invalid-feedback d-block">{{ f.observacion.errors.0 }}</div>{% endif %}
+            </div>
+          </div>
+        </div>
+      </details>
+      {% endwith %}
+      {% endfor %}
+
+      <div class="card mb-3 mt-3">
+        <div class="card-header bg-white fw-semibold">Fotos y orden de trabajo de la visita</div>
+        {% include 'operations/_fotos.html' with tipo='aires' %}
+      </div>
+
+      <label class="form-label fw-semibold" for="observaciones">Observaciones de la visita</label>
+      <textarea class="form-control mb-3" id="observaciones" name="observaciones" rows="3">{{ observaciones }}</textarea>
+
+      <div class="d-grid gap-2 mb-4">
+        <button class="btn btn-outline-primary btn-lg" name="accion" value="guardar">Guardar avance</button>
+        <button class="btn btn-primary btn-lg" name="accion" value="finalizar">Finalizar visita</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/fotos.js' %}"></script>
+<script>
+(function () {
+  const aires = Array.from(document.querySelectorAll('.aire'));
+  const estilos = { si: ['text-bg-success', 'Revisado'], no: ['text-bg-warning', 'No revisado'], '': ['text-bg-light border', 'Pendiente'] };
+  function contar() {
+    const n = aires.filter(function (a) { return a.querySelector('[data-estado]').value; }).length;
+    document.getElementById('progreso').textContent = n + ' de ' + aires.length + ' con resultado';
+  }
+  aires.forEach(function (aire) {
+    const estado = aire.querySelector('[data-estado]');
+    const motivo = aire.querySelector('.aire-motivo');
+    function pintar() {
+      const marca = aire.querySelector('.aire-estado');
+      marca.className = 'badge aire-estado ' + estilos[estado.value][0];
+      marca.textContent = estilos[estado.value][1];
+      motivo.hidden = estado.value !== 'no' && !motivo.querySelector('.invalid-feedback');
+      contar();
+    }
+    estado.addEventListener('change', pintar);
+    pintar();
+  });
+  document.getElementById('visita-form').addEventListener('submit', function (e) {
+    if (e.submitter && e.submitter.value === 'finalizar' &&
+        !confirm('¿Finalizar la visita? Después no se puede modificar.')) e.preventDefault();
+  });
+})();
+</script>
+{% endblock %}

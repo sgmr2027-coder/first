@@ -116,6 +116,8 @@ class ZonasView(GestionRequiredMixin, View):
             raise PermissionDenied('Solo el jefe o el coordinador transversal pueden cambiar esto.')
         if accion == 'crear_zona':
             return self._crear(request)
+        if accion == 'aires':
+            return self._aires(request)
         if accion == 'coordinador':
             return self._coordinador(request)
         if accion in ('tiendas_previa', 'tiendas_guardar'):
@@ -131,6 +133,14 @@ class ZonasView(GestionRequiredMixin, View):
         else:
             Zona.objects.create(nombre=nombre, descripcion=norm.frase(request.POST.get('descripcion'))[:255])
             messages.success(request, f'Zona {nombre} creada.')
+        return redirect('inventory:zonas')
+
+    def _aires(self, request):
+        zona = _zona(request.POST.get('zona'))
+        zona.aires_activo = request.POST.get('activar') == '1'
+        zona.save(update_fields=['aires_activo'])
+        messages.success(request, f'{zona.nombre}: preventivo de aires '
+                                  f'{"activado" if zona.aires_activo else "desactivado (no se borró nada)"}.')
         return redirect('inventory:zonas')
 
     def _usuario(self, request, rol):

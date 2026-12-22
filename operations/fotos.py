@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from PIL import Image, ImageOps
 
-from .models import FotoIntervencion, MomentoFoto, RegistroActividad
+from .models import FotoIntervencion, MomentoFoto, RegistroActividad, VisitaAires
 
 MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2}
 
@@ -66,6 +66,8 @@ def _bloqueo(modelo, pk):
 
 
 def _campo(registro):
+    if isinstance(registro, VisitaAires):
+        return 'registro_aires'
     return 'registro_rack' if isinstance(registro, RegistroActividad) else 'registro_planta'
 
 

@@ -1,3 +1,21 @@
+{% if o.es_grupo %}
+<div class="card border-0 shadow-sm mb-2 border-start border-4 border-{{ color }}">
+  <div class="card-body py-2 d-flex justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold">
+        <i class="bi bi-thermometer-snow me-1"></i>{{ o.ordenes|length }} aire{{ o.ordenes|length|pluralize }} · {{ o.tienda.nombre }}
+      </div>
+      <div class="small text-muted">{{ o.fecha|date:"D j M"|lower }} ·
+        {% for x in o.ordenes %}<span class="font-monospace">{{ x.ticket }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    </div>
+    {% if o.visita %}
+    <a class="btn btn-sm btn-warning" href="{% url 'operations:visita_aires' o.visita.pk %}">Continuar</a>
+    {% else %}
+    <a class="btn btn-sm btn-outline-{{ color }} text-nowrap" href="{% url 'operations:ficha_aires' o.tienda.pk %}">Iniciar visita</a>
+    {% endif %}
+  </div>
+</div>
+{% else %}
 <div class="card border-0 shadow-sm mb-2 border-start border-4 border-{{ color }}">
   <div class="card-body py-2 d-flex justify-content-between align-items-center gap-2">
     <div>
@@ -25,3 +43,4 @@
     {% endif %}
   </div>
 </div>
+{% endif %}

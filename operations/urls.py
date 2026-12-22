@@ -32,6 +32,12 @@ urlpatterns = [
     path('planta/revision/<int:registro_id>/', views.RevisionPlantaView.as_view(),     name='revision_planta'),
     path('planta/revision/<int:registro_id>/pdf/', views.PlantaPDFView.as_view(),      name='pdf_planta'),
  
+    # ── Aires acondicionados — una visita por tienda ─────────────────────────
+    path('aires/tienda/<int:tienda_id>/',          views.FichaAiresView.as_view(),         name='ficha_aires'),
+    path('aires/tienda/<int:tienda_id>/iniciar/',  views.IniciarVisitaAiresView.as_view(), name='iniciar_aires'),
+    path('aires/visita/<int:registro_id>/',        views.VisitaAiresView.as_view(),        name='visita_aires'),
+    path('aires/visita/<int:registro_id>/pdf/',    views.AiresPDFView.as_view(),           name='pdf_aires'),
+
     # ── Planta Eléctrica — API QR ────────────────────────────────────────────
     path('api/planta/<path:id_qr>/', views.api_planta_qr, name='api_planta_qr'),
 ]

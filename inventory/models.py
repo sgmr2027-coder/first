@@ -9,7 +9,9 @@ class TipoEquipoMarca(models.TextChoices):
     # 'rack' cubre toda la refrigeración: racks y unidades 1 a 1.
     RACK = 'rack', 'Refrigeración (racks y unidades)'
     PLANTA = 'planta', 'Plantas eléctricas'
+    # AMBOS no incluye aires: eso lo marca aparte `Marca.para_aires`.
     AMBOS = 'ambos', 'Refrigeración y plantas'
+    AIRE = 'aire', 'Aires acondicionados'
 
 
 class Marca(models.Model):
@@ -18,6 +20,8 @@ class Marca(models.Model):
     nombre = models.CharField(max_length=100, unique=True, help_text='Se guarda en MAYÚSCULAS.')
     tipo_equipo = models.CharField(max_length=10, choices=TipoEquipoMarca.choices, default=TipoEquipoMarca.AMBOS,
                                    verbose_name='Aplica a')
+    # Una marca puede ser de racks o plantas y además fabricar aires (p. ej. CARRIER).
+    para_aires = models.BooleanField(default=False, verbose_name='También para aires acondicionados')
     activo = models.BooleanField(default=True)
     creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
@@ -42,11 +46,15 @@ class Marca(models.Model):
 
     def save(self, *args, **kwargs):
         self.nombre = norm.texto(self.nombre)
+        if self.tipo_equipo == TipoEquipoMarca.AIRE:
+            self.para_aires = True
         super().save(*args, **kwargs)
 
     @classmethod
     def para(cls, tipo):
-        """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack) o 'planta'."""
+        """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack), 'planta' o 'aire'."""
+        if tipo == TipoEquipoMarca.AIRE:
+            return cls.objects.filter(activo=True, para_aires=True)
         if tipo == 'unidad':
             tipo = TipoEquipoMarca.RACK
         return cls.objects.filter(activo=True, tipo_equipo__in=[tipo, TipoEquipoMarca.AMBOS])
@@ -66,6 +74,10 @@ class Zona(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
     descripcion = models.CharField(max_length=255, blank=True)
     activo = models.BooleanField(default=True)
+    aires_activo = models.BooleanField(
+        default=False, verbose_name='Preventivo de aires acondicionados',
+        help_text='Permite registrar, programar y ejecutar aires en las tiendas de esta zona.'
+    )
 
     class Meta:
         verbose_name = 'Zona'
@@ -94,6 +106,11 @@ class Tienda(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    @property
+    def aires_activo(self):
+        """¿La zona de esta tienda trabaja aires acondicionados? Requiere select_related('zona') en listados."""
+        return bool(self.zona_id) and self.zona.aires_activo
 
 
 class Rack(models.Model):
@@ -252,6 +269,9 @@ class PlantaElectrica(models.Model):
     def __str__(self):
         return f'{self.id_qr} — {self.tienda.nombre}'
 
+    nombre_tipo = 'Planta'
+    icono = 'bi-lightning-charge'
+
     def clean(self):
         validar_marca(self.marca, 'planta')
 
@@ -352,11 +372,80 @@ class RegistroPlanta(models.Model):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# AIRE ACONDICIONADO
+# ─────────────────────────────────────────────────────────────────────────────
+
+SIN_AIRES = 'El preventivo de aires acondicionados no está activo en la zona de esa tienda.'
+
+
+class AireAcondicionado(models.Model):
+    """
+    Aire acondicionado de un punto de venta. Se programa aire por aire, pero se
+    revisan todos en una sola visita (operations.VisitaAires). Solo en tiendas de
+    zonas con `aires_activo`.
+    """
+    class Tipo(models.TextChoices):
+        MINI_SPLIT = 'mini_split', 'Mini split'
+        PISO_TECHO = 'piso_techo', 'Piso techo'
+        CASSETTE = 'cassette', 'Cassette'
+        CENTRAL = 'central', 'Central / paquete'
+        OTRO = 'otro', 'Otro'
+
+    nombre_tipo = 'Aire acondicionado'
+    icono = 'bi-thermometer-snow'
+
+    id_qr = models.CharField(max_length=100, unique=True, db_index=True,
+                             help_text='ID único en el código QR del aire')
+    tienda = models.ForeignKey(Tienda, on_delete=models.PROTECT, related_name='aires')
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    marca = models.CharField(max_length=100, blank=True)
+    modelo = models.CharField(max_length=100, blank=True)
+    serie = models.CharField(max_length=100, blank=True, verbose_name='Número de serie')
+    capacidad_btu = models.PositiveIntegerField(null=True, blank=True, verbose_name='Capacidad (BTU/h)')
+    refigerante = models.CharField(max_length=100, blank=True, verbose_name='Refrigerante',
+                                   choices=norm.REFRIGERANTE_CHOICES)
+    voltaje = models.CharField(max_length=30, blank=True)
+    fases = models.PositiveSmallIntegerField(choices=Rack.FASES, null=True, blank=True)
+    ubicacion = models.CharField(max_length=200, help_text='Ej: Oficina administrativa, cajas')
+    activo = models.BooleanField(default=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='aires_registrados')
+    clave_qr = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    clave_serie = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    registrado_en = models.DateTimeField(auto_now_add=True, null=True)
+
+    class Meta:
+        verbose_name = 'Aire acondicionado'
+        verbose_name_plural = 'Aires acondicionados'
+        ordering = ['tienda', 'id_qr']
+
+    def __str__(self):
+        return f'{self.id_qr} — {self.tienda.nombre}'
+
+    def clean(self):
+        validar_marca(self.marca, 'aire')
+        # Solo al registrar: desactivar una zona no invalida lo que ya existe.
+        if self.pk is None and self.tienda_id and not self.tienda.aires_activo:
+            raise ValidationError({'tienda': SIN_AIRES})
+
+    def save(self, *args, **kwargs):
+        if self.pk is None:
+            self.id_qr = norm.texto(self.id_qr)
+        self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
+        self.refigerante = norm.refrigerante(self.refigerante)
+        self.ubicacion = norm.frase(self.ubicacion)
+        self.voltaje = norm.frase(self.voltaje)
+        self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
+        super().save(*args, **kwargs)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # ASIGNACIÓN DE PREVENTIVOS (Técnico ↔ Tienda ↔ Especialidad)
 # ─────────────────────────────────────────────────────────────────────────────
 class Especialidad(models.TextChoices):
     RACKS = 'racks', 'Racks'
     PLANTAS = 'plantas', 'Plantas Eléctricas'
+    AIRES = 'aires', 'Aires acondicionados'
 class AsignacionTecnico(models.Model):
     """
     Define qué punto de venta (Tienda) tiene a cargo cada técnico para el

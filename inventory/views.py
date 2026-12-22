@@ -37,17 +37,18 @@ from users.zonas import limitar_a_zonas, zona_visible  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import (  # noqa: E402
-    EN_OTRA_ZONA, MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo, leer_compresores,
+    EN_OTRA_ZONA, AireForm, MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo,
+    leer_compresores,
 )
-from .models import Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
+from .models import AireAcondicionado, Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
 
-FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm}
+FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm}
 REGISTRADO = {'rack': 'Rack {} registrado', 'unidad': 'Unidad 1 a 1 {} registrada',
-              'planta': 'Planta eléctrica {} registrada'}
+              'planta': 'Planta eléctrica {} registrada', 'aire': 'Aire acondicionado {} registrado'}
 
 
 class EquiposView(LoginRequiredMixin, View):
-    """Listado de equipos registrados (racks, unidades 1 a 1 y plantas) con búsqueda."""
+    """Listado de equipos registrados (racks, unidades 1 a 1, plantas y aires) con búsqueda."""
 
     def get(self, request):
         q = norm.frase(request.GET.get('q'))
@@ -56,7 +57,8 @@ class EquiposView(LoginRequiredMixin, View):
         filas = []
         for clave, base in (('rack', Rack.objects.filter(clase=Rack.Clase.RACK)),
                             ('unidad', Rack.objects.filter(clase=Rack.Clase.UNIDAD)),
-                            ('planta', PlantaElectrica.objects.all())):
+                            ('planta', PlantaElectrica.objects.all()),
+                            ('aire', AireAcondicionado.objects.all())):
             if tipo and tipo != clave:
                 continue
             qs = limitar_a_zonas(base.filter(activo=True), request.user).select_related('tienda__zona', 'registrado_por')
@@ -161,7 +163,7 @@ class MarcasView(ProgramadorRequiredMixin, View):
     def _render(self, request, form):
         marcas = Marca.objects.all()
         usos = {}
-        for modelo in (Rack, PlantaElectrica):  # conteo agrupado en la base de datos
+        for modelo in (Rack, PlantaElectrica, AireAcondicionado):  # conteo agrupado en la base de datos
             visibles = limitar_a_zonas(modelo.objects.exclude(marca=''), request.user)
             for fila in visibles.values('marca').annotate(n=Count('id')).order_by():
                 usos[fila['marca']] = usos.get(fila['marca'], 0) + fila['n']
@@ -173,6 +175,14 @@ class MarcasView(ProgramadorRequiredMixin, View):
         return self._render(request, MarcaForm())
 
     def post(self, request):
+        if request.POST.get('accion') == 'aires':
+            marca = get_object_or_404(Marca, pk=request.POST.get('marca'))
+            if marca.tipo_equipo != TipoEquipoMarca.AIRE:  # las exclusivas de aires no se pueden quitar
+                marca.para_aires = not marca.para_aires
+                marca.save(update_fields=['para_aires'])
+                messages.info(request, f'Marca {marca.nombre}: {"disponible" if marca.para_aires else "ya no disponible"} '
+                                       'para aires acondicionados.')
+            return redirect('inventory:marcas')
         if request.POST.get('accion') == 'alternar':
             marca = get_object_or_404(Marca, pk=request.POST.get('marca'))
             marca.activo = not marca.activo

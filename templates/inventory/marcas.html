@@ -19,6 +19,7 @@
         <div class="col-md-4">
           <label class="form-label small fw-semibold" for="{{ form.tipo_equipo.id_for_label }}">Aplica a</label>
           {{ form.tipo_equipo }}
+          <label class="form-check small mt-1 mb-0">{{ form.para_aires }} También para aires</label>
         </div>
         <div class="col-md-2 d-grid"><button class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Agregar</button></div>
       </div>
@@ -31,7 +32,11 @@
           {% for m in marcas %}
           <tr class="{% if not m.activo %}text-muted{% endif %}">
             <td class="fw-semibold">{{ m.nombre }}</td>
-            <td>{{ m.get_tipo_equipo_display }}</td>
+            <td>{{ m.get_tipo_equipo_display }}{% if m.tipo_equipo != 'aire' %}{% if m.para_aires %} <span class="badge text-bg-light border">+ aires</span>{% endif %}
+              <form method="post" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="accion" value="aires"><input type="hidden" name="marca" value="{{ m.pk }}">
+                <button class="btn btn-link btn-sm p-0 ms-1">{% if m.para_aires %}Quitar de aires{% else %}Usar en aires{% endif %}</button>
+              </form>{% endif %}</td>
             <td class="text-end">{{ m.equipos }}</td>
             <td>{% if m.activo %}<span class="badge bg-success-subtle text-success-emphasis">Activa</span>{% else %}<span class="badge bg-secondary-subtle text-secondary-emphasis">Inactiva</span>{% endif %}</td>
             <td class="text-end">

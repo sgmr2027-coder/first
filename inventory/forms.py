@@ -4,18 +4,20 @@ from django import forms
 from users.zonas import limitar_a_zonas, zona_visible
 
 from . import normalizacion as norm
-from .models import Compresor, Marca, PlantaElectrica, Rack, Tienda, TipoEquipoMarca
+from .models import (
+    SIN_AIRES, AireAcondicionado, Compresor, Marca, PlantaElectrica, Rack, Tienda, TipoEquipoMarca,
+)
 
 MAX_COMPRESORES = 20
 _MAYUS = {'class': 'form-control text-uppercase', 'autocomplete': 'off', 'spellcheck': 'false'}
 
 
 def buscar_por_qr(id_qr, excluir=None):
-    """Equipo (rack o planta) que ya usa ese código QR, sin importar mayúsculas/espacios."""
+    """Equipo (de cualquier tipo) que ya usa ese código QR, sin importar mayúsculas/espacios."""
     k = norm.clave(id_qr)
     if not k:
         return None
-    for modelo in (Rack, PlantaElectrica):
+    for modelo in (Rack, PlantaElectrica, AireAcondicionado):
         qs = modelo.objects.select_related('tienda').filter(clave_qr=k)  # búsqueda indexada (AB-1 == ab 1)
         if excluir is not None and isinstance(excluir, modelo):
             qs = qs.exclude(pk=excluir.pk)
@@ -26,8 +28,8 @@ def buscar_por_qr(id_qr, excluir=None):
 
 
 def describir_tipo(equipo):
-    """'Rack', 'Unidad 1 a 1' o 'Planta'."""
-    return equipo.nombre_tipo if isinstance(equipo, Rack) else 'Planta'
+    """'Rack', 'Unidad 1 a 1', 'Planta' o 'Aire acondicionado'."""
+    return equipo.nombre_tipo
 
 
 # Lo único que se le dice a un coordinador sobre un equipo de una zona que no ve.
@@ -47,7 +49,7 @@ def _duplicado(usuario, equipo, asunto, detalle):
 
 
 class EquipoBaseForm(forms.ModelForm):
-    tipo = None  # 'rack' | 'unidad' | 'planta'
+    tipo = None  # 'rack' | 'unidad' | 'planta' | 'aire'
     CAMPOS_UBICACION = ('tienda', 'id_qr', 'ubicacion')
     CAMPOS_COMPRESOR = ()  # se muestran aparte, en la sección de compresores
 
@@ -252,6 +254,43 @@ class PlantaForm(EquipoBaseForm):
         return valor
 
 
+class AireForm(EquipoBaseForm):
+    """Aire acondicionado: solo tipo y ubicación son obligatorios; la placa puede faltar."""
+    tipo = TipoEquipoMarca.AIRE
+
+    class Meta:
+        model = AireAcondicionado
+        fields = ['tienda', 'id_qr', 'tipo', 'marca', 'modelo', 'serie', 'capacidad_btu', 'refigerante',
+                  'voltaje', 'fases', 'ubicacion']
+        labels = {'tipo': 'Tipo de aire', 'refigerante': 'Refrigerante', 'serie': 'Serial', 'fases': 'Fases',
+                  'ubicacion': 'Ubicación'}
+        widgets = {
+            'tipo': forms.Select(attrs={'class': 'form-select'}),
+            'refigerante': forms.Select(attrs={'class': 'form-select'}),
+            'capacidad_btu': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
+            'voltaje': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 208-230 V'}),
+            'fases': forms.Select(attrs={'class': 'form-select'}),
+            'ubicacion': forms.TextInput(attrs={'placeholder': 'Ej: Oficina, zona de cajas'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Solo tiendas de zonas con aires activos.
+        self.fields['tienda'].queryset = self.fields['tienda'].queryset.filter(zona__aires_activo=True)
+        self.fields['tienda'].error_messages['invalid_choice'] = SIN_AIRES
+        self.fields['marca'].required = False
+        self.fields['modelo'].required = False
+        self.fields['tipo'].choices = [('', '— Seleccionar tipo —')] + AireAcondicionado.Tipo.choices
+        self.fields['refigerante'].choices = [('', '— Seleccionar refrigerante —')] + norm.REFRIGERANTE_CHOICES
+        self.fields['fases'].choices = [('', '— Seleccionar —')] + Rack.FASES
+
+    def clean_capacidad_btu(self):
+        valor = self.cleaned_data['capacidad_btu']
+        if valor is not None and valor <= 0:
+            raise forms.ValidationError('La capacidad debe ser mayor que 0.')
+        return valor
+
+
 def leer_compresores(data, media, baja, usuario):
     """Filas de compresores enviadas por el formulario (comp-N-modelo / comp-N-serie).
     Devuelve (lista de dicts, errores). Los seriales no se pueden repetir."""
@@ -281,8 +320,9 @@ def leer_compresores(data, media, baja, usuario):
 class MarcaForm(forms.ModelForm):
     class Meta:
         model = Marca
-        fields = ['nombre', 'tipo_equipo']
+        fields = ['nombre', 'tipo_equipo', 'para_aires']
         widgets = {
             'nombre': forms.TextInput(attrs={**_MAYUS, 'placeholder': 'Ej: CARRIER'}),
             'tipo_equipo': forms.Select(attrs={'class': 'form-select'}),
+            'para_aires': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }

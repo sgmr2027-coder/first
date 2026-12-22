@@ -11,7 +11,7 @@
 
     <div class="row g-2 mb-3 text-center">
       <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Este mes</div><div class="fw-bold fs-5">{{ kpis.completadas }}/{{ kpis.total }}</div></div></div>
-      <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Vencidos (total)</div><div class="fw-bold fs-5 text-danger">{{ vencidas|length }}</div></div></div>
+      <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Vencidos (total)</div><div class="fw-bold fs-5 text-danger">{{ n_vencidas }}</div></div></div>
       <div class="col-4"><div class="card border-0 shadow-sm py-2"><div class="small text-muted">Cumpl. del mes</div><div class="fw-bold fs-5">{% if kpis.cumplimiento is not None %}{{ kpis.cumplimiento }}%{% else %}—{% endif %}</div></div></div>
     </div>
 

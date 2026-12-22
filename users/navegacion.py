@@ -48,6 +48,8 @@ def _areas(user):
                 _item('Planes recurrentes', 'bi-arrow-repeat', 'planning:planes',
                       ('planning:plan_nuevo', 'planning:plan_editar')),
                 _item('Programación masiva', 'bi-grid-3x3-gap', 'planning:masiva', visible=user.puede_programar),
+                _item('Aires por tienda', 'bi-thermometer-snow', 'planning:programar_aires',
+                      visible=user.puede_programar),
                 _item('Preventivo puntual', 'bi-plus-square', 'planning:orden_puntual', visible=user.puede_programar),
                 _item('Frecuencias', 'bi-sliders', 'planning:frecuencias', visible=user.puede_definir_frecuencias),
                 _item('Línea de tiempo', 'bi-clock-history', 'planning:linea_tiempo'),
@@ -63,7 +65,7 @@ def _areas(user):
         ('Mi trabajo', 'bi-tools', [
             _item('Escanear equipo', 'bi-qr-code-scan', 'operations:scanner',
                   ('operations:ficha', 'operations:ficha_planta', 'operations:checkin', 'operations:checkout',
-                   'operations:revision_planta')),
+                   'operations:revision_planta', 'operations:ficha_aires', 'operations:visita_aires')),
             _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda'),
             _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
         ]),
