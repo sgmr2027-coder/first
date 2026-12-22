@@ -15,7 +15,7 @@
       <dl class="row mb-0 ficha-datos">
         <dt class="col-5 col-md-4">Fecha</dt><dd class="col-7 col-md-8">{{ t.fecha|date:"l j \d\e F \d\e Y" }}{% if t.hora %} · {{ t.hora|time:"H:i" }}{% endif %}</dd>
         <dt class="col-5 col-md-4">Establecimiento</dt><dd class="col-7 col-md-8">{{ t.tienda }}</dd>
-        <dt class="col-5 col-md-4">Ticket</dt><dd class="col-7 col-md-8">{% if t.numero_ticket %}{{ t.numero_ticket }}{% if t.orden %} <a class="small" href="{% url 'planning:orden' t.orden.pk %}">ver preventivo</a>{% endif %}{% else %}—{% endif %}</dd>
+        <dt class="col-5 col-md-4">Ticket</dt><dd class="col-7 col-md-8">{% if t.numero_ticket %}{{ t.numero_ticket }}{% if ver_orden %} <a class="small" href="{% url 'planning:orden' t.orden.pk %}">ver preventivo</a>{% endif %}{% else %}—{% endif %}</dd>
         <dt class="col-5 col-md-4">{% if es_parada %}Observación{% else %}Motivo operativo{% endif %}</dt><dd class="col-7 col-md-8">{{ t.motivo|default:"—" }}</dd>
         <dt class="col-5 col-md-4">Valor reportado</dt><dd class="col-7 col-md-8">{{ t.valor_reportado|pesos }}</dd>
         {% if t.valor_aprobado is not None %}<dt class="col-5 col-md-4">Valor aprobado</dt><dd class="col-7 col-md-8 fw-semibold">{{ t.valor_aprobado|pesos }}</dd>{% endif %}
@@ -65,8 +65,13 @@
         {% for p in ruta %}
         <li class="{% if p.pk == t.pk %}actual{% endif %}">
           <span class="parada-num {% if p.es_parada_inicial %}inicio{% endif %}">{{ p.secuencia }}</span>
+          {% if p.oculta %}
+          <div><div class="fw-semibold text-muted">Parada en otra zona</div>
+            <div class="small text-muted">{{ p.hora|time:"H:i" }}</div></div>
+          {% else %}
           <div><div class="fw-semibold">{{ p.tienda }}</div>
             <div class="small text-muted">{{ p.hora|time:"H:i" }} · {{ p.numero_ticket|default:"—" }} · {{ p.valor_final|pesos }} · {{ p.get_estado_display }}</div></div>
+          {% endif %}
         </li>
         {% endfor %}
       </ol>

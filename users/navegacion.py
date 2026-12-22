@@ -56,6 +56,7 @@ def _areas(user):
                 _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
                 _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
                 _item('Marcas', 'bi-tags', 'inventory:marcas', visible=user.puede_programar or user.is_superuser),
+                _item('Zonas', 'bi-geo-alt', 'inventory:zonas'),
             ]),
         ] + _transportes(user)
     return [

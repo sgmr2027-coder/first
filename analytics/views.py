@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView, View
 
 from users.mixins import GestionRequiredMixin
+from users.zonas import limitar_a_zonas
 from inventory.models import Rack, Tienda, RegistroPlanta
 from operations.models import RegistroActividad
 from planning.models import EstadoOrden, OrdenPreventiva
@@ -28,15 +29,15 @@ def _filtros(request):
     return tienda_id if tienda_id.isdigit() else '', fechas[0], fechas[1], tipo_activo
 
 
-def _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo):
+def _registros(usuario, tienda_id, fecha_inicio, fecha_fin, tipo_activo):
     """Querysets (sin evaluar) de visitas de refrigeración y de plantas con los filtros aplicados.
     El primero trae racks y unidades 1 a 1 (mismo modelo de registro).
 
     Las fechas se filtran como rango de fecha-hora (no con __date) para que la
     base de datos use el índice de hora_inicio.
     """
-    racks = RegistroActividad.objects.all()
-    plantas = RegistroPlanta.objects.all()
+    racks = limitar_a_zonas(RegistroActividad.objects.all(), usuario, 'rack__tienda__zona_id')
+    plantas = limitar_a_zonas(RegistroPlanta.objects.all(), usuario, 'planta__tienda__zona_id')
     if tienda_id:
         racks = racks.filter(rack__tienda_id=tienda_id)
         plantas = plantas.filter(planta__tienda_id=tienda_id)
@@ -87,7 +88,7 @@ def _historial(racks, plantas, limite=None):
 
 def _get_cerrados_merged(request, limite=None):
     """Historial unificado de racks y plantas con los filtros de la petición."""
-    return _historial(*_registros(*_filtros(request)), limite=limite)
+    return _historial(*_registros(request.user, *_filtros(request)), limite=limite)
 
 
 def _pct(hechos, total):
@@ -114,7 +115,7 @@ def _resumen(ordenes, hoy):
     }
 
 
-def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
+def _calcular_cobertura_preventivos(usuario, fecha_inicio, fecha_fin, tienda_id=None):
     """
     Cumplimiento de preventivos según la PROGRAMACIÓN de los coordinadores:
     se compara lo completado contra los preventivos programados (tickets MP-T)
@@ -126,7 +127,8 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
         fecha_inicio = hoy.replace(day=1)
         fecha_fin = date(hoy.year, hoy.month, calendar.monthrange(hoy.year, hoy.month)[1])
 
-    qs = OrdenPreventiva.objects.filter(reemplazada=False).select_related('tienda__zona', 'tecnico', 'rack')
+    qs = limitar_a_zonas(OrdenPreventiva.objects.filter(reemplazada=False), usuario)
+    qs = qs.select_related('tienda__zona', 'tecnico', 'rack')
     if fecha_inicio:
         qs = qs.filter(fecha_programada__gte=fecha_inicio)
     if fecha_fin:
@@ -192,7 +194,7 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         tienda_id, fecha_inicio, fecha_fin, tipo_activo = _filtros(request)
         fecha_inicio_str = fecha_inicio.isoformat() if fecha_inicio else ''
         fecha_fin_str = fecha_fin.isoformat() if fecha_fin else ''
-        racks_qs, plantas_qs = _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo)
+        racks_qs, plantas_qs = _registros(request.user, tienda_id, fecha_inicio, fecha_fin, tipo_activo)
 
         # Conteos
         context['visitas_conteo'] = racks_qs.count() + plantas_qs.count()
@@ -219,7 +221,7 @@ class DashboardView(GestionRequiredMixin, TemplateView):
 
         # Cobertura de preventivos (% PDVs con preventivo — Racks / Plantas)
         cobertura = _calcular_cobertura_preventivos(
-            fecha_inicio, fecha_fin, tienda_id or None
+            request.user, fecha_inicio, fecha_fin, tienda_id or None
         )
         context['cobertura_global'] = cobertura['cobertura_global']
         context['hay_unidades'] = cobertura['hay_unidades']
@@ -229,7 +231,7 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['cobertura_hasta'] = cobertura['cobertura_hasta']
 
         # Contexto para selectores
-        tiendas = list(Tienda.objects.all().order_by('nombre'))
+        tiendas = list(limitar_a_zonas(Tienda.objects.all(), request.user, 'zona_id').order_by('nombre'))
         for t in tiendas: t.pk_str = str(t.pk)
         context['tiendas'] = tiendas
         

@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from inventory.models import PlantaElectrica, Rack, Tienda, Zona
 from users.models import Rol
+from users.zonas import limitar_a_zonas, zonas_visibles
 
 from . import services
 from .models import Frecuencia, PlanMantenimiento, PoliticaFrecuencia
@@ -15,24 +16,35 @@ FECHA_WIDGET = forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, 
 
 def _tecnicos():
     return (get_user_model().objects.filter(rol=Rol.TECNICO, activo=True)
-            .order_by('first_name', 'last_name', 'nombre_completo', 'username'))
+            .order_by('first_name', 'last_name', 'nombre_completo', 'username')
+            .prefetch_related('zonas'))
 
 
-def opciones_equipo():
-    """Select agrupado: Racks / Unidades 1 a 1 / Plantas, valor 'rack:ID', 'unidad:ID' o 'planta:ID'."""
-    racks, unidades = [], []
-    for r in Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr'):
+def opciones_equipo(usuario):
+    """Select agrupado: Racks / Unidades 1 a 1 / Plantas, valor 'rack:ID', 'unidad:ID' o 'planta:ID',
+    solo de las zonas que ve el usuario. Devuelve (opciones, {valor: zona de la tienda})."""
+    racks, unidades, plantas, zonas = [], [], [], {}
+
+    def consulta(modelo):
+        qs = modelo.objects.filter(activo=True).select_related('tienda__zona').order_by('tienda__nombre', 'id_qr')
+        return limitar_a_zonas(qs, usuario)
+
+    def opcion(tipo, e):
+        valor = f'{tipo}:{e.pk}'
+        if e.tienda.zona_id:
+            zonas[valor] = e.tienda.zona
+        return valor, f'{e.tienda.nombre} — {e.id_qr}'
+
+    for r in consulta(Rack):
         grupo, tipo = (unidades, 'unidad') if r.es_unidad else (racks, 'rack')
-        grupo.append((f'{tipo}:{r.pk}', f'{r.tienda.nombre} — {r.id_qr}'))
-    plantas = [
-        (f'planta:{p.pk}', f'{p.tienda.nombre} — {p.id_qr}')
-        for p in PlantaElectrica.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr')
-    ]
-    return [('', '— Seleccionar equipo —'), ('Racks', racks), ('Unidades 1 a 1', unidades),
-            ('Plantas eléctricas', plantas)]
+        grupo.append(opcion(tipo, r))
+    plantas = [opcion('planta', p) for p in consulta(PlantaElectrica)]
+    opciones = [('', '— Seleccionar equipo —'), ('Racks', racks), ('Unidades 1 a 1', unidades),
+                ('Plantas eléctricas', plantas)]
+    return opciones, zonas
 
 
-def resolver_equipo(valor):
+def resolver_equipo(valor, usuario):
     tipo, _, pk = (valor or '').partition(':')
     consulta = {
         'rack': Rack.objects.filter(clase=Rack.Clase.RACK),
@@ -41,30 +53,84 @@ def resolver_equipo(valor):
     }.get(tipo)
     if consulta is None or not pk.isdigit():
         return None
-    return consulta.filter(pk=pk, activo=True).select_related('tienda').first()
+    return limitar_a_zonas(consulta, usuario).filter(pk=pk, activo=True).select_related('tienda__zona').first()
+
+
+class EquipoSelect(forms.Select):
+    """Cada opción lleva la zona de su tienda, para reordenar los técnicos al elegirla."""
+    zonas = {}
+
+    def create_option(self, name, value, *args, **kwargs):
+        opcion = super().create_option(name, value, *args, **kwargs)
+        zona = self.zonas.get(value)
+        if zona:
+            opcion['attrs'].update({'data-zona': zona.pk, 'data-zona-nombre': zona.nombre})
+        return opcion
+
+
+class TecnicoSelect(forms.Select):
+    zonas = {}  # {id del técnico: 'ids de sus zonas'}
+
+    def create_option(self, name, value, *args, **kwargs):
+        opcion = super().create_option(name, value, *args, **kwargs)
+        if value in self.zonas:
+            opcion['attrs']['data-zona'] = self.zonas[value]
+        return opcion
 
 
 class EquipoField(forms.ChoiceField):
-    def __init__(self, **kwargs):
-        super().__init__(choices=opciones_equipo, **kwargs)
+    widget = EquipoSelect
+    usuario = None
+
+    def preparar(self, usuario):
+        """Limita las opciones (y la validación) a las zonas del usuario."""
+        self.usuario = usuario
+        self.choices, self.widget.zonas = opciones_equipo(usuario)
 
     def clean(self, value):
         value = super().clean(value)
-        equipo = resolver_equipo(value)
+        equipo = resolver_equipo(value, self.usuario)
         if equipo is None:
             raise forms.ValidationError('Selecciona un equipo válido.')
         return equipo
 
 
 class TecnicoField(forms.ModelChoiceField):
-    """El coordinador elige quién hace el preventivo (obligatorio salvo que se indique)."""
+    """El coordinador elige quién hace el preventivo (obligatorio salvo que se indique).
+    Todos los técnicos se pueden elegir; la zona solo ordena la lista."""
     def __init__(self, **kwargs):
         kwargs.setdefault('empty_label', '— Seleccionar técnico —')
         kwargs.setdefault('error_messages', {'required': 'Elige el técnico que hará el preventivo.'})
-        super().__init__(queryset=_tecnicos(), widget=forms.Select(attrs={'class': 'form-select'}), **kwargs)
+        super().__init__(queryset=_tecnicos(), widget=TecnicoSelect(attrs={'class': 'form-select'}), **kwargs)
 
     def label_from_instance(self, obj):
-        return obj.nombre_visible
+        zonas = ', '.join(z.nombre for z in obj.zonas.all())
+        return f'{obj.nombre_visible} · {zonas}' if zonas else obj.nombre_visible
+
+    def agrupar(self, usuario, zona=None):
+        """Con la zona de la tienda: primero sus técnicos y luego «Otras zonas».
+        Sin ella (varias tiendas): un grupo por zona, primero las del coordinador."""
+        tecnicos = list(self.queryset)
+        if zona:
+            de_zona = [t for t in tecnicos if zona in t.zonas.all()]
+            grupos = [(f'{zona.nombre} (zona de la tienda)', de_zona),
+                      ('Otras zonas', [t for t in tecnicos if t not in de_zona])]
+        else:
+            propias = zonas_visibles(usuario) or set()
+            por_zona, sin_zona = {}, []
+            for t in tecnicos:
+                zonas = sorted(t.zonas.all(), key=lambda z: (z.pk not in propias, z.nombre))
+                if zonas:
+                    por_zona.setdefault(zonas[0], []).append(t)
+                else:
+                    sin_zona.append(t)
+            grupos = [(z.nombre, por_zona[z])
+                      for z in sorted(por_zona, key=lambda z: (z.pk not in propias, z.nombre))]
+            grupos.append(('Sin zona', sin_zona))
+        self.widget.zonas = {t.pk: ' '.join(str(z.pk) for z in t.zonas.all()) for t in tecnicos}
+        self.choices = [('', self.empty_label)] + [
+            (titulo, [(t.pk, self.label_from_instance(t)) for t in lista]) for titulo, lista in grupos if lista
+        ]
 
 
 def reglas_frecuencia():
@@ -74,7 +140,7 @@ def reglas_frecuencia():
 
 class PlanForm(forms.ModelForm):
     """Alta / edición de un plan recurrente por el coordinador."""
-    equipo = EquipoField(label='Equipo', widget=forms.Select(attrs={'class': 'form-select'}))
+    equipo = EquipoField(label='Equipo', widget=EquipoSelect(attrs={'class': 'form-select'}))
     tecnico = TecnicoField(label='Técnico')
 
     class Meta:
@@ -92,14 +158,18 @@ class PlanForm(forms.ModelForm):
         }
         labels = {'fecha_inicio': 'Primera fecha', 'tolerancia_dias': 'Tolerancia (días)'}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             # El equipo no se cambia en un plan existente (el historial quedaría mezclado).
             del self.fields['equipo']
+            zona = self.instance.tienda.zona
         else:
             del self.fields['activo']
             self.fields['fecha_inicio'].initial = timezone.localdate()
+            self.fields['equipo'].preparar(usuario)
+            zona = self.fields['equipo'].widget.zonas.get(self['equipo'].value())
+        self.fields['tecnico'].agrupar(usuario, zona)
 
     def clean_equipo(self):
         equipo = self.cleaned_data['equipo']
@@ -178,9 +248,12 @@ class ProgramacionMasivaForm(forms.Form):
         widget=forms.NumberInput(attrs={'class': 'form-control'}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['fecha_inicio'].initial = timezone.localdate()
+        self.fields['zona'].queryset = limitar_a_zonas(self.fields['zona'].queryset, usuario, 'pk')
+        self.fields['tienda'].queryset = limitar_a_zonas(self.fields['tienda'].queryset, usuario, 'zona_id')
+        self.fields['tecnico'].agrupar(usuario)
 
     def clean_frecuencia(self):
         valor = self.cleaned_data['frecuencia']
@@ -188,7 +261,7 @@ class ProgramacionMasivaForm(forms.Form):
 
 
 class OrdenPuntualForm(forms.Form):
-    equipo = EquipoField(label='Equipo', widget=forms.Select(attrs={'class': 'form-select'}))
+    equipo = EquipoField(label='Equipo', widget=EquipoSelect(attrs={'class': 'form-select'}))
     fecha = forms.DateField(label='Fecha', widget=FECHA_WIDGET)
     tecnico = TecnicoField(label='Técnico')
     tolerancia_dias = forms.IntegerField(
@@ -199,6 +272,11 @@ class OrdenPuntualForm(forms.Form):
         label='Notas', required=False, max_length=300,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: revisión previa a temporada alta'}),
     )
+
+    def __init__(self, *args, usuario, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['equipo'].preparar(usuario)
+        self.fields['tecnico'].agrupar(usuario, self.fields['equipo'].widget.zonas.get(self['equipo'].value()))
 
     def clean_fecha(self):
         fecha = self.cleaned_data['fecha']
@@ -222,6 +300,10 @@ class AsignarTecnicoForm(forms.Form):
         label='Motivo del cambio', required=False, max_length=200,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: incapacidad, cambio de ruta'}),
     )
+
+    def __init__(self, *args, usuario, zona, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tecnico'].agrupar(usuario, zona)
 
 
 class CancelarForm(forms.Form):

@@ -3,6 +3,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from users.mixins import TecnicoRequiredMixin
 from users.models import Rol
+from users.zonas import zona_visible
 from django.views import View
 from django.utils import timezone
 from django.http import JsonResponse, HttpResponse
@@ -440,8 +441,12 @@ def link_callback(uri, rel):
 
 
 def _verificar_acceso_reporte(user, registro):
-    """Coordinadores y jefes ven todos los reportes; técnicos solo los propios."""
+    """Jefe y coordinadores ven los reportes de sus zonas (otra zona = 404);
+    técnicos, solo los propios, sean de la zona que sean."""
     if getattr(user, 'is_gestion', False) or user.is_superuser:
+        equipo = getattr(registro, 'rack', None) or registro.planta
+        if not zona_visible(user, equipo.tienda.zona_id):
+            raise Http404
         return
     if registro.tecnico_id != user.id:
         raise PermissionDenied

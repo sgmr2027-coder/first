@@ -1,0 +1,33 @@
+{# Al elegir el equipo, pone primero los técnicos de la zona de su tienda. Todos siguen disponibles. #}
+<script>
+  (function () {
+    const equipo = document.querySelector('select[name=equipo]');
+    const tecnico = document.querySelector('select[name=tecnico]');
+    if (!equipo || !tecnico) return;
+    const original = tecnico.innerHTML;
+    const opciones = Array.from(tecnico.querySelectorAll('option')).filter(function (o) { return o.value; });
+    function ordenar() {
+      const elegido = tecnico.value;
+      const tienda = equipo.selectedOptions[0];
+      const zona = tienda && tienda.dataset.zona;
+      tecnico.innerHTML = original;
+      if (zona) {
+        const vacia = tecnico.querySelector('option[value=""]');
+        tecnico.innerHTML = '';
+        if (vacia) tecnico.appendChild(vacia);
+        const deZona = function (o) { return (o.dataset.zona || '').split(' ').indexOf(zona) !== -1; };
+        [[tienda.dataset.zonaNombre + ' (zona de la tienda)', opciones.filter(deZona)],
+         ['Otras zonas', opciones.filter(function (o) { return !deZona(o); })]].forEach(function (grupo) {
+          if (!grupo[1].length) return;
+          const g = document.createElement('optgroup');
+          g.label = grupo[0];
+          grupo[1].forEach(function (o) { g.appendChild(o.cloneNode(true)); });
+          tecnico.appendChild(g);
+        });
+      }
+      tecnico.value = elegido;
+    }
+    equipo.addEventListener('change', ordenar);
+    ordenar();
+  })();
+</script>

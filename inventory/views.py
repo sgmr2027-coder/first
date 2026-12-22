@@ -33,10 +33,11 @@ from django.shortcuts import redirect, render  # noqa: E402
 from django.views import View  # noqa: E402
 
 from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
+from users.zonas import limitar_a_zonas, zona_visible  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import (  # noqa: E402
-    MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo, leer_compresores,
+    EN_OTRA_ZONA, MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo, leer_compresores,
 )
 from .models import Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
 
@@ -58,7 +59,7 @@ class EquiposView(LoginRequiredMixin, View):
                             ('planta', PlantaElectrica.objects.all())):
             if tipo and tipo != clave:
                 continue
-            qs = base.filter(activo=True).select_related('tienda__zona', 'registrado_por')
+            qs = limitar_a_zonas(base.filter(activo=True), request.user).select_related('tienda__zona', 'registrado_por')
             if tienda.isdigit():
                 qs = qs.filter(tienda_id=tienda)
             if q:
@@ -74,7 +75,8 @@ class EquiposView(LoginRequiredMixin, View):
         filtros.pop('page', None)
         return render(request, 'inventory/equipos.html', {
             'pagina': pagina, 'q': q, 'f_tipo': tipo, 'f_tienda': tienda,
-            'tiendas': Tienda.objects.order_by('nombre'), 'query_filtros': filtros.urlencode(),
+            'tiendas': limitar_a_zonas(Tienda.objects.order_by('nombre'), request.user, 'zona_id'),
+            'query_filtros': filtros.urlencode(),
         })
 
 
@@ -95,19 +97,19 @@ class RegistrarEquipoView(GestionRequiredMixin, View):
         if tipo not in FORMS:
             return render(request, 'inventory/registrar_equipo.html', {'tipo': None})
         initial = {'tienda': request.GET.get('tienda')} if request.GET.get('tienda', '').isdigit() else {}
-        return self._render(request, tipo, FORMS[tipo](initial=initial))
+        return self._render(request, tipo, FORMS[tipo](initial=initial, usuario=request.user))
 
     def post(self, request):
         tipo = request.POST.get('tipo')
         if tipo not in FORMS:
             return redirect('inventory:registrar')
-        form = FORMS[tipo](request.POST)
+        form = FORMS[tipo](request.POST, usuario=request.user)
         valido = form.is_valid()
         compresores, errores = [], []
         if tipo == 'rack':
             media = form.cleaned_data.get('compresores_media') if valido else _entero(request.POST.get('compresores_media'))
             baja = form.cleaned_data.get('compresores_baja') if valido else _entero(request.POST.get('compresores_baja'))
-            compresores, errores = leer_compresores(request.POST, media, baja)
+            compresores, errores = leer_compresores(request.POST, media, baja, request.user)
         elif tipo == 'unidad':
             compresores = form.compresores  # sus errores ya quedan en el formulario
         if not valido or errores:
@@ -139,12 +141,17 @@ class VerificarCodigoView(LoginRequiredMixin, View):
 
     def get(self, request):
         valor = norm.texto(request.GET.get('id_qr'))
+        # La búsqueda es en todas las zonas (no se puede repetir un código); los datos, no.
         existente = buscar_por_qr(valor) if valor else None
+        mensaje = ''
+        if existente and not zona_visible(request.user, existente.tienda.zona_id):
+            mensaje = EN_OTRA_ZONA.capitalize()
+        elif existente:
+            mensaje = f'Ya registrado: {describir_tipo(existente)} {existente.id_qr} en {existente.tienda.nombre}'
         return JsonResponse({
             'normalizado': valor,
             'disponible': bool(valor) and existente is None,
-            'mensaje': (f'Ya registrado: {describir_tipo(existente)} '
-                        f'{existente.id_qr} en {existente.tienda.nombre}') if existente else '',
+            'mensaje': mensaje,
         })
 
 
@@ -155,7 +162,8 @@ class MarcasView(ProgramadorRequiredMixin, View):
         marcas = Marca.objects.all()
         usos = {}
         for modelo in (Rack, PlantaElectrica):  # conteo agrupado en la base de datos
-            for fila in modelo.objects.exclude(marca='').values('marca').annotate(n=Count('id')):
+            visibles = limitar_a_zonas(modelo.objects.exclude(marca=''), request.user)
+            for fila in visibles.values('marca').annotate(n=Count('id')).order_by():
                 usos[fila['marca']] = usos.get(fila['marca'], 0) + fila['n']
         for m in marcas:
             m.equipos = usos.get(m.nombre, 0)

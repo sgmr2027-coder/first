@@ -3,10 +3,12 @@ from datetime import datetime, timedelta
 
 from django import forms
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from inventory.models import Tienda
 from planning.models import OrdenPreventiva, formatear_ticket
+from users.zonas import limitar_a_zonas
 
 from .models import Estado, TipoRegistro, TipoTicket, Transporte
 from .services import paradas_del_dia
@@ -54,6 +56,11 @@ class TransporteForm(forms.Form):
                 'motivo': instancia.motivo, 'valor': instancia.valor_reportado,
             }
         super().__init__(*args, **kwargs)
+        # Coordinador con zonas: solo sus tiendas (más la que ya tenía el registro que corrige).
+        tiendas = limitar_a_zonas(Tienda.objects.all(), usuario, 'zona_id')
+        if instancia is not None:
+            tiendas = Tienda.objects.filter(Q(pk__in=tiendas) | Q(pk=instancia.tienda_id))
+        self.fields['tienda'].queryset = tiendas.order_by('nombre')
         self.fields['tienda'].label_from_instance = lambda t: f'{t.nombre} · {t.codigo}' if t.codigo else t.nombre
         hoy = timezone.localdate()
         self.fecha_minima = hoy - timedelta(days=settings.TRANSPORTES_DIAS_ATRAS)
@@ -115,7 +122,7 @@ class TransporteForm(forms.Form):
             cd['numero_ticket'] = numero
             cd['orden'] = None
             if tipo_ticket == TipoTicket.MPT:
-                orden = OrdenPreventiva.objects.filter(ticket=numero).first()
+                orden = limitar_a_zonas(OrdenPreventiva.objects.filter(ticket=numero), self.usuario).first()
                 if not orden:
                     self.add_error('numero_ticket', f'No existe el preventivo {numero} en SIGMA.')
                 cd['orden'] = orden

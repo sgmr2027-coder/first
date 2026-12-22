@@ -1,6 +1,8 @@
 """Registro de equipos por cualquier usuario, con datos estandarizados y sin duplicados."""
 from django import forms
 
+from users.zonas import limitar_a_zonas, zona_visible
+
 from . import normalizacion as norm
 from .models import Compresor, Marca, PlantaElectrica, Rack, Tienda, TipoEquipoMarca
 
@@ -28,9 +30,20 @@ def describir_tipo(equipo):
     return equipo.nombre_tipo if isinstance(equipo, Rack) else 'Planta'
 
 
+# Lo único que se le dice a un coordinador sobre un equipo de una zona que no ve.
+EN_OTRA_ZONA = 'ya está registrado en otra zona'
+
+
 def _describir(equipo):
     tipo = describir_tipo(equipo)
     return f'{tipo} {equipo.id_qr} en {equipo.tienda.nombre}'
+
+
+def _duplicado(usuario, equipo, asunto, detalle):
+    """Mensaje de duplicado: sin datos de la tienda si es de una zona que no ve."""
+    if not zona_visible(usuario, equipo.tienda.zona_id):
+        return f'{asunto} {EN_OTRA_ZONA}.'
+    return detalle
 
 
 class EquipoBaseForm(forms.ModelForm):
@@ -46,8 +59,10 @@ class EquipoBaseForm(forms.ModelForm):
     marca = forms.ChoiceField(label='Marca', widget=forms.Select(attrs={'class': 'form-select'}),
                               error_messages={'required': 'Selecciona la marca.'})
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, usuario, **kwargs):
         super().__init__(*args, **kwargs)
+        self.usuario = usuario
+        self.fields['tienda'].queryset = limitar_a_zonas(self.fields['tienda'].queryset, usuario, 'zona_id')
         self.fields['marca'].choices = [('', '— Seleccionar marca —')] + [
             (m.nombre, m.nombre) for m in Marca.para(self.tipo)
         ]
@@ -72,7 +87,9 @@ class EquipoBaseForm(forms.ModelForm):
             raise forms.ValidationError('Escribe el código del equipo.')
         existente = buscar_por_qr(valor)
         if existente:
-            raise forms.ValidationError(f'Ese código ya está registrado: {_describir(existente)}.')
+            raise forms.ValidationError(_duplicado(
+                self.usuario, existente, 'Ese código',
+                f'Ese código ya está registrado: {_describir(existente)}.'))
         return valor
 
     def clean_modelo(self):
@@ -93,7 +110,9 @@ class EquipoBaseForm(forms.ModelForm):
             otro = (modelo_cls.objects.filter(marca=marca, clave_serie=norm.clave(serie))
                     .select_related('tienda').first())
             if otro:
-                self.add_error('serie', f'Ya existe un equipo {marca} con el serial {otro.serie}: {_describir(otro)}.')
+                self.add_error('serie', _duplicado(
+                    self.usuario, otro, 'Ese serial',
+                    f'Ya existe un equipo {marca} con el serial {otro.serie}: {_describir(otro)}.'))
         # Sin serial: misma tienda + marca + modelo + ubicación se considera duplicado.
         tienda, modelo = datos.get('tienda'), datos.get('modelo')
         if tienda and marca and modelo and not serie:
@@ -201,7 +220,7 @@ class UnidadForm(EquipoBaseForm):
             self.instance.compresores_media, self.instance.compresores_baja = media, 1 - media
             self.compresores, errores = leer_compresores(
                 {'comp-1-modelo': datos.get('compresor_modelo'), 'comp-1-serie': datos.get('compresor_serie')},
-                media, 1 - media,
+                media, 1 - media, usuario=self.usuario,
             )
             for error in errores:
                 self.add_error('compresor_serie', error)
@@ -233,7 +252,7 @@ class PlantaForm(EquipoBaseForm):
         return valor
 
 
-def leer_compresores(data, media, baja):
+def leer_compresores(data, media, baja, usuario):
     """Filas de compresores enviadas por el formulario (comp-N-modelo / comp-N-serie).
     Devuelve (lista de dicts, errores). Los seriales no se pueden repetir."""
     filas, errores, vistos = [], [], {}
@@ -251,8 +270,10 @@ def leer_compresores(data, media, baja):
                 otro = Compresor.objects.filter(clave_serie=k).select_related('rack__tienda').first()
                 if otro:
                     dueno = 'de la unidad 1 a 1' if otro.rack.es_unidad else 'del rack'
-                    errores.append(f'El serial {serie} (C{n}) ya está registrado en el compresor C{otro.numero} '
-                                   f'{dueno} {otro.rack.id_qr} ({otro.rack.tienda.nombre}).')
+                    errores.append(_duplicado(
+                        usuario, otro.rack, f'El serial {serie} (C{n})',
+                        f'El serial {serie} (C{n}) ya está registrado en el compresor C{otro.numero} '
+                        f'{dueno} {otro.rack.id_qr} ({otro.rack.tienda.nombre}).'))
         filas.append({'numero': n, 'temperatura': temperatura, 'modelo': modelo, 'serie': serie})
     return filas, errores
 

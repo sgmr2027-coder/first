@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_zonas
 
 app_name = 'inventory'
 urlpatterns = [
@@ -8,4 +8,5 @@ urlpatterns = [
     path('equipos/registrar/', views.RegistrarEquipoView.as_view(), name='registrar'),
     path('equipos/verificar-codigo/', views.VerificarCodigoView.as_view(), name='verificar_codigo'),
     path('equipos/marcas/', views.MarcasView.as_view(), name='marcas'),
+    path('zonas/', views_zonas.ZonasView.as_view(), name='zonas'),
 ]

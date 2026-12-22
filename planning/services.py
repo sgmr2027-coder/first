@@ -18,10 +18,12 @@ from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack
 from operations.models import TipoActividad
+from users.zonas import limitar_a_zonas, zonas_visibles
 
 from .models import (
     ESTADOS_ABIERTOS,
@@ -349,10 +351,13 @@ def _dias_habiles(desde, cantidad):
     return dias
 
 
-def equipos_sin_plan(tipo='todos', zona=None, tienda=None):
-    """Equipos activos sin plan activo, filtrados por zona/tienda."""
+def equipos_sin_plan(tipo='todos', zona=None, tienda=None, usuario=None):
+    """Equipos activos sin plan activo, filtrados por zona/tienda. Con `usuario`,
+    solo los de las zonas que puede ver."""
     def filtrar(qs):
         qs = qs.filter(activo=True).exclude(planes__activo=True).select_related('tienda')
+        if usuario is not None:
+            qs = limitar_a_zonas(qs, usuario)
         if zona:
             qs = qs.filter(tienda__zona=zona)
         if tienda:
@@ -501,6 +506,40 @@ def cambiar_tecnico_plan(plan, tecnico, usuario=None, hoy=None):
             asignar_tecnico(orden, tecnico, usuario, motivo='Cambio de técnico del plan')
             n += 1
     return n
+
+
+def avisos_carga_externa(pares, usuario):
+    """Avisos (no bloquean) cuando un técnico ya tiene preventivos en zonas que el
+    coordinador no ve. `pares` = {(tecnico_id, fecha)}. No revela dónde ni cuáles."""
+    ids = zonas_visibles(usuario)
+    pares = {(t, f) for t, f in pares if t}
+    if ids is None or not pares:
+        return []
+    filas = (OrdenPreventiva.objects
+             .filter(tecnico_id__in={t for t, _ in pares}, fecha_programada__in={f for _, f in pares})
+             .exclude(estado=EstadoOrden.CANCELADA)
+             .exclude(tienda__zona_id__in=ids)
+             .values('tecnico_id', 'fecha_programada', 'tecnico__first_name', 'tecnico__last_name',
+                     'tecnico__nombre_completo', 'tecnico__username')
+             .annotate(n=Count('id'))
+             .order_by('tecnico_id', 'fecha_programada'))
+    carga = {}  # técnico → [nombre, preventivos, días]
+    for f in filas:
+        if (f['tecnico_id'], f['fecha_programada']) not in pares:
+            continue
+        nombre = (f'{f["tecnico__first_name"]} {f["tecnico__last_name"]}'.strip()
+                  or f['tecnico__nombre_completo'] or f['tecnico__username'])
+        fila = carga.setdefault(f['tecnico_id'], [nombre, 0, 0])
+        fila[1] += f['n']
+        fila[2] += 1
+    avisos = []
+    for tecnico_id, (nombre, total, dias) in carga.items():
+        cuantos = f'{total} preventivo{"s" if total != 1 else ""}'
+        if sum(1 for t, _ in pares if t == tecnico_id) == 1:
+            avisos.append(f'{nombre} ya tiene {cuantos} ese día.')
+        else:
+            avisos.append(f'{nombre} ya tiene {cuantos} en {dias} de los días programados.')
+    return avisos
 
 
 # ─────────────────────────────────────────────────────────────────────────────

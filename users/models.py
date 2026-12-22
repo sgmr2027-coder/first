@@ -26,6 +26,12 @@ class Tecnico(AbstractUser):
     rol = models.CharField(max_length=30, choices=Rol.choices, default=Rol.TECNICO)
     activo = models.BooleanField(default=True)
     nombre_completo = models.CharField(max_length=200, blank=True)
+    # En coordinadores LIMITA lo que ven (users/zonas.py); en técnicos solo ORIENTA.
+    zonas = models.ManyToManyField(
+        'inventory.Zona', blank=True, related_name='usuarios', verbose_name='Zonas',
+        help_text='Coordinador: solo ve las tiendas de estas zonas (sin zonas, ve todas). '
+                  'Técnico: su zona habitual; puede trabajar en cualquiera.',
+    )
 
     class Meta:
         verbose_name = 'Usuario'

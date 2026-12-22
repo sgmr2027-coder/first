@@ -35,10 +35,11 @@ class TecnicoAdmin(BaseUserAdmin):
     form = TecnicoChangeForm
     add_form = TecnicoCreationForm
     list_display = ('username', 'nombre', 'rol', 'activo', 'is_staff')
-    list_filter = ('rol', 'activo')
+    list_filter = ('rol', 'activo', 'zonas')
     search_fields = ('username', 'first_name', 'last_name', 'nombre_completo')
+    filter_horizontal = BaseUserAdmin.filter_horizontal + ('zonas',)
     fieldsets = BaseUserAdmin.fieldsets + (
-        ('SIGMA', {'fields': ('rol', 'activo', 'nombre_completo')}),
+        ('SIGMA', {'fields': ('rol', 'activo', 'nombre_completo', 'zonas')}),
     )
     add_fieldsets = (
         (None, {'classes': ('wide',), 'fields': ('username', 'first_name', 'last_name', 'password1', 'password2')}),

@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}Zonas — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-xl-10">
+    <h1 class="h4 fw-bold mb-1">Zonas</h1>
+    <p class="text-muted small">El coordinador ve y programa las tiendas de sus zonas; sin zona, ve todas. La zona del técnico
+      solo ordena las listas: puede trabajar en cualquiera.</p>
+
+    {% if sin_zona_propia %}
+    <div class="alert alert-info small">No tienes zona asignada: ves todas. Las zonas las asignan el jefe o el coordinador transversal.</div>
+    {% endif %}
+
+    {% if previa %}
+    <div class="card border-primary mb-3" id="previa">
+      <div class="card-body text-break">
+        <h2 class="h6 fw-bold">Vista previa: {{ previa.zona.nombre }}</h2>
+        <p class="small mb-2">Todavía no se ha guardado nada.</p>
+
+        <h3 class="h6 small fw-bold mb-1">Encontradas ({{ previa.encontradas|length }})</h3>
+        <ul class="small">
+          {% for t in previa.encontradas %}<li>{{ t.nombre }}{% if t.codigo %} · {{ t.codigo }}{% endif %}{% if t.zona_id == previa.zona.pk %} <span class="text-muted">(ya está en esta zona)</span>{% endif %}</li>
+          {% empty %}<li class="text-muted">Ninguna.</li>{% endfor %}
+        </ul>
+        {% if previa.cambian %}
+        <h3 class="h6 small fw-bold mb-1 text-warning-emphasis">Cambiarían de zona ({{ previa.cambian|length }})</h3>
+        <ul class="small">
+          {% for t in previa.cambian %}<li>{{ t.nombre }}: {{ t.zona.nombre }} → {{ previa.zona.nombre }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% if previa.no_encontradas %}
+        <h3 class="h6 small fw-bold mb-1 text-danger">No encontradas ({{ previa.no_encontradas|length }})</h3>
+        <ul class="small">
+          {% for linea in previa.no_encontradas %}<li>{{ linea }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% if previa.ambiguas %}
+        <h3 class="h6 small fw-bold mb-1 text-danger">Ambiguas ({{ previa.ambiguas|length }})</h3>
+        <ul class="small">
+          {% for a in previa.ambiguas %}<li>{{ a.linea }}: {% for t in a.tiendas %}{{ t.nombre }}{% if t.codigo %} ({{ t.codigo }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}. No se asigna; usa el código.</li>{% endfor %}
+        </ul>
+        {% endif %}
+
+        <form method="post" class="d-flex flex-wrap gap-2">
+          {% csrf_token %}
+          <input type="hidden" name="accion" value="tiendas_guardar">
+          <input type="hidden" name="zona" value="{{ previa.zona.pk }}">
+          <textarea name="lista" class="d-none" aria-hidden="true">{{ previa.texto }}</textarea>
+          <button class="btn btn-primary btn-sm" {% if not previa.por_asignar %}disabled{% endif %}>Asignar {{ previa.por_asignar|length }} tienda(s)</button>
+          <a class="btn btn-light btn-sm" href="{% url 'inventory:zonas' %}">Descartar</a>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="row g-3 mb-3">
+      {% for z in zonas %}
+      <div class="col-12 col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body small text-break">
+            <div class="d-flex justify-content-between gap-2">
+              <h2 class="h6 fw-bold mb-1">{{ z.nombre }}{% if not z.activo %} <span class="badge text-bg-secondary">inactiva</span>{% endif %}</h2>
+              <span class="badge text-bg-light border align-self-start">{{ z.n_tiendas }} tienda{{ z.n_tiendas|pluralize }}</span>
+            </div>
+            <div><span class="text-muted">Coordinadores:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+            <div><span class="text-muted">Técnicos:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12 text-muted small">Todavía no hay zonas.</div>
+      {% endfor %}
+    </div>
+
+    {% if es_admin %}
+    <form method="post" class="card border-0 shadow-sm mb-3">
+      {% csrf_token %}<input type="hidden" name="accion" value="crear_zona">
+      <div class="card-body row g-2 align-items-end">
+        <h2 class="h6 fw-bold mb-0">Nueva zona</h2>
+        <div class="col-12 col-md-4"><label class="form-label small" for="zona-nombre">Nombre</label>
+          <input class="form-control" id="zona-nombre" name="nombre" maxlength="100" required></div>
+        <div class="col-12 col-md-6"><label class="form-label small" for="zona-desc">Descripción (opcional)</label>
+          <input class="form-control" id="zona-desc" name="descripcion" maxlength="255"></div>
+        <div class="col-12 col-md-2 d-grid"><button class="btn btn-primary">Crear</button></div>
+      </div>
+    </form>
+
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Coordinadores</h2>
+        <ul class="list-group list-group-flush">
+          {% for c in coordinadores %}
+          <li class="list-group-item px-0">
+            <form method="post">
+              {% csrf_token %}<input type="hidden" name="accion" value="coordinador"><input type="hidden" name="usuario" value="{{ c.pk }}">
+              <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+                <span class="fw-semibold text-break">{{ c }}</span>
+                {% if not c.zonas.all %}<span class="badge text-bg-warning">Sin zona: ve todas</span>{% endif %}
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-3 small">
+                {% for z in opciones_zona %}
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.nombre }}</label>
+                {% endfor %}
+                <button class="btn btn-sm btn-outline-primary ms-auto">Guardar</button>
+              </div>
+            </form>
+          </li>
+          {% empty %}
+          <li class="list-group-item px-0 text-muted small">No hay coordinadores activos.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if tecnicos_editables %}
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Técnicos</h2>
+        <ul class="list-group list-group-flush">
+          {% for t in tecnicos_editables %}
+          <li class="list-group-item px-0">
+            <form method="post" class="row g-2 align-items-center">
+              {% csrf_token %}<input type="hidden" name="accion" value="tecnico"><input type="hidden" name="usuario" value="{{ t.pk }}">
+              <label class="col-12 col-md-5 fw-semibold text-break" for="tec-{{ t.pk }}">{{ t }}</label>
+              <div class="col-8 col-md-5">
+                <select class="form-select form-select-sm" name="zona" id="tec-{{ t.pk }}">
+                  <option value="">Sin zona</option>
+                  {% for z in opciones_zona %}<option value="{{ z.pk }}" {% if z in t.zonas.all %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-4 col-md-2 d-grid"><button class="btn btn-sm btn-outline-primary">Guardar</button></div>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if es_admin %}
+    <form method="post" class="card border-0 shadow-sm mb-3">
+      {% csrf_token %}<input type="hidden" name="accion" value="tiendas_previa">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Asignar tiendas a una zona</h2>
+        <label class="form-label small" for="zona-tiendas">Zona</label>
+        <select class="form-select mb-2" id="zona-tiendas" name="zona" required>
+          <option value="">— Seleccionar zona —</option>
+          {% for z in opciones_zona %}<option value="{{ z.pk }}">{{ z.nombre }}</option>{% endfor %}
+        </select>
+        <label class="form-label small" for="lista-tiendas">Códigos o nombres, uno por línea</label>
+        <textarea class="form-control mb-2" id="lista-tiendas" name="lista" rows="6" required></textarea>
+        <button class="btn btn-primary btn-sm">Ver vista previa</button>
+        {% if tiendas_sin_zona %}
+        <details class="small mt-3"><summary>{{ tiendas_sin_zona|length }} tienda(s) sin zona (un coordinador con zona no las ve)</summary>
+          <ul class="mb-0 mt-1">{% for t in tiendas_sin_zona %}<li>{{ t.nombre }}{% if t.codigo %} · {{ t.codigo }}{% endif %}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

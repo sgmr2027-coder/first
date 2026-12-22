@@ -9,8 +9,10 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
+from planning.models import OrdenPreventiva
 from users.mixins import RolRequiredMixin
 from users.models import Rol
+from users.zonas import limitar_a_zonas, zona_visible
 
 from . import services
 from .acceso import disponible
@@ -128,7 +130,8 @@ class BandejaView(ModuloMixin, View):
         revisa = tipos_que_revisa(user)
         estado = request.GET.get('estado', Estado.PENDIENTE if revisa else Estado.APROBADO)
         tipo = request.GET.get('tipo', '')
-        qs = Transporte.objects.filter(tipo__in=tipos).select_related('usuario', 'tienda', 'revisado_por')
+        visibles = limitar_a_zonas(Transporte.objects.filter(tipo__in=tipos), user)
+        qs = visibles.select_related('usuario', 'tienda', 'revisado_por')
         if estado in Estado.values:
             qs = qs.filter(estado=estado)
         if tipo in tipos:
@@ -143,9 +146,9 @@ class BandejaView(ModuloMixin, View):
         if usuario.isdigit():
             qs = qs.filter(usuario_id=usuario)
         registros = list(qs.order_by('fecha', 'usuario__first_name', 'hora', 'id')[:500])
-        pendientes = (Transporte.objects.filter(tipo__in=revisa, estado=Estado.PENDIENTE)
+        pendientes = (visibles.filter(tipo__in=revisa, estado=Estado.PENDIENTE)
                       .exclude(usuario=user).count()) if revisa else 0
-        ids = Transporte.objects.filter(tipo__in=tipos).values('usuario_id').distinct()
+        ids = visibles.values('usuario_id').distinct()
         usuarios = sorted(get_user_model().objects.filter(pk__in=ids), key=lambda u: u.nombre_visible.lower())
         return render(request, 'transportes/bandeja.html', {
             'registros': registros, 'total': sum(t.valor_final for t in registros),
@@ -162,16 +165,24 @@ class DetalleView(ModuloMixin, View):
         t = get_object_or_404(Transporte.objects.select_related('usuario', 'tienda', 'orden', 'revisado_por'), pk=pk)
         if not puede_ver(request.user, t):
             raise PermissionDenied
+        # Lo ajeno en una tienda de otra zona no existe para un coordinador limitado.
+        if t.usuario_id != request.user.pk and not zona_visible(request.user, t.tienda.zona_id):
+            raise Http404
         return t
 
     def _render(self, request, t, error=''):
         user = request.user
         ctx = {'t': t, 'puede_revisar': t.puede_revisar(user), 'puede_corregir': t.puede_corregir(user),
-               'error': error, 'es_parada': t.tipo == TipoRegistro.PARADA}
+               'error': error, 'es_parada': t.tipo == TipoRegistro.PARADA,
+               'ver_orden': bool(t.orden_id) and limitar_a_zonas(
+                   OrdenPreventiva.objects.filter(pk=t.orden_id), user).exists()}
         if user.rol in VEN_AUDITORIA:  # el técnico nunca recibe la línea de tiempo
             ctx['eventos'] = t.eventos.select_related('usuario')
         if t.tipo == TipoRegistro.PARADA:
-            ctx['ruta'] = services.paradas_del_dia(t.usuario, t.fecha).select_related('tienda')
+            ruta = list(services.paradas_del_dia(t.usuario, t.fecha).select_related('tienda'))
+            for p in ruta:  # las paradas de otras zonas se cuentan, pero sin sus datos
+                p.oculta = p.usuario_id != user.pk and not zona_visible(user, p.tienda.zona_id)
+            ctx['ruta'] = ruta
         return render(request, 'transportes/detalle.html', ctx)
 
     def get(self, request, pk):

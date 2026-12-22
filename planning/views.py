@@ -9,11 +9,12 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q, Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
 from django.urls import reverse
 
-from inventory.models import Zona
+from inventory.models import PlantaElectrica, Rack, Zona
 from users.mixins import (
     FrecuenciasRequiredMixin,
     GestionRequiredMixin,
@@ -21,6 +22,7 @@ from users.mixins import (
     TecnicoRequiredMixin,
 )
 from users.models import Rol
+from users.zonas import limitar_a_zonas, zonas_visibles
 
 from . import services
 from .forms import (
@@ -65,6 +67,33 @@ def _mes_relativo(anio, mes, delta):
     return total // 12, total % 12 + 1
 
 
+# Ruta hasta la zona: las órdenes guardan su tienda; los planes, por el equipo.
+ZONA_PLAN = ('rack__tienda__zona_id', 'planta__tienda__zona_id')
+
+
+def _ordenes(usuario):
+    """Órdenes de las zonas que ve el usuario (otra zona = 404)."""
+    return limitar_a_zonas(OrdenPreventiva.objects.all(), usuario)
+
+
+def _planes(usuario):
+    return limitar_a_zonas(PlanMantenimiento.objects.all(), usuario, ZONA_PLAN)
+
+
+def _zonas(usuario):
+    return limitar_a_zonas(Zona.objects.filter(activo=True), usuario, 'pk')
+
+
+def _avisar_carga(request, pares):
+    for aviso in services.avisos_carga_externa(pares, request.user):
+        messages.warning(request, aviso)
+
+
+def _pares(ordenes):
+    """{(técnico, fecha)} de las órdenes abiertas y vigentes."""
+    return set(ordenes.abiertas().filter(reemplazada=False).values_list('tecnico_id', 'fecha_programada').order_by())
+
+
 # Valor del filtro «tipo» en la URL → tipo de equipo.
 TIPOS_FILTRO = {'racks': TipoEquipo.RACK, 'unidades': TipoEquipo.UNIDAD, 'plantas': TipoEquipo.PLANTA}
 
@@ -94,7 +123,7 @@ class CalendarioView(GestionRequiredMixin, View):
         if buscar:
             if buscar.isdigit():
                 buscar = f'MP-T{int(buscar):06d}'
-            orden = OrdenPreventiva.objects.filter(ticket=buscar).first()
+            orden = _ordenes(request.user).filter(ticket=buscar).first()
             if orden:
                 return redirect('planning:orden', orden_id=orden.pk)
             messages.warning(request, f'No existe el ticket {buscar}.')
@@ -102,7 +131,7 @@ class CalendarioView(GestionRequiredMixin, View):
         semanas = calendar.Calendar(firstweekday=0).monthdatescalendar(anio, mes)
         inicio, fin = semanas[0][0], semanas[-1][-1]
 
-        base = OrdenPreventiva.objects.filter(reemplazada=False).select_related(
+        base = _ordenes(request.user).filter(reemplazada=False).select_related(
             'plan', 'rack', 'planta', 'tienda', 'tecnico'
         )
         base = _filtrar(base, request.GET)
@@ -150,7 +179,7 @@ class CalendarioView(GestionRequiredMixin, View):
             'kpis': kpis,
             'backlog': backlog,
             'tecnicos': get_user_model().objects.filter(rol=Rol.TECNICO, activo=True).order_by('first_name', 'username'),
-            'zonas': Zona.objects.filter(activo=True),
+            'zonas': _zonas(request.user),
             'f_tecnico': request.GET.get('tecnico', ''),
             'f_zona': request.GET.get('zona', ''),
             'f_tipo': request.GET.get('tipo', ''),
@@ -162,13 +191,13 @@ class GenerarProgramacionView(ProgramadorRequiredMixin, View):
     """POST: genera las órdenes de los próximos 90 días para todos los planes."""
 
     def post(self, request):
-        creadas = services.generar_ordenes()
+        creadas = services.generar_ordenes(planes=_planes(request.user).filter(activo=True))
         if creadas:
             messages.success(request, f'Se programaron {creadas} preventivos nuevos para los próximos 90 días.')
         else:
             messages.info(request, 'La programación ya estaba al día: no hubo preventivos nuevos.')
         destino = request.POST.get('next') or ''
-        if not destino.startswith('/'):
+        if not url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}):
             destino = ''
         return redirect(destino or 'planning:calendario')
 
@@ -177,13 +206,15 @@ class OrdenDetalleView(GestionRequiredMixin, View):
     """Detalle de una orden + acciones (reprogramar, reasignar, cancelar)."""
 
     def _contexto(self, orden, **forms):
+        usuario = self.request.user
         return {
             'orden': orden,
             'form_reprogramar': forms.get('form_reprogramar') or ReprogramarForm(initial={'fecha': orden.fecha_programada}),
-            'form_asignar': forms.get('form_asignar') or AsignarTecnicoForm(initial={'tecnico': orden.tecnico_id}),
+            'form_asignar': forms.get('form_asignar') or AsignarTecnicoForm(
+                initial={'tecnico': orden.tecnico_id}, usuario=usuario, zona=orden.tienda.zona),
             'form_cancelar': forms.get('form_cancelar') or CancelarForm(),
             'historial': (
-                OrdenPreventiva.objects
+                _ordenes(usuario)
                 .filter(rack=orden.rack, planta=orden.planta)
                 .exclude(pk=orden.pk)
                 .order_by('-fecha_programada')[:6]
@@ -193,13 +224,13 @@ class OrdenDetalleView(GestionRequiredMixin, View):
 
     def get(self, request, orden_id):
         orden = get_object_or_404(
-            OrdenPreventiva.objects.select_related('plan', 'rack', 'planta', 'tienda', 'tecnico'),
+            _ordenes(request.user).select_related('plan', 'rack', 'planta', 'tienda__zona', 'tecnico'),
             pk=orden_id,
         )
         return render(request, 'planning/orden_detalle.html', self._contexto(orden))
 
     def post(self, request, orden_id):
-        orden = get_object_or_404(OrdenPreventiva.objects.select_related('plan'), pk=orden_id)
+        orden = get_object_or_404(_ordenes(request.user).select_related('plan', 'tienda__zona'), pk=orden_id)
         if not request.user.puede_programar:
             messages.error(request, 'Solo un coordinador puede modificar la programación.')
             return redirect('planning:orden', orden_id=orden.pk)
@@ -212,14 +243,16 @@ class OrdenDetalleView(GestionRequiredMixin, View):
                 if form.is_valid():
                     services.reprogramar(orden, form.cleaned_data['fecha'], form.cleaned_data['motivo'], request.user)
                     messages.success(request, 'Orden reprogramada.')
+                    _avisar_carga(request, {(orden.tecnico_id, orden.fecha_programada)})
                     return redirect('planning:orden', orden_id=orden.pk)
             elif accion == 'asignar':
-                form = AsignarTecnicoForm(request.POST)
+                form = AsignarTecnicoForm(request.POST, usuario=request.user, zona=orden.tienda.zona)
                 forms['form_asignar'] = form
                 if form.is_valid():
                     services.asignar_tecnico(orden, form.cleaned_data['tecnico'], request.user,
                                              motivo=form.cleaned_data['motivo'])
                     messages.success(request, f'Técnico de {orden.ticket}: {form.cleaned_data["tecnico"]}.')
+                    _avisar_carga(request, {(orden.tecnico_id, orden.fecha_programada)})
                     return redirect('planning:orden', orden_id=orden.pk)
             elif accion == 'cancelar':
                 form = CancelarForm(request.POST)
@@ -277,7 +310,7 @@ class PlanesView(GestionRequiredMixin, View):
 
     def get(self, request):
         planes = (
-            PlanMantenimiento.objects
+            _planes(request.user)
             .select_related('rack__tienda__zona', 'planta__tienda__zona', 'tecnico', 'creado_por')
             .annotate(
                 abiertas=Count('ordenes', filter=Q(ordenes__estado__in=[EstadoOrden.PROGRAMADA, EstadoOrden.EN_EJECUCION])),
@@ -297,27 +330,34 @@ class PlanesView(GestionRequiredMixin, View):
         hoy = timezone.localdate()
         planes = planes.prefetch_related(Prefetch(
             'ordenes', to_attr='proximas',
-            queryset=OrdenPreventiva.objects.abiertas().filter(fecha_programada__gte=hoy)
+            queryset=_ordenes(request.user).abiertas().filter(fecha_programada__gte=hoy)
             .order_by('fecha_programada').only('id', 'plan_id', 'ticket', 'fecha_programada'),
         ))
         planes = sorted(planes, key=lambda p: (p.tienda.nombre, p.equipo.id_qr))
         for p in planes:
             p.proxima = p.proximas[0] if p.proximas else None
-        fuera = set(services.planes_fuera_de_regla().values_list('pk', flat=True))
+        fuera = set(limitar_a_zonas(services.planes_fuera_de_regla(), request.user, ZONA_PLAN)
+                    .values_list('pk', flat=True))
         for p in planes:
             p.fuera_de_regla = p.pk in fuera
         return render(request, 'planning/planes.html', {
             'planes': planes,
             'fuera_de_regla': len(fuera),
             'reglas': PoliticaFrecuencia.objects.all(),
-            'sin_plan': services.equipos_sin_plan(),
-            'zonas': Zona.objects.filter(activo=True),
+            'sin_plan': services.equipos_sin_plan(usuario=request.user),
+            'zonas': _zonas(request.user),
             'f_estado': estado, 'f_zona': zona, 'f_tipo': tipo,
         })
 
 
 class PlanFormView(ProgramadorRequiredMixin, View):
     """Crear (plan_id=None) o editar un plan recurrente."""
+
+    def _plan(self, request, plan_id):
+        if not plan_id:
+            return None
+        return get_object_or_404(_planes(request.user).select_related('rack__tienda__zona', 'planta__tienda__zona'),
+                                 pk=plan_id)
 
     def _render(self, request, form, plan):
         return render(request, 'planning/plan_form.html', {
@@ -327,15 +367,15 @@ class PlanFormView(ProgramadorRequiredMixin, View):
         })
 
     def get(self, request, plan_id=None):
-        plan = get_object_or_404(PlanMantenimiento, pk=plan_id) if plan_id else None
+        plan = self._plan(request, plan_id)
         initial = {}
         if not plan and request.GET.get('equipo'):
             initial['equipo'] = request.GET['equipo']
-        return self._render(request, PlanForm(instance=plan, initial=initial), plan)
+        return self._render(request, PlanForm(instance=plan, initial=initial, usuario=request.user), plan)
 
     def post(self, request, plan_id=None):
-        plan = get_object_or_404(PlanMantenimiento, pk=plan_id) if plan_id else None
-        form = PlanForm(request.POST, instance=plan)
+        plan = self._plan(request, plan_id)
+        form = PlanForm(request.POST, instance=plan, usuario=request.user)
         if not form.is_valid():
             return self._render(request, form, plan)
         datos = {k: v for k, v in form.cleaned_data.items() if k != 'equipo'}
@@ -348,6 +388,7 @@ class PlanFormView(ProgramadorRequiredMixin, View):
             primera = plan.ordenes.order_by('fecha_programada').first()
             extra = f' Primer ticket: {primera.ticket} ({primera.fecha_programada:%d/%m/%Y}).' if primera else ''
             messages.success(request, f'Plan creado para {plan.equipo.id_qr}: {creadas} preventivos programados.{extra}')
+            _avisar_carga(request, _pares(plan.ordenes.all()))
             return redirect('planning:planes')
 
         previo = PlanMantenimiento.objects.select_related('tecnico').get(pk=plan.pk)
@@ -376,6 +417,8 @@ class PlanFormView(ProgramadorRequiredMixin, View):
             messages.success(request, f'Técnico cambiado a {nuevo_tecnico}: {n} preventivos reasignados (conservan su ticket).')
         else:
             messages.success(request, 'Plan actualizado.')
+        if tecnico_cambio or ritmo & set(cambios):
+            _avisar_carga(request, _pares(plan.ordenes.all()))
         return redirect('planning:planes')
 
 
@@ -395,18 +438,19 @@ class ProgramacionMasivaView(ProgramadorRequiredMixin, View):
 
     def _render(self, request, form):
         return render(request, 'planning/masiva.html', {
-            'form': form, 'pendientes': len(services.equipos_sin_plan()), 'reglas': PoliticaFrecuencia.objects.all(),
+            'form': form, 'pendientes': len(services.equipos_sin_plan(usuario=request.user)),
+            'reglas': PoliticaFrecuencia.objects.all(),
         })
 
     def get(self, request):
-        return self._render(request, ProgramacionMasivaForm())
+        return self._render(request, ProgramacionMasivaForm(usuario=request.user))
 
     def post(self, request):
-        form = ProgramacionMasivaForm(request.POST)
+        form = ProgramacionMasivaForm(request.POST, usuario=request.user)
         if not form.is_valid():
             return self._render(request, form)
         d = form.cleaned_data
-        equipos = services.equipos_sin_plan(tipo=d['tipo'], zona=d['zona'], tienda=d['tienda'])
+        equipos = services.equipos_sin_plan(tipo=d['tipo'], zona=d['zona'], tienda=d['tienda'], usuario=request.user)
         if not equipos:
             messages.info(request, 'Todos los equipos de esa selección ya tienen un plan activo.')
             return redirect('planning:masiva')
@@ -419,6 +463,12 @@ class ProgramacionMasivaView(ProgramadorRequiredMixin, View):
             form.add_error(None, e)
             return self._render(request, form)
         messages.success(request, f'Programación creada: {planes} planes y {ordenes} preventivos con ticket MP-T.')
+        if zonas_visibles(request.user) is not None:
+            _avisar_carga(request, _pares(OrdenPreventiva.objects.filter(
+                Q(plan__rack_id__in=[e.pk for e in equipos if isinstance(e, Rack)])
+                | Q(plan__planta_id__in=[e.pk for e in equipos if isinstance(e, PlantaElectrica)]),
+                plan__activo=True,
+            )))
         return redirect(f"{reverse('planning:calendario')}?mes={d['fecha_inicio']:%Y-%m}")
 
 
@@ -433,10 +483,11 @@ class OrdenPuntualView(ProgramadorRequiredMixin, View):
                 initial['fecha'] = datetime.strptime(fecha, '%Y-%m-%d').date()
             except ValueError:
                 pass
-        return render(request, 'planning/orden_puntual.html', {'form': OrdenPuntualForm(initial=initial)})
+        return render(request, 'planning/orden_puntual.html', {
+            'form': OrdenPuntualForm(initial=initial, usuario=request.user)})
 
     def post(self, request):
-        form = OrdenPuntualForm(request.POST)
+        form = OrdenPuntualForm(request.POST, usuario=request.user)
         if not form.is_valid():
             return render(request, 'planning/orden_puntual.html', {'form': form})
         d = form.cleaned_data
@@ -445,6 +496,7 @@ class OrdenPuntualView(ProgramadorRequiredMixin, View):
             tecnico=d['tecnico'], tolerancia_dias=d['tolerancia_dias'], notas=d['notas'],
         )
         messages.success(request, f'Preventivo {orden.ticket} programado para el {orden.fecha_programada:%d/%m/%Y}.')
+        _avisar_carga(request, {(orden.tecnico_id, orden.fecha_programada)})
         return redirect('planning:orden', orden_id=orden.pk)
 
 
@@ -508,7 +560,17 @@ class LineaTiempoView(GestionRequiredMixin, View):
     """Todo lo que pasó en la programación: quién, qué, cuándo y sobre qué ticket."""
 
     def get(self, request):
-        qs = EventoProgramacion.objects.select_related('usuario', 'orden__tienda', 'plan').order_by('-momento', '-id')
+        eventos = EventoProgramacion.objects.all()
+        ids = zonas_visibles(request.user)
+        if ids is not None:
+            # Lo de sus zonas, más las reglas de frecuencia (no pertenecen a ninguna).
+            eventos = eventos.filter(
+                Q(orden__tienda__zona_id__in=ids)
+                | Q(orden__isnull=True, plan__rack__tienda__zona_id__in=ids)
+                | Q(orden__isnull=True, plan__planta__tienda__zona_id__in=ids)
+                | Q(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
+            )
+        qs = eventos.select_related('usuario', 'orden__tienda', 'plan').order_by('-momento', '-id')
         f = {k: request.GET.get(k, '').strip() for k in ('tipo', 'usuario', 'ticket', 'desde', 'hasta')}
         if f['tipo'] in TipoEvento.values:
             qs = qs.filter(tipo=f['tipo'])
@@ -530,7 +592,7 @@ class LineaTiempoView(GestionRequiredMixin, View):
         return render(request, 'planning/linea_tiempo.html', {
             'pagina': pagina,
             'tipos': TipoEvento.choices,
-            'usuarios': get_user_model().objects.filter(eventos_programacion__isnull=False).distinct()
+            'usuarios': get_user_model().objects.filter(pk__in=eventos.values('usuario_id'))
                         .order_by('first_name', 'username'),
             'f': f,
             'query_filtros': filtros.urlencode(),
@@ -566,7 +628,7 @@ class CumplimientoView(GestionRequiredMixin, View):
         anio, mes = _parse_mes(request.GET.get('mes'), hoy)
         inicio, fin = _rango_periodo(periodo, anio, mes, hoy)
 
-        base = OrdenPreventiva.objects.filter(reemplazada=False).select_related('tienda__zona', 'tecnico', 'rack', 'planta')
+        base = _ordenes(request.user).filter(reemplazada=False).select_related('tienda__zona', 'tecnico', 'rack', 'planta')
         zona = request.GET.get('zona', '')
         tipo = request.GET.get('tipo', '')
         base = _filtrar(base, {'zona': zona, 'tipo': tipo})
@@ -609,7 +671,7 @@ class CumplimientoView(GestionRequiredMixin, View):
             'mes_actual': f'{anio:04d}-{mes:02d}',
             'mes_anterior': f'{prev_a:04d}-{prev_m:02d}',
             'mes_siguiente': f'{sig_a:04d}-{sig_m:02d}',
-            'zonas': Zona.objects.filter(activo=True),
+            'zonas': _zonas(request.user),
             'f_zona': zona, 'f_tipo': tipo,
             'meta': META_CUMPLIMIENTO,
         })
