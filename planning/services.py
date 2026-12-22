@@ -32,7 +32,9 @@ from .models import (
     OrdenPreventiva,
     PlanMantenimiento,
     PoliticaFrecuencia,
+    TipoEquipo,
     TipoEvento,
+    filtro_tipo,
     reservar_tickets,
     tipo_de,
 )
@@ -135,8 +137,11 @@ def registrar_evento(tipo, usuario=None, orden=None, plan=None, detalle='', dato
 # ─────────────────────────────────────────────────────────────────────────────
 
 def frecuencia_obligatoria(tipo):
-    """Frecuencia exigida para 'rack' o 'planta', o None si el jefe no la ha definido."""
+    """Frecuencia exigida para 'rack', 'unidad' o 'planta', o None si el jefe no la ha definido."""
     return PoliticaFrecuencia.objects.filter(tipo_equipo=tipo).values_list('frecuencia', flat=True).first()
+
+
+_LOS_TIPOS = {'rack': 'los racks', 'unidad': 'las unidades 1 a 1', 'planta': 'las plantas eléctricas'}
 
 
 def validar_frecuencia(equipo, frecuencia):
@@ -144,9 +149,8 @@ def validar_frecuencia(equipo, frecuencia):
     exigida = frecuencia_obligatoria(tipo_de(equipo))
     if exigida and frecuencia != exigida:
         etiqueta = Frecuencia(exigida).label.lower()
-        tipo = 'racks' if tipo_de(equipo) == 'rack' else 'plantas eléctricas'
         raise ValidationError(
-            f'El jefe definió que los {tipo} se programan con frecuencia {etiqueta}. '
+            f'El jefe definió que {_LOS_TIPOS[tipo_de(equipo)]} se programan con frecuencia {etiqueta}. '
             'No se puede programar con otra frecuencia.'
         )
 
@@ -172,8 +176,9 @@ def definir_frecuencia(tipo, frecuencia, usuario, ajustar_planes=False):
         )
     ajustados = 0
     if ajustar_planes:
-        filtro = {'rack__isnull': False} if tipo == 'rack' else {'planta__isnull': False}
-        for plan in PlanMantenimiento.objects.filter(activo=True, **filtro).exclude(frecuencia=frecuencia):
+        planes = (PlanMantenimiento.objects.filter(activo=True, **filtro_tipo(tipo))
+                  .exclude(frecuencia=frecuencia).select_related('rack__tienda', 'planta__tienda', 'tecnico'))
+        for plan in planes:
             antes = plan.frecuencia
             plan.frecuencia = frecuencia
             plan.save(update_fields=['frecuencia'])
@@ -191,10 +196,10 @@ def planes_fuera_de_regla():
     """Planes activos cuya frecuencia no coincide con la regla vigente de su tipo."""
     reglas = dict(PoliticaFrecuencia.objects.values_list('tipo_equipo', 'frecuencia'))
     qs = PlanMantenimiento.objects.none()
-    if 'rack' in reglas:
-        qs = qs | PlanMantenimiento.objects.filter(activo=True, rack__isnull=False).exclude(frecuencia=reglas['rack'])
-    if 'planta' in reglas:
-        qs = qs | PlanMantenimiento.objects.filter(activo=True, planta__isnull=False).exclude(frecuencia=reglas['planta'])
+    for tipo in TipoEquipo.values:
+        if tipo in reglas:
+            qs = qs | (PlanMantenimiento.objects.filter(activo=True, **filtro_tipo(tipo))
+                       .exclude(frecuencia=reglas[tipo]))
     return qs
 
 
@@ -279,7 +284,7 @@ def _guardar_ordenes(nuevas):
     eventos = []
     for k in range(0, len(tickets), 900):
         for o in (OrdenPreventiva.objects.filter(ticket__in=tickets[k:k + 900])
-                  .select_related('tecnico', 'plan')):
+                  .select_related('tecnico', 'plan__rack')):
             eventos.append(EventoProgramacion(
                 tipo=TipoEvento.PROGRAMADA, momento=ahora, usuario_id=o.plan.creado_por_id, orden=o, plan=o.plan,
                 tipo_equipo=tipo_de(o.plan),
@@ -353,9 +358,10 @@ def equipos_sin_plan(tipo='todos', zona=None, tienda=None):
         if tienda:
             qs = qs.filter(tienda=tienda)
         return list(qs.order_by('tienda__nombre', 'id_qr'))
-    racks = filtrar(Rack.objects.all()) if tipo in ('todos', 'racks') else []
+    racks = filtrar(Rack.objects.filter(clase=Rack.Clase.RACK)) if tipo in ('todos', 'racks') else []
+    unidades = filtrar(Rack.objects.filter(clase=Rack.Clase.UNIDAD)) if tipo in ('todos', 'unidades') else []
     plantas = filtrar(PlantaElectrica.objects.all()) if tipo in ('todos', 'plantas') else []
-    return racks + plantas
+    return racks + unidades + plantas
 
 
 @transaction.atomic
@@ -374,8 +380,7 @@ def programacion_masiva(usuario, equipos, frecuencia, fecha_inicio, dias_reparto
             frecuencias[tipo] = frecuencia or frecuencia_obligatoria(tipo)
             if not frecuencias[tipo]:
                 raise ValidationError(
-                    f'El jefe aún no definió la frecuencia de los {"racks" if tipo == "rack" else "plantas eléctricas"}: '
-                    'elige una frecuencia.'
+                    f'El jefe aún no definió la frecuencia de {_LOS_TIPOS[tipo]}: elige una frecuencia.'
                 )
             validar_frecuencia(equipo, frecuencias[tipo])
     # El coordinador decide: un técnico para todo el bloque, o el asignado a cada tienda.
@@ -464,7 +469,7 @@ def replanificar(plan, dias=HORIZONTE_DIAS_DEFECTO, hoy=None, usuario=None):
         veces_reprogramada=0,
         registro_rack__isnull=True,
         registro_planta__isnull=True,
-    ):
+    ).select_related('rack'):
         orden.estado = EstadoOrden.CANCELADA
         orden.reemplazada = True
         orden.notas = f'{orden.notas}\n[{marca} · {_nombre(usuario)}] Cancelada por cambio en el plan.'.strip()
@@ -490,7 +495,8 @@ def cambiar_tecnico_plan(plan, tecnico, usuario=None, hoy=None):
         datos={'tecnico': [getattr(anterior, 'pk', None), getattr(tecnico, 'pk', None)]},
     )
     n = 0
-    for orden in plan.ordenes.filter(estado=EstadoOrden.PROGRAMADA, reemplazada=False, fecha_programada__gte=hoy):
+    for orden in (plan.ordenes.filter(estado=EstadoOrden.PROGRAMADA, reemplazada=False, fecha_programada__gte=hoy)
+                  .select_related('rack')):
         if orden.tecnico_id != getattr(tecnico, 'pk', None):
             asignar_tecnico(orden, tecnico, usuario, motivo='Cambio de técnico del plan')
             n += 1

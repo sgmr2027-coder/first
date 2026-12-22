@@ -19,24 +19,29 @@ def _tecnicos():
 
 
 def opciones_equipo():
-    """Select agrupado: Racks / Plantas, valor 'rack:ID' o 'planta:ID'."""
-    racks = [
-        (f'rack:{r.pk}', f'{r.tienda.nombre} — {r.id_qr}')
-        for r in Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr')
-    ]
+    """Select agrupado: Racks / Unidades 1 a 1 / Plantas, valor 'rack:ID', 'unidad:ID' o 'planta:ID'."""
+    racks, unidades = [], []
+    for r in Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr'):
+        grupo, tipo = (unidades, 'unidad') if r.es_unidad else (racks, 'rack')
+        grupo.append((f'{tipo}:{r.pk}', f'{r.tienda.nombre} — {r.id_qr}'))
     plantas = [
         (f'planta:{p.pk}', f'{p.tienda.nombre} — {p.id_qr}')
         for p in PlantaElectrica.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr')
     ]
-    return [('', '— Seleccionar equipo —'), ('Racks', racks), ('Plantas eléctricas', plantas)]
+    return [('', '— Seleccionar equipo —'), ('Racks', racks), ('Unidades 1 a 1', unidades),
+            ('Plantas eléctricas', plantas)]
 
 
 def resolver_equipo(valor):
     tipo, _, pk = (valor or '').partition(':')
-    modelo = {'rack': Rack, 'planta': PlantaElectrica}.get(tipo)
-    if not modelo or not pk.isdigit():
+    consulta = {
+        'rack': Rack.objects.filter(clase=Rack.Clase.RACK),
+        'unidad': Rack.objects.filter(clase=Rack.Clase.UNIDAD),
+        'planta': PlantaElectrica.objects.all(),
+    }.get(tipo)
+    if consulta is None or not pk.isdigit():
         return None
-    return modelo.objects.filter(pk=pk, activo=True).select_related('tienda').first()
+    return consulta.filter(pk=pk, activo=True).select_related('tienda').first()
 
 
 class EquipoField(forms.ChoiceField):
@@ -122,6 +127,9 @@ class FrecuenciasForm(forms.Form):
     rack = forms.ChoiceField(label='Racks de refrigeración', required=False,
                              choices=[('', 'Sin regla (libre)')] + list(Frecuencia.choices),
                              widget=forms.Select(attrs={'class': 'form-select'}))
+    unidad = forms.ChoiceField(label='Unidades 1 a 1', required=False,
+                               choices=[('', 'Sin regla (libre)')] + list(Frecuencia.choices),
+                               widget=forms.Select(attrs={'class': 'form-select'}))
     planta = forms.ChoiceField(label='Plantas eléctricas', required=False,
                                choices=[('', 'Sin regla (libre)')] + list(Frecuencia.choices),
                                widget=forms.Select(attrs={'class': 'form-select'}))
@@ -139,7 +147,8 @@ class FrecuenciasForm(forms.Form):
 
 class ProgramacionMasivaForm(forms.Form):
     tipo = forms.ChoiceField(
-        label='Equipos', choices=[('todos', 'Racks y plantas'), ('racks', 'Solo racks'), ('plantas', 'Solo plantas')],
+        label='Equipos', choices=[('todos', 'Todos los equipos'), ('racks', 'Solo racks'),
+                                  ('unidades', 'Solo unidades 1 a 1'), ('plantas', 'Solo plantas')],
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     zona = forms.ModelChoiceField(

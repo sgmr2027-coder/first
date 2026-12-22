@@ -13,7 +13,7 @@
         <div class="text-muted small fw-bold">TICKET PREVENTIVO</div>
         <h1 class="h3 fw-bold mb-0 font-monospace">{{ orden.ticket }}</h1>
         <div class="text-muted">
-          <i class="bi {% if orden.rack_id %}bi-snow{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ orden.tipo_equipo }} {{ orden.equipo.id_qr }}
+          <i class="bi {{ orden.icono }} me-1"></i>{{ orden.tipo_equipo }} {{ orden.equipo.id_qr }}
         </div>
       </div>
       {% with ev=orden.estado_visual %}

@@ -259,7 +259,7 @@
             </td>
             <td class="doc-title-box">
                 <div class="doc-title">Check List de Mantenimiento</div>
-                <div class="doc-subtitle">SIGMA · Mantenimiento Olímpica S.A. · Refrigeración Industrial</div>
+                <div class="doc-subtitle">SIGMA · Mantenimiento Olímpica S.A. · Refrigeración Industrial{% if rack.es_unidad %} · Unidad 1 a 1{% endif %}</div>
             </td>
             <td class="header-meta">
                 <div class="icontec-chip">ORO ICONTEC · CER-88-25-047</div><br>
@@ -279,7 +279,7 @@
         <tr>
             <td class="lbl">Tienda</td>
             <td class="val">{{ rack.tienda.nombre }}</td>
-            <td class="lbl">Rack / QR</td>
+            <td class="lbl">{% if rack.es_unidad %}Unidad 1 a 1 / QR{% else %}Rack / QR{% endif %}</td>
             <td class="val">{{ rack.id_qr }}</td>
             <td class="lbl">Actividad</td>
             <td class="val">{{ registro.get_tipo_actividad_display|upper }}</td>
@@ -302,9 +302,41 @@
         </tr>
     </table>
 
+    {% if rack.es_unidad %}
+    <!-- DATOS TÉCNICOS DE LA UNIDAD -->
+    <div class="section-bar">Datos Técnicos de la Unidad</div>
+    <table class="info-table" style="margin-top: 4px;">
+        <tr>
+            <td class="lbl">Modelo</td>
+            <td class="val">{{ rack.modelo|default:"—" }}</td>
+            <td class="lbl">Serial</td>
+            <td class="val">{{ rack.serie|default:"—" }}</td>
+            <td class="lbl">Ubicación</td>
+            <td class="val">{{ rack.ubicacion|default:"—" }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Potencia</td>
+            <td class="val">{% if rack.potencia_hp %}{{ rack.potencia_hp|floatformat:"-2" }} HP{% else %}—{% endif %}</td>
+            <td class="lbl">Capacidad</td>
+            <td class="val">{% if rack.capacidad_btu %}{{ rack.capacidad_btu }} BTU/h{% else %}—{% endif %}</td>
+            <td class="lbl">Voltaje / Fases</td>
+            <td class="val">{{ rack.voltaje|default:"—" }}{% if rack.fases %} · {{ rack.get_fases_display }}{% endif %}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Corriente Nominal</td>
+            <td class="val">{% if rack.corriente_nominal %}{{ rack.corriente_nominal|floatformat:"-2" }} A{% else %}—{% endif %}</td>
+            <td class="lbl">Corriente Máxima</td>
+            <td class="val">{% if rack.corriente_maxima %}{{ rack.corriente_maxima|floatformat:"-2" }} A{% else %}—{% endif %}</td>
+            <td class="lbl"></td>
+            <td class="val"></td>
+        </tr>
+    </table>
+    {% endif %}
+
     <!-- INSPECCIÓN TÉCNICA -->
     <div class="section-bar">Inspección Detallada por Compresor</div>
 
+    {% if not rack.es_unidad or compresores_media %}
     <!-- MEDIA TEMPERATURA -->
     <div class="comp-header media-header" style="margin-top: 5px;">&#9650; Media Temperatura</div>
     <table class="tech-table">
@@ -349,6 +381,9 @@
         </tbody>
     </table>
 
+    {% endif %}
+
+    {% if not rack.es_unidad or compresores_baja %}
     <!-- BAJA TEMPERATURA -->
     <div class="comp-header baja-header" style="margin-top: 8px;">&#9660; Baja Temperatura</div>
     <table class="tech-table">
@@ -393,9 +428,30 @@
         </tbody>
     </table>
 
+    {% endif %}
+
     <!-- PARÁMETROS OPERATIVOS -->
     <div class="section-bar" style="margin-top: 8px;">Parámetros de Operación y Voltajes</div>
     <table class="info-table" style="margin-top: 4px;">
+        {% if rack.es_unidad %}
+        <tr>
+            <td class="lbl">Presión Succión {% if compresores_media %}Media{% else %}Baja{% endif %}</td>
+            <td class="val">{% if compresores_media %}{{ datos.presion_succion_media|default:"—" }}{% else %}{{ datos.presion_succion_baja|default:"—" }}{% endif %} psi</td>
+            <td class="lbl">Presión Descarga</td>
+            <td class="val">{{ datos.presion_descarga|default:"—" }} psi</td>
+            <td class="lbl"></td>
+            <td class="val"></td>
+        </tr>
+        <tr>
+            <td class="lbl">Presión Entrada Cond.</td>
+            <td class="val">{{ datos.presion_entrada_condensacion|default:"—" }} psi</td>
+            <td class="lbl">Presión Salida Cond.</td>
+            <td class="val">{{ datos.presion_salida_condensacion|default:"—" }} psi</td>
+            <td class="lbl"></td>
+            <td class="val"></td>
+        </tr>
+    </table>
+        {% else %}
         <tr>
             <td class="lbl"> Presión Succión Media</td>
             <td class="val">{{ datos.presion_succion_media|default:"—" }} psi</td>
@@ -413,16 +469,17 @@
             <td class="val"></td>
         </tr>
     </table>
+        {% endif %}
 
     <!-- ESTADO GENERAL DEL RACK -->
-    <div class="section-bar" style="margin-top: 8px;">Estado General de Componentes del Rack</div>
+    <div class="section-bar" style="margin-top: 8px;">Estado General de Componentes {% if rack.es_unidad %}de la Unidad{% else %}del Rack{% endif %}</div>
     <table class="info-table" style="margin-top: 4px;">
         <tr>
             <td class="lbl">Nivel Acumulador</td>
             <td class="val">{{ readable.nivel_acumulador|default:"—" }}</td>
             <td class="lbl">Ajuste Refrigerante</td>
             <td class="val">{{ readable.ajuste_refrigerante|default:"—" }}</td>
-            <td class="lbl">Condensador Rack</td>
+            <td class="lbl">Condensador{% if not rack.es_unidad %} Rack{% endif %}</td>
             <td class="val">{{ readable.condensador_limpio|default:"—" }}</td>
         </tr>
         <tr>
@@ -433,6 +490,7 @@
             <td class="lbl">Válvulas Cierre</td>
             <td class="val">{{ readable.valvulas_cierre|default:"—" }}</td>
         </tr>
+        {% if not rack.es_unidad %}
         <tr>
             <td class="lbl">Manifolds / Recibidores</td>
             <td class="val">{{ readable.manifolds_recibidores|default:"—" }}</td>
@@ -441,9 +499,10 @@
             <td class="lbl"></td>
             <td class="val"></td>
         </tr>
+        {% endif %}
     </table>
 
-    <div class="section-bar">Observaciones del Técnico</div>
+    <div class="section-bar"{% if rack.es_unidad %} style="-pdf-keep-with-next: true;"{% endif %}>Observaciones del Técnico</div>
     <div class="obs-box">
         {{ registro.observaciones|default:"Sin observaciones adicionales registradas." }}
     </div>

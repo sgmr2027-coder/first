@@ -53,8 +53,10 @@ class CompresorInline(admin.TabularInline):
 
 @admin.register(Rack)
 class RackAdmin(admin.ModelAdmin):
-    list_display = ('id_qr', 'tienda', 'marca', 'modelo', 'serie', 'refigerante', 'compresores_media', 'compresores_baja', 'activo', 'registrado_por')
-    list_filter = ('marca', 'refigerante', 'activo', 'tienda')
+    list_display = ('id_qr', 'clase', 'tienda', 'marca', 'modelo', 'serie', 'refigerante', 'compresores_media',
+                    'compresores_baja', 'potencia_hp', 'capacidad_btu', 'voltaje', 'fases', 'corriente_nominal',
+                    'corriente_maxima', 'activo', 'registrado_por')
+    list_filter = ('clase', 'marca', 'refigerante', 'activo', 'tienda')
     search_fields = ('id_qr', 'marca', 'modelo', 'serie', 'tienda__nombre')
     readonly_fields = ('registrado_por', 'registrado_en')
     inlines = [CompresorInline]

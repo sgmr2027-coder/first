@@ -14,6 +14,7 @@ def rack_by_qr(request, id_qr):
         'marca': rack.marca,
         'modelo': rack.modelo,
         'ubicacion': rack.ubicacion,
+        'clase': rack.clase,
         'compresores_media': rack.compresores_media,
         'compresores_baja': rack.compresores_baja,
         'total_compresores': rack.total_compresores,
@@ -34,24 +35,30 @@ from django.views import View  # noqa: E402
 from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
-from .forms import MarcaForm, PlantaForm, RackForm, buscar_por_qr, leer_compresores  # noqa: E402
+from .forms import (  # noqa: E402
+    MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo, leer_compresores,
+)
 from .models import Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
 
-FORMS = {'rack': RackForm, 'planta': PlantaForm}
+FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm}
+REGISTRADO = {'rack': 'Rack {} registrado', 'unidad': 'Unidad 1 a 1 {} registrada',
+              'planta': 'Planta eléctrica {} registrada'}
 
 
 class EquiposView(LoginRequiredMixin, View):
-    """Listado de equipos registrados (racks y plantas) con búsqueda."""
+    """Listado de equipos registrados (racks, unidades 1 a 1 y plantas) con búsqueda."""
 
     def get(self, request):
         q = norm.frase(request.GET.get('q'))
         tipo = request.GET.get('tipo', '')
         tienda = request.GET.get('tienda', '')
         filas = []
-        for clave, modelo in (('rack', Rack), ('planta', PlantaElectrica)):
+        for clave, base in (('rack', Rack.objects.filter(clase=Rack.Clase.RACK)),
+                            ('unidad', Rack.objects.filter(clase=Rack.Clase.UNIDAD)),
+                            ('planta', PlantaElectrica.objects.all())):
             if tipo and tipo != clave:
                 continue
-            qs = modelo.objects.filter(activo=True).select_related('tienda__zona', 'registrado_por')
+            qs = base.filter(activo=True).select_related('tienda__zona', 'registrado_por')
             if tienda.isdigit():
                 qs = qs.filter(tienda_id=tienda)
             if q:
@@ -72,7 +79,7 @@ class EquiposView(LoginRequiredMixin, View):
 
 
 class RegistrarEquipoView(GestionRequiredMixin, View):
-    """Formulario de alta que se adapta al tipo de equipo (rack o planta).
+    """Formulario de alta que se adapta al tipo de equipo (rack, unidad 1 a 1 o planta).
     Solo coordinador, coordinador transversal y jefe: los técnicos no registran equipos."""
 
     def _render(self, request, tipo, form, compresores=None, errores_compresores=None):
@@ -101,6 +108,8 @@ class RegistrarEquipoView(GestionRequiredMixin, View):
             media = form.cleaned_data.get('compresores_media') if valido else _entero(request.POST.get('compresores_media'))
             baja = form.cleaned_data.get('compresores_baja') if valido else _entero(request.POST.get('compresores_baja'))
             compresores, errores = leer_compresores(request.POST, media, baja)
+        elif tipo == 'unidad':
+            compresores = form.compresores  # sus errores ya quedan en el formulario
         if not valido or errores:
             return self._render(request, tipo, form, compresores, errores)
         with transaction.atomic():
@@ -114,8 +123,7 @@ class RegistrarEquipoView(GestionRequiredMixin, View):
             equipo.save()
             for c in compresores:
                 Compresor.objects.create(rack=equipo, **c)
-        nombre = 'Rack' if tipo == 'rack' else 'Planta eléctrica'
-        messages.success(request, f'{nombre} {equipo.id_qr} registrado en {equipo.tienda.nombre}.')
+        messages.success(request, f'{REGISTRADO[tipo].format(equipo.id_qr)} en {equipo.tienda.nombre}.')
         return redirect(f"{request.path}?tipo={tipo}&tienda={equipo.tienda_id}")
 
 
@@ -135,7 +143,7 @@ class VerificarCodigoView(LoginRequiredMixin, View):
         return JsonResponse({
             'normalizado': valor,
             'disponible': bool(valor) and existente is None,
-            'mensaje': (f'Ya registrado: {"Rack" if isinstance(existente, Rack) else "Planta"} '
+            'mensaje': (f'Ya registrado: {describir_tipo(existente)} '
                         f'{existente.id_qr} en {existente.tienda.nombre}') if existente else '',
         })
 

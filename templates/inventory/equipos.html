@@ -13,6 +13,7 @@
     <select class="form-select form-select-sm" name="tipo">
       <option value="">Todos los tipos</option>
       <option value="rack" {% if f_tipo == 'rack' %}selected{% endif %}>Racks</option>
+      <option value="unidad" {% if f_tipo == 'unidad' %}selected{% endif %}>Unidades 1 a 1</option>
       <option value="planta" {% if f_tipo == 'planta' %}selected{% endif %}>Plantas</option>
     </select>
   </div>
@@ -34,13 +35,13 @@
       <tbody>
         {% for e in pagina %}
         <tr>
-          <td>{% if e.tipo == 'rack' %}<i class="bi bi-snow text-info"></i> Rack{% else %}<i class="bi bi-lightning-charge text-warning"></i> Planta{% endif %}</td>
+          <td>{% if e.tipo != 'planta' %}<i class="bi {{ e.icono }} text-info"></i> {{ e.nombre_tipo }}{% else %}<i class="bi bi-lightning-charge text-warning"></i> Planta{% endif %}</td>
           <td class="fw-semibold">{{ e.id_qr }}</td>
           <td>{{ e.tienda.nombre }}{% if e.tienda.zona %}<div class="text-muted">{{ e.tienda.zona }}</div>{% endif %}</td>
           <td>{{ e.marca|default:"—" }}</td>
           <td>{{ e.modelo|default:"—" }}</td>
           <td>{{ e.serie|default:"—" }}</td>
-          <td>{% if e.tipo == 'rack' %}{{ e.refigerante|default:"—" }} · {{ e.total_compresores }} comp.{% else %}{% if e.capacidad_kva %}{{ e.capacidad_kva|floatformat:"-2" }} kVA{% else %}—{% endif %}{% endif %}</td>
+          <td>{% if e.tipo == 'rack' %}{{ e.refigerante|default:"—" }} · {{ e.total_compresores }} comp.{% elif e.tipo == 'unidad' %}{{ e.refigerante|default:"—" }}{% if e.potencia_hp %} · {{ e.potencia_hp|floatformat:"-2" }} HP{% endif %}{% else %}{% if e.capacidad_kva %}{{ e.capacidad_kva|floatformat:"-2" }} kVA{% else %}—{% endif %}{% endif %}</td>
           <td>{% if e.registrado_por %}{{ e.registrado_por.nombre_visible }}<div class="text-muted">{{ e.registrado_en|date:"d/m/Y" }}</div>{% else %}<span class="text-muted">Carga inicial</span>{% endif %}</td>
         </tr>
         {% empty %}

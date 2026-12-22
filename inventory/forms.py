@@ -23,13 +23,20 @@ def buscar_por_qr(id_qr, excluir=None):
     return None
 
 
+def describir_tipo(equipo):
+    """'Rack', 'Unidad 1 a 1' o 'Planta'."""
+    return equipo.nombre_tipo if isinstance(equipo, Rack) else 'Planta'
+
+
 def _describir(equipo):
-    tipo = 'Rack' if isinstance(equipo, Rack) else 'Planta'
+    tipo = describir_tipo(equipo)
     return f'{tipo} {equipo.id_qr} en {equipo.tienda.nombre}'
 
 
 class EquipoBaseForm(forms.ModelForm):
-    tipo = None  # 'rack' | 'planta'
+    tipo = None  # 'rack' | 'unidad' | 'planta'
+    CAMPOS_UBICACION = ('tienda', 'id_qr', 'ubicacion')
+    CAMPOS_COMPRESOR = ()  # se muestran aparte, en la sección de compresores
 
     tienda = forms.ModelChoiceField(
         queryset=Tienda.objects.select_related('zona').order_by('nombre'),
@@ -51,6 +58,13 @@ class EquipoBaseForm(forms.ModelForm):
         self.fields['ubicacion'].help_text = ''
         for campo in ('id_qr', 'modelo', 'serie'):
             self.fields[campo].widget.attrs.update(_MAYUS)
+
+    def campos_tecnicos(self):
+        aparte = self.CAMPOS_UBICACION + self.CAMPOS_COMPRESOR
+        return [self[nombre] for nombre in self.fields if nombre not in aparte]
+
+    def campos_compresor(self):
+        return [self[nombre] for nombre in self.CAMPOS_COMPRESOR]
 
     def clean_id_qr(self):
         valor = norm.texto(self.cleaned_data['id_qr'])
@@ -94,6 +108,7 @@ class EquipoBaseForm(forms.ModelForm):
 
 class RackForm(EquipoBaseForm):
     tipo = TipoEquipoMarca.RACK
+    CAMPOS_COMPRESOR = ('compresores_media', 'compresores_baja')
 
     class Meta:
         model = Rack
@@ -122,6 +137,74 @@ class RackForm(EquipoBaseForm):
             self.add_error('compresores_media', 'Un rack debe tener al menos un compresor.')
         if media > MAX_COMPRESORES or baja > MAX_COMPRESORES:
             raise forms.ValidationError(f'Máximo {MAX_COMPRESORES} compresores por temperatura.')
+        return datos
+
+
+class UnidadForm(EquipoBaseForm):
+    """Unidad 1 a 1: unidad condensadora con un solo compresor."""
+    tipo = 'unidad'
+    CAMPOS_COMPRESOR = ('temperatura', 'compresor_modelo', 'compresor_serie')
+
+    temperatura = forms.ChoiceField(
+        label='Temperatura de trabajo',
+        choices=[('', '— Seleccionar —')] + Compresor.Temperatura.choices,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={'required': 'Selecciona la temperatura de trabajo.'},
+    )
+    compresor_modelo = forms.CharField(
+        label='Modelo del compresor', max_length=100, widget=forms.TextInput(attrs=dict(_MAYUS)),
+        error_messages={'required': 'Escribe el modelo del compresor.'},
+    )
+    compresor_serie = forms.CharField(
+        label='Serial del compresor (opcional)', max_length=100, required=False,
+        widget=forms.TextInput(attrs=dict(_MAYUS)),
+    )
+
+    class Meta:
+        model = Rack
+        fields = ['tienda', 'id_qr', 'marca', 'modelo', 'serie', 'refigerante', 'ubicacion', 'potencia_hp',
+                  'capacidad_btu', 'voltaje', 'fases', 'corriente_nominal', 'corriente_maxima']
+        labels = {'refigerante': 'Refrigerante', 'serie': 'Serial (opcional)', 'ubicacion': 'Ubicación',
+                  'fases': 'Fases'}
+        widgets = {
+            'refigerante': forms.Select(attrs={'class': 'form-select'}),
+            'ubicacion': forms.TextInput(attrs={'placeholder': 'Ej: Cuarto de máquinas, terraza'}),
+            'potencia_hp': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'capacidad_btu': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
+            'voltaje': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 208-230 V'}),
+            'fases': forms.Select(attrs={'class': 'form-select'}),
+            'corriente_nominal': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+            'corriente_maxima': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.clase = Rack.Clase.UNIDAD
+        self.instance.compresores_media = 1  # se ajusta en clean() según la temperatura
+        self.fields['refigerante'].required = True
+        self.fields['refigerante'].choices = [('', '— Seleccionar refrigerante —')] + norm.REFRIGERANTE_CHOICES
+        self.fields['refigerante'].error_messages['required'] = 'Selecciona el refrigerante.'
+        self.fields['fases'].choices = [('', '— Seleccionar —')] + Rack.FASES
+        self.compresores = []
+
+    def clean(self):
+        datos = super().clean()
+        for campo in ('potencia_hp', 'capacidad_btu', 'corriente_nominal', 'corriente_maxima'):
+            if datos.get(campo) is not None and datos[campo] <= 0:
+                self.add_error(campo, 'Debe ser mayor que 0.')
+        nominal, maxima = datos.get('corriente_nominal'), datos.get('corriente_maxima')
+        if nominal is not None and maxima is not None and maxima < nominal:
+            self.add_error('corriente_maxima', 'La corriente máxima no puede ser menor que la nominal.')
+        temperatura = datos.get('temperatura')
+        if temperatura:
+            media = 1 if temperatura == Compresor.Temperatura.MEDIA else 0
+            self.instance.compresores_media, self.instance.compresores_baja = media, 1 - media
+            self.compresores, errores = leer_compresores(
+                {'comp-1-modelo': datos.get('compresor_modelo'), 'comp-1-serie': datos.get('compresor_serie')},
+                media, 1 - media,
+            )
+            for error in errores:
+                self.add_error('compresor_serie', error)
         return datos
 
 
@@ -167,8 +250,9 @@ def leer_compresores(data, media, baja):
                 vistos[k] = n
                 otro = Compresor.objects.filter(clave_serie=k).select_related('rack__tienda').first()
                 if otro:
+                    dueno = 'de la unidad 1 a 1' if otro.rack.es_unidad else 'del rack'
                     errores.append(f'El serial {serie} (C{n}) ya está registrado en el compresor C{otro.numero} '
-                                   f'del rack {otro.rack.id_qr} ({otro.rack.tienda.nombre}).')
+                                   f'{dueno} {otro.rack.id_qr} ({otro.rack.tienda.nombre}).')
         filas.append({'numero': n, 'temperatura': temperatura, 'modelo': modelo, 'serie': serie})
     return filas, errores
 

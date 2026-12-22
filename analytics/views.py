@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView, View
 
 from users.mixins import GestionRequiredMixin
-from inventory.models import Tienda, RegistroPlanta
+from inventory.models import Rack, Tienda, RegistroPlanta
 from operations.models import RegistroActividad
 from planning.models import EstadoOrden, OrdenPreventiva
 
@@ -29,7 +29,8 @@ def _filtros(request):
 
 
 def _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo):
-    """Querysets (sin evaluar) de visitas de racks y de plantas con los filtros aplicados.
+    """Querysets (sin evaluar) de visitas de refrigeración y de plantas con los filtros aplicados.
+    El primero trae racks y unidades 1 a 1 (mismo modelo de registro).
 
     Las fechas se filtran como rango de fecha-hora (no con __date) para que la
     base de datos use el índice de hora_inicio.
@@ -45,8 +46,9 @@ def _registros(tienda_id, fecha_inicio, fecha_fin, tipo_activo):
     if fecha_fin:
         hasta = timezone.make_aware(datetime.combine(fecha_fin + timedelta(days=1), time.min))
         racks, plantas = racks.filter(hora_inicio__lt=hasta), plantas.filter(hora_inicio__lt=hasta)
-    if tipo_activo == 'racks':
-        plantas = plantas.none()
+    if tipo_activo in ('racks', 'unidades'):
+        clase = Rack.Clase.RACK if tipo_activo == 'racks' else Rack.Clase.UNIDAD
+        racks, plantas = racks.filter(rack__clase=clase), plantas.none()
     elif tipo_activo == 'plantas':
         racks = racks.none()
     return racks, plantas
@@ -58,26 +60,27 @@ _CAMPOS_TECNICO = ('tecnico__id', 'tecnico__username', 'tecnico__first_name', 't
 
 
 def _historial(racks, plantas, limite=None):
-    """Visitas de racks y plantas, de la más reciente a la más antigua.
+    """Visitas de racks, unidades 1 a 1 y plantas, de la más reciente a la más antigua.
 
     Cada tabla se ordena (y se limita) en la base de datos y luego se intercalan
     sin cargar todo en memoria.
     """
     racks = (racks.select_related('rack__tienda', 'tecnico').order_by('-hora_inicio')
              .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'tipo_actividad',
-                   'rack__id_qr', 'rack__tienda__nombre', *_CAMPOS_TECNICO))
+                   'rack__id_qr', 'rack__clase', 'rack__tienda__nombre', *_CAMPOS_TECNICO))
     plantas = (plantas.select_related('planta__tienda', 'tecnico').order_by('-hora_inicio')
                .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'fecha',
                      'planta__id_qr', 'planta__tienda__nombre', *_CAMPOS_TECNICO))
     if limite:
         racks, plantas = racks[:limite], plantas[:limite]
 
-    def marcar(qs, tipo):
+    def marcar(qs, es_planta):
         for r in qs.iterator(chunk_size=500) if not limite else qs:
-            r.tipo_equipo = tipo
+            r.es_planta = es_planta
+            r.tipo_equipo = 'Planta' if es_planta else r.rack.nombre_tipo
             yield r
 
-    unidos = heapq.merge(marcar(racks, 'Rack'), marcar(plantas, 'Planta'),
+    unidos = heapq.merge(marcar(racks, False), marcar(plantas, True),
                          key=lambda r: r.hora_inicio, reverse=True)
     return list(islice(unidos, limite)) if limite else unidos
 
@@ -115,7 +118,7 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
     """
     Cumplimiento de preventivos según la PROGRAMACIÓN de los coordinadores:
     se compara lo completado contra los preventivos programados (tickets MP-T)
-    del periodo, separado en Racks y Plantas, en total, por zona y por el
+    del periodo, separado en Racks, Unidades 1 a 1 y Plantas, en total, por zona y por el
     técnico asignado a cada preventivo. Sin fechas, se usa el mes en curso.
     """
     hoy = timezone.localdate()
@@ -123,7 +126,7 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
         fecha_inicio = hoy.replace(day=1)
         fecha_fin = date(hoy.year, hoy.month, calendar.monthrange(hoy.year, hoy.month)[1])
 
-    qs = OrdenPreventiva.objects.filter(reemplazada=False).select_related('tienda__zona', 'tecnico')
+    qs = OrdenPreventiva.objects.filter(reemplazada=False).select_related('tienda__zona', 'tecnico', 'rack')
     if fecha_inicio:
         qs = qs.filter(fecha_programada__gte=fecha_inicio)
     if fecha_fin:
@@ -131,26 +134,28 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
     if tienda_id:
         qs = qs.filter(tienda_id=tienda_id)
     ordenes = list(qs)
-    racks = [o for o in ordenes if o.rack_id]
-    plantas = [o for o in ordenes if o.planta_id]
+    CATEGORIAS = ('racks', 'unidades', 'plantas')
 
-    cobertura_global = {'racks': _resumen(racks, hoy), 'plantas': _resumen(plantas, hoy)}
+    def categoria(o):
+        if not o.rack_id:
+            return 'plantas'
+        return 'unidades' if o.rack.es_unidad else 'racks'
+
+    cobertura_global = {c: _resumen([o for o in ordenes if categoria(o) == c], hoy) for c in CATEGORIAS}
 
     def agrupar(clave, etiqueta):
         grupos = {}
         for o in ordenes:
-            g = grupos.setdefault(clave(o), {'nombre': etiqueta(o), 'racks': [], 'plantas': []})
-            g['racks' if o.rack_id else 'plantas'].append(o)
+            g = grupos.setdefault(clave(o), {'nombre': etiqueta(o), **{c: [] for c in CATEGORIAS}})
+            g[categoria(o)].append(o)
         filas = []
         for k, g in grupos.items():
-            r, p = _resumen(g['racks'], hoy), _resumen(g['plantas'], hoy)
-            filas.append({
-                'clave': k, 'nombre': g['nombre'],
-                'racks_total': r['total'], 'racks_hechos': r['hechos'], 'racks_pct': r['pct'],
-                'racks_programados': r['programados'], 'racks_vencidos': r['vencidos'],
-                'plantas_total': p['total'], 'plantas_hechos': p['hechos'], 'plantas_pct': p['pct'],
-                'plantas_programados': p['programados'], 'plantas_vencidos': p['vencidos'],
-            })
+            fila = {'clave': k, 'nombre': g['nombre']}
+            for c in CATEGORIAS:
+                r = _resumen(g[c], hoy)
+                for dato in ('total', 'hechos', 'pct', 'programados', 'vencidos'):
+                    fila[f'{c}_{dato}'] = r[dato]
+            filas.append(fila)
         return filas
 
     por_zona = agrupar(lambda o: o.tienda.zona_id,
@@ -166,6 +171,8 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
 
     return {
         'cobertura_global': cobertura_global,
+        # La columna de unidades solo se muestra si hay alguna programada en el periodo.
+        'hay_unidades': bool(cobertura_global['unidades']['programados']),
         'cobertura_por_zona': por_zona,
         'cobertura_por_tecnico': por_tecnico,
         'cobertura_desde': fecha_inicio,
@@ -174,7 +181,7 @@ def _calcular_cobertura_preventivos(fecha_inicio, fecha_fin, tienda_id=None):
 
 
 class DashboardView(GestionRequiredMixin, TemplateView):
-    """Dashboard premium: Visitas totales, MTTR, filtros y soporte para Racks y Plantas."""
+    """Dashboard premium: Visitas totales, MTTR, filtros y soporte para Racks, Unidades 1 a 1 y Plantas."""
     template_name = 'analytics/dashboard.html'
 
     def get_context_data(self, **kwargs):
@@ -191,10 +198,12 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['visitas_conteo'] = racks_qs.count() + plantas_qs.count()
         if tipo_activo == 'racks':
             context['titulo_contador'] = 'Visitas totales (Racks)'
+        elif tipo_activo == 'unidades':
+            context['titulo_contador'] = 'Visitas totales (Unidades 1 a 1)'
         elif tipo_activo == 'plantas':
             context['titulo_contador'] = 'Visitas totales (Plantas)'
         else:
-            context['titulo_contador'] = 'Visitas totales (Racks + Plantas)'
+            context['titulo_contador'] = 'Visitas totales (todos los equipos)'
 
         # MTTR: suma de duraciones y cantidad, calculadas por la base de datos
         duracion = ExpressionWrapper(F('hora_fin') - F('hora_inicio'), output_field=DurationField())
@@ -213,6 +222,7 @@ class DashboardView(GestionRequiredMixin, TemplateView):
             fecha_inicio, fecha_fin, tienda_id or None
         )
         context['cobertura_global'] = cobertura['cobertura_global']
+        context['hay_unidades'] = cobertura['hay_unidades']
         context['cobertura_por_zona'] = cobertura['cobertura_por_zona']
         context['cobertura_por_tecnico'] = cobertura['cobertura_por_tecnico']
         context['cobertura_desde'] = cobertura['cobertura_desde']
@@ -246,7 +256,7 @@ class ExportReportesView(GestionRequiredMixin, View):
                                    'Tipo Actividad', 'Estado', 'Duración (min)'])
             for r in registros:
                 tecnico = r.tecnico.nombre_visible if r.tecnico else '—'
-                es_rack = r.tipo_equipo == 'Rack'
+                es_rack = not r.es_planta  # registro de refrigeración (rack o unidad)
                 equipo = r.rack if es_rack else r.planta
                 dur = r.duracion_minutos() if es_rack else r.duracion_minutos
                 yield writer.writerow([

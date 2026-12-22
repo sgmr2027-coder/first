@@ -6,9 +6,10 @@ from . import normalizacion as norm
 
 
 class TipoEquipoMarca(models.TextChoices):
-    RACK = 'rack', 'Racks de refrigeración'
+    # 'rack' cubre toda la refrigeración: racks y unidades 1 a 1.
+    RACK = 'rack', 'Refrigeración (racks y unidades)'
     PLANTA = 'planta', 'Plantas eléctricas'
-    AMBOS = 'ambos', 'Racks y plantas'
+    AMBOS = 'ambos', 'Refrigeración y plantas'
 
 
 class Marca(models.Model):
@@ -45,7 +46,9 @@ class Marca(models.Model):
 
     @classmethod
     def para(cls, tipo):
-        """Marcas activas que aplican a 'rack' o 'planta'."""
+        """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack) o 'planta'."""
+        if tipo == 'unidad':
+            tipo = TipoEquipoMarca.RACK
         return cls.objects.filter(activo=True, tipo_equipo__in=[tipo, TipoEquipoMarca.AMBOS])
 
 
@@ -95,8 +98,18 @@ class Tienda(models.Model):
 
 class Rack(models.Model):
     """
-    Activo (rack de refrigeración). El QR contiene id_qr que identifica este registro.
+    Activo de refrigeración: un rack de compresores o una unidad 1 a 1 (unidad
+    condensadora con un solo compresor). El QR contiene id_qr que identifica
+    este registro. Las dos clases comparten el flujo de campo, pero para el
+    usuario son tipos de equipo distintos.
     """
+    class Clase(models.TextChoices):
+        RACK = 'rack', 'Rack'
+        UNIDAD = 'unidad', 'Unidad 1 a 1'
+
+    FASES = [(1, 'Monofásica'), (3, 'Trifásica')]
+
+    clase = models.CharField(max_length=10, choices=Clase.choices, default=Clase.RACK, db_index=True)
     id_qr = models.CharField(max_length=100, unique=True, db_index=True,
                              help_text='ID único en el código QR del rack')
     tienda = models.ForeignKey(Tienda, on_delete=models.PROTECT, related_name='racks')
@@ -111,6 +124,16 @@ class Rack(models.Model):
                                                          verbose_name='Cantidad compresores media')
     compresores_baja = models.PositiveSmallIntegerField(default=0,
                                                         verbose_name='Cantidad compresores baja')
+    # Datos de placa que solo se usan en las unidades 1 a 1.
+    potencia_hp = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                                      verbose_name='Potencia (HP)')
+    capacidad_btu = models.PositiveIntegerField(null=True, blank=True, verbose_name='Capacidad (BTU/h)')
+    voltaje = models.CharField(max_length=30, blank=True)
+    fases = models.PositiveSmallIntegerField(choices=FASES, null=True, blank=True)
+    corriente_nominal = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
+                                            verbose_name='Corriente nominal (A)')
+    corriente_maxima = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
+                                           verbose_name='Corriente máxima (A)')
     activo = models.BooleanField(default=True)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='racks_registrados')
@@ -129,6 +152,8 @@ class Rack(models.Model):
 
     def clean(self):
         validar_marca(self.marca, 'rack')
+        if self.es_unidad and self.total_compresores != 1:
+            raise ValidationError('Una unidad 1 a 1 debe tener exactamente 1 compresor.')
 
     def save(self, *args, **kwargs):
         # Estandarización. El código QR solo se normaliza al crear (los ya impresos no se tocan).
@@ -137,8 +162,22 @@ class Rack(models.Model):
         self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
         self.refigerante = norm.refrigerante(self.refigerante)
         self.ubicacion = norm.frase(self.ubicacion)
+        self.voltaje = norm.frase(self.voltaje)
         self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
         super().save(*args, **kwargs)
+
+    @property
+    def es_unidad(self):
+        return self.clase == self.Clase.UNIDAD
+
+    @property
+    def nombre_tipo(self):
+        """'Rack' o 'Unidad 1 a 1'."""
+        return self.get_clase_display()
+
+    @property
+    def icono(self):
+        return 'bi-fan' if self.es_unidad else 'bi-snow'
 
     @property
     def total_compresores(self):

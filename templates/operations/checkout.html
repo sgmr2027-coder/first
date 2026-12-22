@@ -447,7 +447,7 @@
       <h2 class="page-title">Cierre de Actividad <span class="badge-checkout">Check-out</span></h2>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <span class="rack-tag"><i class="bi bi-snow me-1"></i>{{ registro.rack }}</span>
+      <span class="rack-tag"><i class="bi {{ registro.rack.icono }} me-1"></i>{{ registro.rack }}</span>
       <span class="text-muted" style="font-size:12px;">—</span>
       <span class="maint-tag"><i class="bi bi-tools me-1"></i>{{ registro.get_tipo_actividad_display }}</span>
     </div>
@@ -474,7 +474,7 @@
         <div class="section-header-bar"
           style="background: var(--verde);">
           <div class="section-header-icon"><i class="bi bi-list-check"></i></div>
-          <span class="section-header-title">Inspección de Componentes del Rack</span>
+          <span class="section-header-title">Inspección de Componentes {% if registro.rack.es_unidad %}de la Unidad{% else %}del Rack{% endif %}</span>
         </div>
         <div class="gold-accent-line"></div>
         <div class="p-3">
@@ -488,7 +488,7 @@
               {{ form_salida.ajuste_refrigerante }}
             </div>
             <div class="col-12 col-md-6 col-lg-4">
-              <label class="form-label">Estado condensador del rack</label>
+              <label class="form-label">Estado condensador {% if registro.rack.es_unidad %}de la unidad{% else %}del rack{% endif %}</label>
               {{ form_salida.condensador_limpio }}
             </div>
             <div class="col-12 col-md-6 col-lg-4">
@@ -503,10 +503,12 @@
               <label class="form-label">Estado válvulas de cierre</label>
               {{ form_salida.valvulas_cierre }}
             </div>
+            {% if not registro.rack.es_unidad %}
             <div class="col-12 col-md-6 col-lg-4">
               <label class="form-label">Manifolds y recibidores</label>
               {{ form_salida.manifolds_recibidores }}
             </div>
+            {% endif %}
           </div>
         </div>
       </div>
@@ -514,10 +516,11 @@
       <!-- PARÁMETROS FINALES -->
       <div class="section-card">
         <div class="section-header-bar">
-          <div class="section-header-icon"><i class="bi bi-snow"></i></div>
+          <div class="section-header-icon"><i class="bi {{ registro.rack.icono }}"></i></div>
           <span class="section-header-title">Parámetros Finales</span>
         </div>
         <div class="gold-accent-line"></div>
+        {% include 'operations/_referencia_amperaje.html' %}
 
         {% with comps=form_salida.get_compresores %}
 
@@ -620,14 +623,18 @@
             <i class="bi bi-speedometer2 me-1"></i> Presiones
           </p>
           <div class="row g-3">
+            {% if not registro.rack.es_unidad or registro.rack.compresores_media %}
             <div class="col-12 col-md-6 col-lg-4">
               <label class="form-label">Presión succión media temp (psi)</label>
               {{ form_salida.presion_succion_media }}
             </div>
+            {% endif %}
+            {% if not registro.rack.es_unidad or registro.rack.compresores_baja %}
             <div class="col-12 col-md-6 col-lg-4">
               <label class="form-label">Presión succión baja temp (psi)</label>
               {{ form_salida.presion_succion_baja }}
             </div>
+            {% endif %}
             <div class="col-12 col-md-6 col-lg-4">
               <label class="form-label">Presión descarga (psi)</label>
               {{ form_salida.presion_descarga }}

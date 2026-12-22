@@ -18,7 +18,7 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
 
     @admin.display(description='Equipo')
     def equipo_txt(self, obj):
-        return f'{"Rack" if obj.rack_id else "Planta"} {obj.equipo.id_qr}'
+        return f'{obj.rack.nombre_tipo if obj.rack_id else "Planta"} {obj.equipo.id_qr}'
 
     @admin.display(description='Tienda')
     def tienda_txt(self, obj):

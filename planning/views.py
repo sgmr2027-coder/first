@@ -41,6 +41,8 @@ from .models import (
     PoliticaFrecuencia,
     TipoEquipo,
     TipoEvento,
+    filtro_tipo,
+    tipo_de,
 )
 
 MESES = [
@@ -63,6 +65,10 @@ def _mes_relativo(anio, mes, delta):
     return total // 12, total % 12 + 1
 
 
+# Valor del filtro «tipo» en la URL → tipo de equipo.
+TIPOS_FILTRO = {'racks': TipoEquipo.RACK, 'unidades': TipoEquipo.UNIDAD, 'plantas': TipoEquipo.PLANTA}
+
+
 def _filtrar(qs, params):
     """Aplica filtros comunes (técnico, zona, tipo de equipo, tienda)."""
     tecnico = params.get('tecnico', '').strip()
@@ -74,10 +80,8 @@ def _filtrar(qs, params):
         qs = qs.filter(tecnico_id=tecnico)
     if zona.isdigit():
         qs = qs.filter(tienda__zona_id=zona)
-    if tipo == 'racks':
-        qs = qs.filter(rack__isnull=False)
-    elif tipo == 'plantas':
-        qs = qs.filter(planta__isnull=False)
+    if tipo in TIPOS_FILTRO:
+        qs = qs.filter(**filtro_tipo(TIPOS_FILTRO[tipo]))
     return qs
 
 
@@ -288,10 +292,8 @@ class PlanesView(GestionRequiredMixin, View):
         if zona.isdigit():
             planes = planes.filter(Q(rack__tienda__zona_id=zona) | Q(planta__tienda__zona_id=zona))
         tipo = request.GET.get('tipo', '')
-        if tipo == 'racks':
-            planes = planes.filter(rack__isnull=False)
-        elif tipo == 'plantas':
-            planes = planes.filter(planta__isnull=False)
+        if tipo in TIPOS_FILTRO:
+            planes = planes.filter(**filtro_tipo(TIPOS_FILTRO[tipo]))
         hoy = timezone.localdate()
         planes = planes.prefetch_related(Prefetch(
             'ordenes', to_attr='proximas',
@@ -459,7 +461,7 @@ class FrecuenciasView(FrecuenciasRequiredMixin, View):
         fuera = services.planes_fuera_de_regla()
         tipos = []
         for valor, etiqueta in TipoEquipo.choices:
-            filtro = {'rack__isnull': False} if valor == 'rack' else {'planta__isnull': False}
+            filtro = filtro_tipo(valor)
             tipos.append({
                 'valor': valor, 'etiqueta': etiqueta, 'regla': reglas.get(valor),
                 'planes': PlanMantenimiento.objects.filter(activo=True, **filtro).count(),
@@ -479,7 +481,7 @@ class FrecuenciasView(FrecuenciasRequiredMixin, View):
         if not form.is_valid():
             return self._render(request, form)
         ajustados = 0
-        for tipo in ('rack', 'planta'):
+        for tipo in TipoEquipo.values:
             valor = form.cleaned_data[tipo]
             if valor:
                 ajustados += services.definir_frecuencia(tipo, valor, request.user,
@@ -583,8 +585,7 @@ class CumplimientoView(GestionRequiredMixin, View):
         por_tecnico = services.cumplimiento_por(
             ordenes, lambda o: o.tecnico_id, lambda o: str(o.tecnico) if o.tecnico else 'Sin técnico', hoy=hoy)
         por_tipo = services.cumplimiento_por(
-            ordenes, lambda o: 'rack' if o.rack_id else 'planta',
-            lambda o: 'Racks de refrigeración' if o.rack_id else 'Plantas eléctricas', hoy=hoy)
+            ordenes, tipo_de, lambda o: TipoEquipo(tipo_de(o)).label, hoy=hoy)
         tendencia = services.tendencia_mensual(base, meses=6, hoy=hoy)
         for t in tendencia:
             t['etiqueta'] = f"{MESES[t['mes'].month][:3]} {t['mes']:%y}"

@@ -433,6 +433,7 @@
   }
 
   .cov-card.racks .cov-pct { color: var(--ol-blue); }
+  .cov-card.unidades .cov-pct { color: var(--verde); }
   .cov-card.plantas .cov-pct { color: var(--ink-2); }
 
   .cov-card .cov-sub {
@@ -476,6 +477,7 @@
   }
 
   .mini-bar.racks > span { background: var(--ol-blue); }
+  .mini-bar.unidades > span { background: var(--verde); }
   .mini-bar.plantas > span { background: var(--gold); }
 
   .pct-cell {
@@ -539,6 +541,7 @@
   .supervisor-badge { text-transform: none; letter-spacing: 0; }
   .cov-card { border-radius: var(--radius-panel); }
   .cov-card.racks .cov-bar > span { background: var(--azul); }
+  .cov-card.unidades .cov-bar > span { background: var(--verde); }
   .cov-card.plantas .cov-bar > span { background: var(--ink-2); }
   .cov-card .cov-label { text-transform: none; letter-spacing: .005em; font-size: .84rem; }
   .cov-card .cov-pct { font-weight: 640; }
@@ -597,7 +600,7 @@
   <!-- Totales globales -->
   <div class="p-3 pb-0">
     <div class="row g-3">
-      <div class="col-12 col-md-6">
+      <div class="col-12 {% if hay_unidades %}col-md-4{% else %}col-md-6{% endif %}">
         <div class="cov-card racks">
           <div class="cov-label"><i class="bi bi-snow"></i> Racks</div>
           <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
@@ -605,7 +608,17 @@
           <div class="cov-bar"><span style="width:{{ cobertura_global.racks.pct|default:0|unlocalize }}%;"></span></div>
         </div>
       </div>
-      <div class="col-12 col-md-6">
+      {% if hay_unidades %}
+      <div class="col-12 col-md-4">
+        <div class="cov-card unidades">
+          <div class="cov-label"><i class="bi bi-fan"></i> Unidades 1 a 1</div>
+          <div class="cov-pct">{{ cobertura_global.unidades.pct|default:"—" }}{% if cobertura_global.unidades.pct != None %}%{% endif %}</div>
+          <div class="cov-sub">{{ cobertura_global.unidades.hechos }} completados de {{ cobertura_global.unidades.total }} que ya debían hacerse · {{ cobertura_global.unidades.programados }} programados{% if cobertura_global.unidades.en_plazo %} ({{ cobertura_global.unidades.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.unidades.vencidos %} · <b style="color:#c62828">{{ cobertura_global.unidades.vencidos }} vencidos</b>{% endif %}</div>
+          <div class="cov-bar"><span style="width:{{ cobertura_global.unidades.pct|default:0|unlocalize }}%;"></span></div>
+        </div>
+      </div>
+      {% endif %}
+      <div class="col-12 {% if hay_unidades %}col-md-4{% else %}col-md-6{% endif %}">
         <div class="cov-card plantas">
           <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas eléctricas</div>
           <div class="cov-pct">{{ cobertura_global.plantas.pct|default:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
@@ -640,6 +653,8 @@
               <th>Zona</th>
               <th>Racks</th>
               <th></th>
+              {% if hay_unidades %}<th>Unidades 1 a 1</th>
+              <th></th>{% endif %}
               <th>Plantas</th>
               <th></th>
             </tr>
@@ -655,6 +670,15 @@
                   <span class="pct-num">{{ z.racks_pct|default:"—" }}{% if z.racks_pct != None %}%{% endif %}</span>
                 </div>
               </td>
+              {% if hay_unidades %}
+              <td style="font-size:12px;color:var(--gray-500);">{% if z.unidades_programados %}{{ z.unidades_hechos }} / {{ z.unidades_total }} exigibles<br><span style="font-size:11px;">{{ z.unidades_programados }} programados{% if z.unidades_vencidos %} · {{ z.unidades_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}</td>
+              <td>
+                <div class="pct-cell">
+                  <span class="mini-bar unidades"><span style="width:{{ z.unidades_pct|default:0|unlocalize }}%;"></span></span>
+                  <span class="pct-num">{{ z.unidades_pct|default:"—" }}{% if z.unidades_pct != None %}%{% endif %}</span>
+                </div>
+              </td>
+              {% endif %}
               <td style="font-size:12px;color:var(--gray-500);">{% if z.plantas_programados %}{{ z.plantas_hechos }} / {{ z.plantas_total }} exigibles<br><span style="font-size:11px;">{{ z.plantas_programados }} programados{% if z.plantas_vencidos %} · {{ z.plantas_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}</td>
               <td>
                 <div class="pct-cell">
@@ -665,7 +689,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="5">
+              <td colspan="{% if hay_unidades %}7{% else %}5{% endif %}">
                 <div class="empty-state">
                   <i class="bi bi-geo-alt"></i>
                   <p>No hay preventivos programados en este periodo. Los coordinadores programan desde Programación.</p>
@@ -687,6 +711,8 @@
               <th>Técnico</th>
               <th>Racks (programados)</th>
               <th></th>
+              {% if hay_unidades %}<th>Unidades 1 a 1 (programadas)</th>
+              <th></th>{% endif %}
               <th>Plantas (programadas)</th>
               <th></th>
             </tr>
@@ -709,6 +735,19 @@
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
+              {% if hay_unidades %}
+              <td style="font-size:12px;color:var(--gray-500);">
+                {% if tec.unidades_programados %}{{ tec.unidades_hechos }} / {{ tec.unidades_total }} exigibles<br><span style="font-size:11px;">{{ tec.unidades_programados }} programados{% if tec.unidades_vencidos %} · {{ tec.unidades_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}
+              </td>
+              <td>
+                {% if tec.unidades_programados %}
+                <div class="pct-cell">
+                  <span class="mini-bar unidades"><span style="width:{{ tec.unidades_pct|default:0|unlocalize }}%;"></span></span>
+                  <span class="pct-num">{{ tec.unidades_pct|default:"—" }}{% if tec.unidades_pct != None %}%{% endif %}</span>
+                </div>
+                {% else %}<span class="text-muted small">—</span>{% endif %}
+              </td>
+              {% endif %}
               <td style="font-size:12px;color:var(--gray-500);">
                 {% if tec.plantas_programados %}{{ tec.plantas_hechos }} / {{ tec.plantas_total }} exigibles<br><span style="font-size:11px;">{{ tec.plantas_programados }} programados{% if tec.plantas_vencidos %} · {{ tec.plantas_vencidos }} vencidos{% endif %}</span>{% else %}Sin programación{% endif %}
               </td>
@@ -723,7 +762,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="5">
+              <td colspan="{% if hay_unidades %}7{% else %}5{% endif %}">
                 <div class="empty-state">
                   <i class="bi bi-person-badge"></i>
                   <p>No hay preventivos programados en este periodo.</p>
@@ -764,8 +803,9 @@
           <label for="select-tipo" class="form-label">Tipo de equipo</label>
           <select name="tipo_activo" id="select-tipo" class="form-select form-select-sm" style="min-width:10rem;"
             data-selected="{{ tipo_activo_seleccionado }}" onchange="this.form.submit()">
-            <option value="todos">Racks + Plantas</option>
+            <option value="todos">Todos los equipos</option>
             <option value="racks">Solo Racks</option>
+            <option value="unidades">Solo Unidades 1 a 1</option>
             <option value="plantas">Solo Plantas</option>
           </select>
         </div>
@@ -828,14 +868,14 @@
             {{ r.tecnico.nombre_visible }}
           </td>
           <td>
-            {% if r.tipo_equipo == 'Rack' %}
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">RACK</span>
+            {% if not r.es_planta %}
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">{% if r.rack.es_unidad %}<i class="bi bi-fan me-1"></i>UNIDAD 1 A 1{% else %}RACK{% endif %}</span>
             {% else %}
               <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2">PLANTA</span>
             {% endif %}
           </td>
           <td>
-            {% if r.tipo_equipo == 'Rack' %}
+            {% if not r.es_planta %}
               <span class="codigo-equipo">{{ r.rack.id_qr }}</span><br>
               <small class="text-muted">{{ r.rack.tienda.nombre }}</small>
             {% else %}
@@ -851,7 +891,7 @@
               <span class="status-dot abierto" title="En curso"></span>
               {% endif %}
 
-              {% if r.tipo_equipo == 'Rack' %}
+              {% if not r.es_planta %}
                 {% if "preventivo" in r.get_tipo_actividad_display|lower %}
                 <span class="tipo-pill preventivo">{{ r.get_tipo_actividad_display }}</span>
                 {% elif "correctivo" in r.get_tipo_actividad_display|lower %}
@@ -866,7 +906,7 @@
           </td>
           <td class="text-end">
             {% if r.cerrado %}
-              {% if r.tipo_equipo == 'Rack' %}
+              {% if not r.es_planta %}
                 <a href="{% url 'operations:pdf_rack' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
                   <i class="bi bi-file-earmark-pdf"></i> PDF
                 </a>
@@ -882,7 +922,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="5">
+          <td colspan="6">
             <div class="empty-state">
               <i class="bi bi-inbox"></i>
               <p>No hay visitas registradas para los filtros seleccionados.</p>

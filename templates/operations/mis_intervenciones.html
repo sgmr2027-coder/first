@@ -27,10 +27,10 @@
             <tr>
               <td class="px-3 py-3 fw-semibold">{{ item.tienda }}</td>
               <td class="px-3 py-3">
-                {% if item.tipo == 'Rack' %}
-                <span class="badge text-bg-primary"><i class="bi bi-snow me-1"></i>Rack</span>
-                {% elif item.tipo == 'Planta' %}
+                {% if item.tipo == 'Planta' %}
                 <span class="badge text-bg-warning"><i class="bi bi-lightning-charge me-1"></i>Planta</span>
+                {% else %}
+                <span class="badge text-bg-primary"><i class="bi {{ item.icono }} me-1"></i>{{ item.tipo }}</span>
                 {% endif %}
               </td>
               <td class="px-3 py-3 text-muted">{{ item.fecha|date:"d/m/Y" }}</td>

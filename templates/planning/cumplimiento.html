@@ -33,8 +33,9 @@
       {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
     </select>
     <select name="tipo" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
-      <option value="">Racks y plantas</option>
+      <option value="">Todos los equipos</option>
       <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+      <option value="unidades" {% if f_tipo == 'unidades' %}selected{% endif %}>Unidades 1 a 1</option>
       <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
     </select>
     <noscript><button class="btn btn-sm btn-primary">Ver</button></noscript>

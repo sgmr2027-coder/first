@@ -46,7 +46,8 @@ class ScannerView(TecnicoRequiredMixin, View):
             'tiendas': Tienda.objects.all(),
             'racks': racks_qs,
             'plantas': plantas_qs,
-            'racks_data': list(racks_qs.values('id_qr', 'tienda__nombre', 'ubicacion')),
+            # Racks y unidades 1 a 1 comparten API y ficha; el escáner los separa por `clase`.
+            'racks_data': list(racks_qs.values('id_qr', 'tienda__nombre', 'ubicacion', 'clase')),
             'plantas_data': list(plantas_qs.values('id_qr', 'tienda__nombre', 'ubicacion')),
         })
  
@@ -84,7 +85,8 @@ class MisIntervencionesView(TecnicoRequiredMixin, View):
         for r in racks:
             intervenciones.append({
                 'tienda': r.rack.tienda.nombre,
-                'tipo': 'Rack',
+                'tipo': r.rack.nombre_tipo,
+                'icono': r.rack.icono,
                 'fecha': r.hora_fin,
             })
         for p in plantas:
@@ -240,11 +242,12 @@ def api_rack_qr(request, id_qr):
             'tienda': rack.tienda.nombre,
             'marca': rack.marca,
             'ubicacion': rack.ubicacion,
+            'clase': rack.clase,
             'compresores_media': rack.compresores_media,
             'compresores_baja': rack.compresores_baja,
         })
     except Rack.DoesNotExist:
-        return JsonResponse({'ok': False, 'error': f'Rack "{id_qr}" no encontrado.'}, status=404)
+        return JsonResponse({'ok': False, 'error': f'Equipo de refrigeración "{id_qr}" no encontrado.'}, status=404)
     except Exception as e:
         return JsonResponse({'ok': False, 'error': 'Error interno del servidor.'}, status=500)
  
@@ -471,13 +474,16 @@ class IntervencionPDFView(LoginRequiredMixin, View):
         detalles_map = {c.numero: c for c in rack.detalles_compresores.all()}
         compresores_media, compresores_baja = [], []
  
+        # xhtml2pdf colapsa la columna si la celda va vacía: en las unidades (una sola fila) se pone raya.
+        vacio = '—' if rack.es_unidad else ''
+
         for i in range(1, rack.total_compresores + 1):
             detalle = detalles_map.get(i)
             corriente_1, corriente_2, corriente_3 = _corriente_por_fase(datos, i)
             comp_data = {
                 'numero': i,
-                'modelo': detalle.modelo if detalle else '—',
-                'serie': detalle.serie if detalle else '—',
+                'modelo': (detalle.modelo or vacio) if detalle else '—',
+                'serie': (detalle.serie or vacio) if detalle else '—',
                 'corriente_1': corriente_1,
                 'corriente_2': corriente_2,
                 'corriente_3': corriente_3,
@@ -520,7 +526,7 @@ class IntervencionPDFView(LoginRequiredMixin, View):
             'readable': readable,
             'fecha': registro.hora_fin or registro.hora_inicio,
             'fotos_pdf': fotos.secciones_pdf(registro),
-            'titulo_anexo': f'{rack.tienda.nombre} · Rack {rack.id_qr}',
+            'titulo_anexo': f'{rack.tienda.nombre} · {rack.nombre_tipo} {rack.id_qr}',
         }
  
         template = get_template('operations/reporte_pdf.html')

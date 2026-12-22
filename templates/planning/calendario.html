@@ -86,6 +86,7 @@
       <select name="tipo" class="form-select form-select-sm">
         <option value="">Todos</option>
         <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+        <option value="unidades" {% if f_tipo == 'unidades' %}selected{% endif %}>Unidades 1 a 1</option>
         <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
       </select>
     </div>
@@ -121,7 +122,7 @@
           {% for o in dia.ordenes|slice:":4" %}
           <a class="chip st-{{ o.estado_visual }}" href="{% url 'planning:orden' o.pk %}"
              title="{{ o.ticket }} · {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}">
-            <i class="bi {% if o.rack_id %}bi-snow{% else %}bi-lightning-charge{% endif %}"></i>
+            <i class="bi {{ o.icono }}"></i>
             {{ o.tienda.nombre }}
           </a>
           {% endfor %}

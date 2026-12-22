@@ -22,18 +22,25 @@
 
         <div class="form-label mb-2">Tipo de equipo</div>
         <div class="row g-2 mb-4">
-          <div class="col-6">
+          <div class="col-4">
             <input type="radio" class="btn-check" name="tipo_equipo" id="btn_rack" value="rack" autocomplete="off" checked>
-            <label class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_rack">
+            <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_rack">
               <i class="bi bi-snow fs-4"></i>
-              <span class="fw-semibold">Rack de compresores</span>
+              <span class="fw-semibold small">Rack de compresores</span>
             </label>
           </div>
-          <div class="col-6">
+          <div class="col-4">
+            <input type="radio" class="btn-check" name="tipo_equipo" id="btn_unidad" value="unidad" autocomplete="off">
+            <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_unidad">
+              <i class="bi bi-fan fs-4"></i>
+              <span class="fw-semibold small">Unidad 1 a 1</span>
+            </label>
+          </div>
+          <div class="col-4">
             <input type="radio" class="btn-check" name="tipo_equipo" id="btn_planta" value="planta" autocomplete="off">
-            <label class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_planta">
+            <label class="btn btn-outline-primary w-100 h-100 py-3 px-1 d-flex flex-column align-items-center justify-content-center gap-2 border-2" for="btn_planta">
               <i class="bi bi-lightning-charge fs-4"></i>
-              <span class="fw-semibold">Planta eléctrica</span>
+              <span class="fw-semibold small">Planta eléctrica</span>
             </label>
           </div>
         </div>
@@ -86,6 +93,7 @@
   const plantasData = JSON.parse(document.getElementById('plantas-data').textContent);
 
   const btnRack      = document.getElementById('btn_rack');
+  const btnUnidad    = document.getElementById('btn_unidad');
   const btnPlanta    = document.getElementById('btn_planta');
   const selectTienda = document.getElementById('select_tienda');
   const selectEquipo = document.getElementById('select_equipo');
@@ -93,12 +101,13 @@
   const btnContinuar = document.getElementById('btn_continuar');
   const resultado    = document.getElementById('resultado');
 
-  let esRack = true;
+  let tipo = 'rack';  // 'rack' | 'unidad' | 'planta'
+  const ETIQUETAS = { rack: 'Rack', unidad: 'Unidad 1 a 1', planta: 'Planta' };
   let procesando = false;
 
   function poblarEquipos() {
     const tienda = selectTienda.value;
-    const fuente = esRack ? racksData : plantasData;
+    const fuente = tipo === 'planta' ? plantasData : racksData.filter(function (e) { return e.clase === tipo; });
     const filtrados = tienda ? fuente.filter(function (e) { return e.tienda__nombre === tienda; }) : [];
 
     selectEquipo.innerHTML = '<option value="">— Seleccionar —</option>';
@@ -114,8 +123,9 @@
     resultado.innerHTML = '';
   }
 
-  btnRack.addEventListener('change', function () { esRack = true; poblarEquipos(); });
-  btnPlanta.addEventListener('change', function () { esRack = false; poblarEquipos(); });
+  [btnRack, btnUnidad, btnPlanta].forEach(function (boton) {
+    boton.addEventListener('change', function () { tipo = boton.value; poblarEquipos(); });
+  });
   selectTienda.addEventListener('change', poblarEquipos);
 
   poblarEquipos();
@@ -125,7 +135,9 @@
     procesando = true;
     btnContinuar.disabled = true;
     
-    const etiqueta = esRack ? 'Rack' : 'Planta';
+    // Las unidades 1 a 1 usan la misma API y ficha que los racks.
+    const esRack = tipo !== 'planta';
+    const etiqueta = ETIQUETAS[tipo];
     resultado.innerHTML = '<div class="alert alert-light border small text-center text-muted"><i class="bi bi-search me-2"></i>Verificando ' + etiqueta + '...</div>';
 
     const apiUrl = (esRack ? URLS.api_rack : URLS.api_planta).replace('__ID__', encodeURIComponent(idQr));

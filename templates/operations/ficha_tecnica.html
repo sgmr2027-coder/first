@@ -3,14 +3,30 @@
 {% block content %}
 <div class="row">
   <div class="col-12">
-    <h2 class="h5 mb-3">Ficha técnica — {{ rack.id_qr }}</h2>
+    <h2 class="h5 mb-3">{% if rack.es_unidad %}<i class="bi bi-fan me-1"></i>Unidad 1 a 1{% else %}Ficha técnica{% endif %} — {{ rack.id_qr }}</h2>
     {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
     <div class="card mb-4">
       <div class="card-body">
         <p><strong>Tienda:</strong> {{ rack.tienda.nombre }}</p>
         <p><strong>Marca / Modelo:</strong> {{ rack.marca }} {{ rack.modelo }}</p>
         <p><strong>Ubicación:</strong> {{ rack.ubicacion|default:"—" }}</p>
+        {% if rack.es_unidad %}
+        {% with c=rack.detalles_compresores.all.0 %}
+        {% if c %}
+        <p><strong>Compresor:</strong> {{ c.modelo|default:"—" }}{% if c.serie %} · serial {{ c.serie }}{% endif %}</p>
+        <p><strong>Temperatura de trabajo:</strong> {{ c.get_temperatura_display }}</p>
+        {% endif %}
+        {% endwith %}
+        {% if rack.refigerante %}<p><strong>Refrigerante:</strong> {{ rack.refigerante }}</p>{% endif %}
+        {% if rack.potencia_hp %}<p><strong>Potencia:</strong> {{ rack.potencia_hp|floatformat:"-2" }} HP</p>{% endif %}
+        {% if rack.capacidad_btu %}<p><strong>Capacidad:</strong> {{ rack.capacidad_btu }} BTU/h</p>{% endif %}
+        {% if rack.voltaje %}<p><strong>Voltaje:</strong> {{ rack.voltaje }}</p>{% endif %}
+        {% if rack.fases %}<p><strong>Fases:</strong> {{ rack.get_fases_display }}</p>{% endif %}
+        {% if rack.corriente_nominal %}<p><strong>Corriente nominal:</strong> {{ rack.corriente_nominal|floatformat:"-2" }} A</p>{% endif %}
+        {% if rack.corriente_maxima %}<p><strong>Corriente máxima:</strong> {{ rack.corriente_maxima|floatformat:"-2" }} A</p>{% endif %}
+        {% else %}
         <p><strong>Compresores:</strong> Media {{ rack.compresores_media }}, Baja {{ rack.compresores_baja }}</p>
+        {% endif %}
       </div>
     </div>
     {% if preventivo %}

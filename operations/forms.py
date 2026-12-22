@@ -134,6 +134,8 @@ class ParametrosSalidaForm(forms.Form):
     def __init__(self, *args, rack=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.rack = rack
+        if rack and rack.es_unidad:
+            self._ajustar_a_unidad(rack)
         if rack:
             n = min(rack.total_compresores or 0, MAX_COMPRESORES)
             media = rack.compresores_media or 0
@@ -146,6 +148,14 @@ class ParametrosSalidaForm(forms.Form):
                 self.fields[f'dispara_aceite_{i}'] = _boolean_field(f'Disc. Aceite C{i}')
                 self.fields[f'dispara_presion_{i}'] = _boolean_field(f'Disc. Presión C{i}')
                 self.fields[f'funciona_traxoil_{i}'] = _boolean_field(f'Traxoil C{i}')
+
+    def _ajustar_a_unidad(self, unidad):
+        """Una unidad 1 a 1 no tiene manifolds ni succión de la temperatura que no usa."""
+        del self.fields['manifolds_recibidores']
+        del self.fields['presion_succion_baja' if unidad.compresores_media else 'presion_succion_media']
+        campo = self.fields['condensador_limpio']
+        campo.label = 'Estado condensador de la unidad'
+        campo.widget.attrs['data-label'] = campo.label
 
     def to_json(self):
         from decimal import Decimal

@@ -1,7 +1,7 @@
 """
 Programación de mantenimientos preventivos.
 
-- PlanMantenimiento: regla de recurrencia sobre UN equipo (rack o planta).
+- PlanMantenimiento: regla de recurrencia sobre UN equipo (rack, unidad 1 a 1 o planta).
 - OrdenPreventiva: cada ocurrencia concreta del plan en el calendario.
   Se enlaza con el registro de campo (RegistroActividad / RegistroPlanta)
   cuando el técnico ejecuta el preventivo, de modo que el cumplimiento se
@@ -135,10 +135,10 @@ class PlanMantenimiento(models.Model):
 
     def clean(self):
         if bool(self.rack_id) == bool(self.planta_id):
-            raise ValidationError('El plan debe tener exactamente un equipo: un rack o una planta.')
+            raise ValidationError('El plan debe tener exactamente un equipo: un rack, una unidad 1 a 1 o una planta.')
         # Regla del jefe (también aplica a ediciones desde el admin).
         if self.activo and self.frecuencia:
-            tipo = 'rack' if self.rack_id else 'planta'
+            tipo = tipo_de(self)
             exigida = PoliticaFrecuencia.objects.filter(tipo_equipo=tipo).values_list('frecuencia', flat=True).first()
             if exigida and exigida != self.frecuencia:
                 raise ValidationError({'frecuencia': (
@@ -156,7 +156,12 @@ class PlanMantenimiento(models.Model):
 
     @property
     def especialidad(self):
+        # RACKS = refrigeración: racks y unidades 1 a 1 los atiende el mismo técnico.
         return Especialidad.RACKS if self.rack_id else Especialidad.PLANTAS
+
+    @property
+    def icono(self):
+        return self.rack.icono if self.rack_id else 'bi-lightning-charge'
 
 
 class EstadoOrden(models.TextChoices):
@@ -253,7 +258,7 @@ class OrdenPreventiva(models.Model):
 
     def clean(self):
         if bool(self.rack_id) == bool(self.planta_id):
-            raise ValidationError('La orden debe tener exactamente un equipo: un rack o una planta.')
+            raise ValidationError('La orden debe tener exactamente un equipo: un rack, una unidad 1 a 1 o una planta.')
 
     def save(self, *args, **kwargs):
         if not self.ticket:
@@ -268,7 +273,12 @@ class OrdenPreventiva(models.Model):
 
     @property
     def tipo_equipo(self):
-        return 'Rack' if self.rack_id else 'Planta'
+        """'Rack', 'Unidad 1 a 1' o 'Planta'. Requiere select_related('rack') en listados."""
+        return self.rack.nombre_tipo if self.rack_id else 'Planta'
+
+    @property
+    def icono(self):
+        return self.rack.icono if self.rack_id else 'bi-lightning-charge'
 
     @property
     def esta_abierta(self):
@@ -307,14 +317,25 @@ class OrdenPreventiva(models.Model):
 
 class TipoEquipo(models.TextChoices):
     RACK = 'rack', 'Racks de refrigeración'
+    UNIDAD = 'unidad', 'Unidades 1 a 1'
     PLANTA = 'planta', 'Plantas eléctricas'
 
 
 def tipo_de(equipo_o_plan):
-    """'rack' o 'planta' para un equipo, plan u orden."""
-    if isinstance(equipo_o_plan, Rack) or getattr(equipo_o_plan, 'rack_id', None):
-        return TipoEquipo.RACK
-    return TipoEquipo.PLANTA
+    """'rack', 'unidad' o 'planta' para un equipo, plan u orden. En planes y órdenes
+    lee `rack.clase`: en listados hay que traerlo con select_related."""
+    if not isinstance(equipo_o_plan, Rack):
+        if not getattr(equipo_o_plan, 'rack_id', None):
+            return TipoEquipo.PLANTA
+        equipo_o_plan = equipo_o_plan.rack
+    return TipoEquipo.UNIDAD if equipo_o_plan.es_unidad else TipoEquipo.RACK
+
+
+def filtro_tipo(tipo):
+    """Filtro de planes u órdenes por tipo ('rack', 'unidad' o 'planta')."""
+    if tipo == TipoEquipo.PLANTA:
+        return {'planta__isnull': False}
+    return {'rack__clase': tipo}
 
 
 class PoliticaFrecuencia(models.Model):

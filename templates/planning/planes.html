@@ -42,8 +42,9 @@
     {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
   </select>
   <select name="tipo" class="form-select form-select-sm w-auto">
-    <option value="">Racks y plantas</option>
+    <option value="">Todos los equipos</option>
     <option value="racks" {% if f_tipo == 'racks' %}selected{% endif %}>Racks</option>
+    <option value="unidades" {% if f_tipo == 'unidades' %}selected{% endif %}>Unidades 1 a 1</option>
     <option value="plantas" {% if f_tipo == 'plantas' %}selected{% endif %}>Plantas</option>
   </select>
   <button class="btn btn-sm btn-outline-primary">Filtrar</button>
@@ -59,7 +60,7 @@
         {% for p in planes %}
         <tr class="{% if not p.activo %}text-muted{% endif %}">
           <td class="fw-semibold">{{ p.tienda.nombre }}<div class="text-muted fw-normal">{{ p.tienda.zona|default:"" }}</div></td>
-          <td><i class="bi {% if p.rack_id %}bi-snow{% else %}bi-lightning-charge{% endif %} me-1"></i>{{ p.equipo.id_qr }}</td>
+          <td><i class="bi {{ p.icono }} me-1"></i>{{ p.equipo.id_qr }}{% if p.rack.es_unidad %}<div class="text-muted">Unidad 1 a 1</div>{% endif %}</td>
           <td>{{ p.get_frecuencia_display }}{% if p.fuera_de_regla %} <span class="badge text-bg-danger" title="No coincide con la frecuencia obligatoria">fuera de regla</span>{% endif %}{% if not p.activo %} <span class="badge text-bg-secondary">inactivo</span>{% endif %}</td>
           <td>{{ p.tecnico|default:"Según asignación" }}</td>
           <td>{% if p.proxima %}<a href="{% url 'planning:orden' p.proxima.pk %}">{{ p.proxima.ticket }}</a><div class="text-muted">{{ p.proxima.fecha_programada|date:"d/m/Y" }}</div>{% else %}—{% endif %}</td>

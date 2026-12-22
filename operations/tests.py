@@ -43,7 +43,7 @@ class ScannerViewTest(TestCase):
         self.assertIn('plantas_data', resp.context)
         self.assertEqual(
             resp.context['racks_data'],
-            [{'id_qr': 'RACK-001', 'tienda__nombre': 'Tienda A', 'ubicacion': ''}],
+            [{'id_qr': 'RACK-001', 'tienda__nombre': 'Tienda A', 'ubicacion': '', 'clase': 'rack'}],
         )
         self.assertEqual(
             resp.context['plantas_data'],

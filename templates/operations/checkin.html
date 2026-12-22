@@ -409,7 +409,7 @@
       <h2 class="page-title">Parámetros de Entrada <span class="badge-checkin">Check-in</span></h2>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <span class="rack-tag"><i class="bi bi-snow me-1"></i>{{ registro.rack }}</span>
+      <span class="rack-tag"><i class="bi {{ registro.rack.icono }} me-1"></i>{{ registro.rack }}</span>
       <span class="text-muted" style="font-size:12px;">—</span>
       <span class="maint-tag"><i class="bi bi-tools me-1"></i>{{ registro.get_tipo_actividad_display }}</span>
     </div>
@@ -424,10 +424,11 @@
       <!-- ── COMPRESORES ── -->
       <div class="section-card">
         <div class="section-header-bar">
-          <div class="section-header-icon"><i class="bi bi-snow"></i></div>
+          <div class="section-header-icon"><i class="bi {{ registro.rack.icono }}"></i></div>
           <span class="section-header-title">Lectura de Amperajes</span>
         </div>
         <div class="gold-accent-line"></div>
+        {% include 'operations/_referencia_amperaje.html' %}
 
         {% with comps=form.get_compresores %}
 
@@ -494,7 +495,7 @@
         {% if not comps.media and not comps.baja %}
         <div class="p-3 text-muted small">
           <i class="bi bi-info-circle me-1"></i>
-          Este rack no tiene compresores definidos.
+          {% if registro.rack.es_unidad %}Esta unidad no tiene compresor definido.{% else %}Este rack no tiene compresores definidos.{% endif %}
         </div>
         {% endif %}
 

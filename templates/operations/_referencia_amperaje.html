@@ -1,0 +1,6 @@
+{% if registro.rack.es_unidad and registro.rack.corriente_nominal or registro.rack.es_unidad and registro.rack.corriente_maxima %}
+<div class="px-3 pb-2 small text-muted">
+  <i class="bi bi-info-circle me-1"></i>Referencia de placa:
+  {% if registro.rack.corriente_nominal %}corriente nominal <strong>{{ registro.rack.corriente_nominal|floatformat:"-2" }} A</strong>{% endif %}{% if registro.rack.corriente_nominal and registro.rack.corriente_maxima %} · {% endif %}{% if registro.rack.corriente_maxima %}máxima <strong>{{ registro.rack.corriente_maxima|floatformat:"-2" }} A</strong>{% endif %}
+</div>
+{% endif %}
