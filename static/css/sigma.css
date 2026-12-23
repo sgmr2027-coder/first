@@ -369,6 +369,7 @@ h6, .h6 { font-weight: 640; }
 .foto-reintentar { min-height: 44px; padding: 0 .8rem; border: 1px solid var(--rojo); border-radius: var(--radius);
   background: var(--surface); color: var(--rojo); font-weight: 560; }
 .fotos-botones { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+@media (min-width: 576px) { .fotos-botones { grid-template-columns: repeat(2, 11rem); } }
 .fotos-botones[hidden] { display: none; }
 .fotos-botones .btn { min-height: 44px; touch-action: manipulation; }
 .fotos-faltan { font-size: .95rem; scroll-margin-block: 6rem; }
