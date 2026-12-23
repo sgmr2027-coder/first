@@ -1,7 +1,8 @@
-/* Ingreso a SIGMA: al validar usuario y clave, un manómetro arranca (la aguja
-   sube, pasa un poco y se asienta en la franja verde) con sonido de arranque
-   de compresor y un clic de confirmación. El sonido se puede silenciar y el
-   navegador lo recuerda. Sin JavaScript el formulario funciona igual. */
+/* Ingreso a SIGMA: al validar usuario y clave arranca un compresor de tornillo
+   estrella-delta mientras una pinza multímetro mide el amperaje (290 A en
+   estrella, corte, pico en delta y 148 A nominales), con sonido de contactor,
+   motor y flujo de refrigerante. El sonido se puede silenciar y el navegador lo
+   recuerda. Sin JavaScript el formulario funciona igual. */
 (function () {
   'use strict';
   var form = document.getElementById('form-ingreso');
@@ -27,110 +28,352 @@
     });
   }
 
+  /* ── Modelo del arranque (único: de aquí salen sonido, dibujo y curva) ─ */
+  // t en segundos desde el envío; tr = instante en que empieza la transición
+  // a delta (null mientras se sigue en estrella).
+  var NOMINAL = 148, PICO_ESTRELLA = 290, FINAL_ESTRELLA = 96, PICO_DELTA = 385;
+  var MINIMO_ESTRELLA = 0.65, CORTE = 0.07, SUBIDA_DELTA = 0.04, ASIENTA = 0.45;
+
+  function suave(x) { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); }
+  function corrienteEstrella(t) {
+    if (t < 0.06) return PICO_ESTRELLA * Math.max(t, 0) / 0.06;
+    return FINAL_ESTRELLA + (PICO_ESTRELLA - FINAL_ESTRELLA) * Math.exp(-(t - 0.06) / 0.28) +
+      1.5 * Math.sin(t * 13) * suave((t - 0.9) / 0.4);
+  }
+  function corriente(t, tr) {
+    if (tr === null || t < tr) return corrienteEstrella(t);
+    var v = t - tr - CORTE;
+    if (v < 0) return 0;
+    if (v < SUBIDA_DELTA) return PICO_DELTA * v / SUBIDA_DELTA;
+    return NOMINAL + (PICO_DELTA - NOMINAL) * Math.exp(-(v - SUBIDA_DELTA) / 0.13);
+  }
+  // Velocidad del rotor: 0 a 0,8 en estrella, cae un poco en el corte y llega a 1.
+  function velocidad(t, tr) {
+    if (tr === null || t < tr) return 0.8 * suave(t / 0.8);
+    var v0 = 0.8 * suave(tr / 0.8), u = t - tr;
+    if (u < CORTE) return v0 * (1 - 0.08 * u / CORTE);
+    return 1 - (1 - v0 * 0.92) * Math.exp(-(u - CORTE) / 0.13);
+  }
+
   /* ── Sonido (sintetizado, sin archivos) ─────────────────────────────── */
-  // El motor empieza con el clic (mientras se verifica la clave) y sube de
-  // vueltas al confirmar el ingreso; si la clave es incorrecta se apaga.
+  // Solo depende del contexto recibido y programa todo con ctx.currentTime, así
+  // puede renderizarse también en un OfflineAudioContext.
   function crearSonido(ctx) {
-    var t = ctx.currentTime + 0.01;
-    var salida = ctx.createGain();
-    salida.gain.value = 0.9;
-    salida.connect(ctx.destination);
-    var filtro = ctx.createBiquadFilter();
-    filtro.type = 'lowpass';
-    filtro.frequency.setValueAtTime(260, t);
-    filtro.frequency.exponentialRampToValueAtTime(700, t + 0.6);
-    var motor = ctx.createGain();
-    motor.gain.setValueAtTime(0.0001, t);
-    motor.gain.exponentialRampToValueAtTime(0.08, t + 0.2);
-    filtro.connect(motor).connect(salida);
-    var osciladores = [0, 7].map(function (desafino) {
-      var o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.detune.value = desafino;
-      o.frequency.setValueAtTime(38, t);
-      o.frequency.exponentialRampToValueAtTime(72, t + 0.6);
-      o.connect(filtro);
-      o.start(t);
-      return o;
-    });
-    function apagar(en, duracion) {
-      motor.gain.cancelScheduledValues(en);
-      motor.gain.setValueAtTime(Math.max(motor.gain.value, 0.0001), en);
-      motor.gain.exponentialRampToValueAtTime(0.0001, en + duracion);
-      osciladores.forEach(function (o) { o.stop(en + duracion + 0.05); });
+    var t0 = ctx.currentTime + 0.01;
+    var limitador = ctx.createDynamicsCompressor();
+    limitador.threshold.value = -12;
+    limitador.knee.value = 6;
+    limitador.ratio.value = 12;
+    limitador.attack.value = 0.003;
+    limitador.release.value = 0.15;
+    limitador.connect(ctx.destination);
+    var maestro = ctx.createGain();
+    maestro.gain.value = 0.9;
+    maestro.connect(limitador);
+
+    var n = Math.floor(ctx.sampleRate);
+    var ruidoBlanco = ctx.createBuffer(1, n, ctx.sampleRate);
+    var datos = ruidoBlanco.getChannelData(0);
+    for (var i = 0; i < n; i++) datos[i] = Math.random() * 2 - 1;
+
+    var fuentes = [];
+    function ganancia(destino, valor) {
+      var g = ctx.createGain();
+      g.gain.value = valor;
+      g.connect(destino);
+      return g;
     }
+    function oscilador(tipo, frecuencia, destino, cuando) {
+      var o = ctx.createOscillator();
+      o.type = tipo;
+      o.frequency.setValueAtTime(frecuencia, cuando);
+      o.connect(destino);
+      o.start(cuando);
+      return o;
+    }
+
+    // Contactor: golpe grave más un chasquido de ruido.
+    function clac(cuando, fuerza) {
+      var g = ganancia(maestro, 0);
+      g.gain.setValueAtTime(0.0001, cuando);
+      g.gain.linearRampToValueAtTime(0.32 * fuerza, cuando + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, cuando + 0.055);
+      var o = oscilador('sine', 150, g, cuando);
+      o.frequency.exponentialRampToValueAtTime(60, cuando + 0.05);
+      o.stop(cuando + 0.07);
+      var banda = ctx.createBiquadFilter();
+      banda.type = 'bandpass'; banda.frequency.value = 1800; banda.Q.value = 1;
+      var r = ganancia(maestro, 0);
+      r.gain.setValueAtTime(0.0001, cuando);
+      r.gain.linearRampToValueAtTime(0.42 * fuerza, cuando + 0.002);
+      r.gain.exponentialRampToValueAtTime(0.0001, cuando + 0.026);
+      banda.connect(r);
+      var s = ctx.createBufferSource();
+      s.buffer = ruidoBlanco;
+      s.connect(banda);
+      s.start(cuando);
+      s.stop(cuando + 0.035);
+    }
+
+    // Zumbido del motor (120 y 240 Hz): la ganancia sigue a la corriente.
+    var zumbido = ganancia(maestro, 0.0001);
+    fuentes.push(oscilador('sine', 120, zumbido, t0));
+    fuentes.push(oscilador('sine', 240, ganancia(zumbido, 0.5), t0));
+    var K = 0.0003; // ganancia por amperio
+
+    // Silbido del tornillo (frecuencia de lóbulos) con armónicos x2 y x3.
+    var silbido = ganancia(maestro, 0.0001);
+    var tonos = [[1, 1], [2, 0.5], [3, 0.28]].map(function (arm) {
+      var o = oscilador('sine', 50 * arm[0], ganancia(silbido, arm[1]), t0);
+      fuentes.push(o);
+      return { o: o, x: arm[0] };
+    });
+    // Ligera oscilación de tono y volumen para que no suene sintético.
+    var vaiven = ganancia(silbido.gain, 0.004);
+    var desafino = ctx.createGain();
+    desafino.gain.value = 11;
+    var lfo = oscilador('sine', 6.5, vaiven, t0);
+    lfo.connect(desafino);
+    tonos.forEach(function (tn) { desafino.connect(tn.o.detune); });
+    fuentes.push(lfo);
+    var G_SILBIDO = 0.045;
+
+    // Flujo de refrigerante: ruido en banda muy suave.
+    var flujo = ganancia(maestro, 0.0001);
+    var pasaAlto = ctx.createBiquadFilter();
+    pasaAlto.type = 'highpass'; pasaAlto.frequency.value = 900;
+    var pasaBajo = ctx.createBiquadFilter();
+    pasaBajo.type = 'lowpass'; pasaBajo.frequency.value = 2500;
+    pasaAlto.connect(pasaBajo).connect(flujo);
+    var gas = ctx.createBufferSource();
+    gas.buffer = ruidoBlanco;
+    gas.loop = true;
+    gas.connect(pasaAlto);
+    gas.start(t0);
+    fuentes.push(gas);
+    var G_FLUJO = 0.03;
+
+    function tono(v) { return 50 + 190 * v / 0.8; }
+
+    // Arranque en estrella.
+    clac(t0, 0.8);
+    zumbido.gain.setValueAtTime(0.0001, t0);
+    zumbido.gain.linearRampToValueAtTime(K * PICO_ESTRELLA, t0 + 0.06);
+    zumbido.gain.setTargetAtTime(K * FINAL_ESTRELLA, t0 + 0.06, 0.28);
+    [silbido, flujo].forEach(function (g) { g.gain.setValueAtTime(0.0001, t0); });
+    tonos.forEach(function (tn) { tn.o.frequency.setValueAtTime(50 * tn.x, t0); });
+    [0.2, 0.4, 0.6, 0.8].forEach(function (s) {
+      var v = velocidad(s, null);
+      silbido.gain.linearRampToValueAtTime(G_SILBIDO * v / 0.8, t0 + s);
+      flujo.gain.linearRampToValueAtTime(G_FLUJO * v, t0 + s);
+      tonos.forEach(function (tn) { tn.o.frequency.linearRampToValueAtTime(tono(v) * tn.x, t0 + s); });
+    });
+
+    // Parte de los valores que corresponden al instante a (cancelAndHoldAtTime
+    // no existe en Firefox): se calculan con el mismo modelo.
+    function fijar(a) {
+      var e = Math.max(a - t0, 0), v = velocidad(e, null);
+      function clavar(param, valor) {
+        param.cancelScheduledValues(a);
+        param.setValueAtTime(Math.max(valor, 0.0001), a);
+      }
+      clavar(zumbido.gain, K * corrienteEstrella(e));
+      clavar(silbido.gain, G_SILBIDO * v / 0.8);
+      clavar(flujo.gain, G_FLUJO * v);
+      tonos.forEach(function (tn) { clavar(tn.o.frequency, tono(v) * tn.x); });
+      return v;
+    }
+    function detener(cuando) {
+      fuentes.forEach(function (f) { f.stop(cuando); });
+    }
+    function desvanecer(desde, hasta) {
+      maestro.gain.setValueAtTime(0.9, desde);
+      maestro.gain.linearRampToValueAtTime(0.0001, hasta);
+      detener(hasta + 0.05);
+    }
+    function pitido(cuando) {
+      var g = ganancia(maestro, 0);
+      g.gain.setValueAtTime(0.0001, cuando);
+      g.gain.linearRampToValueAtTime(0.06, cuando + 0.006);
+      g.gain.setValueAtTime(0.06, cuando + 0.055);
+      g.gain.linearRampToValueAtTime(0.0001, cuando + 0.07);
+      var o = oscilador('sine', 2100, g, cuando);
+      o.stop(cuando + 0.08);
+    }
+
     return {
-      confirmar: function () {
+      // Se llama al empezar la transición a delta. Con corto (movimiento
+      // reducido) solo cierra, pita y se apaga antes de redirigir.
+      confirmar: function (corto) {
         var a = ctx.currentTime;
-        osciladores.forEach(function (o) {
-          o.frequency.cancelScheduledValues(a);
-          o.frequency.setValueAtTime(o.frequency.value, a);
-          o.frequency.exponentialRampToValueAtTime(118, a + 0.35);
+        var v = fijar(a);
+        if (corto) {
+          clac(a, 0.8);
+          pitido(a + 0.15);
+          desvanecer(a + 0.23, a + 0.33);
+          return;
+        }
+        var cierre = a + CORTE, pico = cierre + SUBIDA_DELTA;
+        clac(a, 0.8);
+        clac(cierre, 1.2);
+        zumbido.gain.linearRampToValueAtTime(0.0001, a + 0.012);
+        zumbido.gain.setValueAtTime(0.0001, cierre);
+        zumbido.gain.linearRampToValueAtTime(K * PICO_DELTA, pico);
+        zumbido.gain.setTargetAtTime(K * NOMINAL, pico, 0.13);
+        silbido.gain.linearRampToValueAtTime(G_SILBIDO * v / 0.8 * 0.7, cierre);
+        silbido.gain.setTargetAtTime(G_SILBIDO, cierre, 0.13);
+        flujo.gain.linearRampToValueAtTime(G_FLUJO * v * 0.8, cierre);
+        flujo.gain.setTargetAtTime(G_FLUJO, cierre, 0.13);
+        tonos.forEach(function (tn) {
+          tn.o.frequency.linearRampToValueAtTime(tono(v) * 0.9 * tn.x, cierre);
+          tn.o.frequency.setTargetAtTime(296 * tn.x, cierre, 0.13);
         });
-        filtro.frequency.cancelScheduledValues(a);
-        filtro.frequency.setValueAtTime(filtro.frequency.value, a);
-        filtro.frequency.exponentialRampToValueAtTime(1500, a + 0.35);
-        apagar(a + 0.32, 0.25);
-        // Clic mecánico cuando la aguja se asienta.
-        var n = Math.floor(ctx.sampleRate * 0.04);
-        var buffer = ctx.createBuffer(1, n, ctx.sampleRate);
-        var datos = buffer.getChannelData(0);
-        for (var i = 0; i < n; i++) datos[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
-        var ruido = ctx.createBufferSource();
-        ruido.buffer = buffer;
-        var banda = ctx.createBiquadFilter();
-        banda.type = 'bandpass'; banda.frequency.value = 2600; banda.Q.value = 1.2;
-        var clic = ctx.createGain(); clic.gain.value = 0.55;
-        ruido.connect(banda).connect(clic).connect(salida);
-        ruido.start(a + 0.36);
-        // Confirmación: dos notas limpias, sistema en línea.
-        [[880, 0.42, 0.12], [1318.5, 0.54, 0.3]].forEach(function (nota) {
-          var o = ctx.createOscillator(), g = ctx.createGain();
-          o.type = 'sine'; o.frequency.value = nota[0];
-          g.gain.setValueAtTime(0.0001, a + nota[1]);
-          g.gain.exponentialRampToValueAtTime(0.07, a + nota[1] + 0.015);
-          g.gain.exponentialRampToValueAtTime(0.0001, a + nota[1] + nota[2]);
-          o.connect(g).connect(salida);
-          o.start(a + nota[1]); o.stop(a + nota[1] + nota[2] + 0.05);
-        });
+        pitido(a + ASIENTA);
+        desvanecer(a + 0.62, a + 0.9);
       },
-      cancelar: function () { apagar(ctx.currentTime, 0.2); },
+      cancelar: function () {
+        var a = ctx.currentTime;
+        var v = fijar(a);
+        clac(a, 1);
+        zumbido.gain.linearRampToValueAtTime(0.0001, a + 0.02);
+        silbido.gain.linearRampToValueAtTime(0.0001, a + 0.3);
+        flujo.gain.linearRampToValueAtTime(0.0001, a + 0.25);
+        tonos.forEach(function (tn) {
+          tn.o.frequency.exponentialRampToValueAtTime(tono(v) * 0.35 * tn.x, a + 0.3);
+        });
+        detener(a + 0.35);
+      },
     };
   }
 
-  /* ── Manómetro ──────────────────────────────────────────────────────── */
-  function punto(angulo, r) {
-    var a = angulo * Math.PI / 180;
-    return [100 + r * Math.sin(a), 100 - r * Math.cos(a)];
+  /* ── Dibujo: compresor de tornillo, pinza multímetro y devanados ────── */
+  var PASO = 28; // paso axial de los rotores
+  function n1(x) { return x.toFixed(1); }
+  function rect(x, y, w, h, clase, rx) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"' +
+      (rx ? ' rx="' + rx + '"' : '') + ' class="' + clase + '"/>';
   }
-  function arco(desde, hasta, r) {
-    var p = punto(desde, r), q = punto(hasta, r);
-    return 'M' + p[0].toFixed(2) + ' ' + p[1].toFixed(2) + ' A' + r + ' ' + r + ' 0 ' +
-      (hasta - desde > 180 ? 1 : 0) + ' 1 ' + q[0].toFixed(2) + ' ' + q[1].toFixed(2);
+  function circulo(x, y, r, clase) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" class="' + clase + '"/>';
   }
-  function manometro() {
-    var marcas = '';
-    for (var k = 0; k <= 24; k++) {
-      var ang = -120 + k * 10, larga = k % 4 === 0;
-      var a = punto(ang, 78), b = punto(ang, larga ? 66 : 71);
-      marcas += '<line x1="' + a[0].toFixed(2) + '" y1="' + a[1].toFixed(2) + '" x2="' + b[0].toFixed(2) +
-        '" y2="' + b[1].toFixed(2) + '" class="' + (larga ? 'larga' : '') + '"/>';
+  function trazo(d, clase) { return '<path d="' + d + '" class="' + clase + '"/>'; }
+
+  // Filete helicoidal visto de lado: banda entre dos curvas coseno. sentido 1
+  // baja hacia la derecha (macho), -1 sube (hembra).
+  function filete(x0, cy, r, ancho, largo, sentido) {
+    var ida = [], vuelta = [];
+    for (var i = 0; i <= 12; i++) {
+      var x = x0 + largo * i / 12, y = cy - sentido * r * Math.cos(Math.PI * i / 12);
+      ida.push(n1(x) + ' ' + n1(y));
+      vuelta.unshift(n1(x + ancho) + ' ' + n1(y));
     }
-    return '<svg viewBox="0 0 200 170" class="arranque-manometro" aria-hidden="true">' +
-      '<path d="' + arco(-120, 120, 86) + '" class="pista"/>' +
-      '<path d="' + arco(-120, -60, 86) + '" class="zona-rojo"/>' +
-      '<path d="' + arco(40, 110, 86) + '" class="zona-verde"/>' +
-      '<g class="marcas">' + marcas + '</g>' +
-      '<g class="aguja"><path d="M100 104 L97.6 100 L100 30 L102.4 100 Z"/></g>' +
-      '<circle cx="100" cy="100" r="7" class="eje"/><circle cx="100" cy="100" r="2.4" class="eje-centro"/>' +
+    return trazo('M' + ida.concat(vuelta).join(' L') + 'Z', 'filete');
+  }
+  function rotor(nombre, cy, r, ancho, sentido) {
+    var x = 148, w = 96, filetes = '';
+    for (var k = -3; k <= 4; k++) filetes += filete(x + k * PASO, cy, r, ancho, 22, sentido);
+    return '<g class="rotor ' + nombre + '">' +
+      '<clipPath id="clip-' + nombre + '"><rect x="' + x + '" y="' + (cy - r - 1) + '" width="' + w +
+      '" height="' + (2 * r + 2) + '" rx="3"/></clipPath>' +
+      rect(x - 8, cy - 5, w + 16, 10, 'eje') +
+      '<g clip-path="url(#clip-' + nombre + ')">' +
+      rect(x, cy - r + 4, w, 2 * r - 8, 'nucleo') +
+      '<g class="giro">' + filetes + '</g>' +
+      rect(x, cy - r + 5, w, 4, 'brillo') +
+      rect(x, cy + r - 9, w, 10, 'sombra') +
+      '</g>' +
+      rect(x - 3, cy - r + 3, 3, 2 * r - 6, 'cara') + rect(x + w, cy - r + 3, 3, 2 * r - 6, 'cara') +
+      '</g>';
+  }
+  function compresor() {
+    var s = '';
+    // Base y patas
+    s += rect(14, 228, 256, 7, 'pieza', 1.5);
+    s += trazo('M34 208 L58 208 L62 228 L30 228Z', 'pieza') + trazo('M214 212 L240 212 L246 228 L208 228Z', 'pieza');
+    // Succión (arriba) y descarga (extremo), con bridas
+    s += rect(150, 90, 22, 22, 'tubo') + rect(143, 85, 36, 7, 'pieza', 1.5);
+    s += rect(258, 153, 22, 22, 'tubo') + rect(278, 145, 7, 38, 'pieza', 1.5);
+    // Motor: tapa, cilindro con aletas y caja de bornes
+    s += rect(12, 122, 14, 80, 'pieza', 4);
+    s += circulo(19, 130, 2.4, 'perno') + circulo(19, 162, 2.4, 'perno') + circulo(19, 194, 2.4, 'perno');
+    s += rect(24, 115, 96, 94, 'carcasa', 6);
+    for (var x = 33; x <= 105; x += 12) s += rect(x, 110, 5, 104, 'aleta', 2);
+    s += rect(44, 94, 50, 21, 'pieza', 3) + trazo('M44 101 H94', 'linea') +
+      rect(73, 89, 14, 6, 'pieza', 1) + circulo(50, 108, 1.8, 'perno') + circulo(88, 108, 1.8, 'perno');
+    // Carcasa de compresión y brida central
+    s += rect(132, 109, 130, 108, 'carcasa', 12);
+    s += rect(118, 104, 16, 118, 'pieza', 2);
+    [112, 137, 163, 189, 214].forEach(function (y) { s += circulo(126, y, 3, 'perno'); });
+    // Ventana en corte con los dos rotores engranados
+    s += rect(137, 119, 119, 88, 'ventana', 8);
+    // La hembra va primero: los lóbulos del macho engranan por encima.
+    s += rotor('hembra', 180, 18, 9, -1) + rotor('macho', 144, 20, 15, 1);
+    return s;
+  }
+  var SEGMENTOS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+  function digito(x, y) {
+    var formas = {
+      a: '2,0 16,0 12.5,4 5.5,4', g: '2.5,16 5,14 13,14 15.5,16 13,18 5,18', d: '5.5,28 12.5,28 16,32 2,32',
+      f: '1,1 4.5,5 4.5,13 1,15', b: '17,1 17,15 13.5,13 13.5,5', e: '1,17 4.5,19 4.5,27 1,31', c: '17,17 17,31 13.5,27 13.5,19',
+    };
+    var s = '<g class="digito" transform="translate(' + x + ' ' + y + ')">';
+    'abcdefg'.split('').forEach(function (k) { s += '<polygon data-s="' + k + '" points="' + formas[k] + '"/>'; });
+    return s + '</g>';
+  }
+  function brazoPinza(desde, hasta) {
+    function p(g) {
+      var a = g * Math.PI / 180;
+      return n1(367 + 28 * Math.cos(a)) + ' ' + n1(48 + 28 * Math.sin(a));
+    }
+    var d = 'M' + p(desde) + ' A28 28 0 0 1 ' + p(hasta);
+    return trazo(d, 'brazo-borde') + trazo(d, 'brazo');
+  }
+  function pinza() {
+    var cable = 'M80 90 V60 Q80 48 92 48 H431';
+    // El cable pasa por delante del brazo derecho y por detrás del izquierdo.
+    var s = brazoPinza(-83, 80) + trazo(cable, 'cable-borde') + trazo(cable, 'cable') + brazoPinza(100, 263);
+    s += trazo('M320 108 Q306 112 308 126 Q310 140 320 140Z', 'gatillo');
+    s += trazo('M348 72 H386 L394 94 H340Z', 'cuello');
+    s += rect(316, 92, 106, 156, 'cuerpo', 17);
+    s += rect(321, 107, 96, 88, 'marco', 7);
+    s += rect(324, 112, 90, 78, 'lcd', 3);
+    s += digito(328, 119) + digito(348, 119) + digito(368, 119);
+    s += '<text x="391" y="151" class="unidad">A</text><text x="391" y="132" class="unidad">~</text>';
+    s += trazo('M329 185 H409', 'eje-curva') + '<polyline class="curva" points=""/>';
+    s += circulo(369, 222, 17, 'perilla') + trazo('M369 222 L358 213', 'indicador');
+    s += '<text x="344" y="210" class="rotulo">A~</text><text x="396" y="210" class="rotulo">V</text>' +
+      '<text x="396" y="240" class="rotulo">&#937;</text><text x="338" y="240" class="rotulo">OFF</text>';
+    return s;
+  }
+  // Devanado entre dos puntos, como en la placa del motor (Y / triángulo).
+  function bobina(p, q) {
+    return 'M' + n1(p[0]) + ' ' + n1(p[1]) + ' L' + n1(q[0]) + ' ' + n1(q[1]);
+  }
+  // m = 0 es estrella (Y), m = 1 es triángulo (delta).
+  function devanados(m) {
+    var centro = [39, 42], puntas = [[39, 10], [66.7, 58], [11.3, 58]];
+    function mezcla(a, b) { return [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m]; }
+    return puntas.map(function (p, i) {
+      return bobina(mezcla(centro, p), mezcla(p, puntas[(i + 1) % 3]));
+    }).join(' ');
+  }
+  function equipo() {
+    return '<svg viewBox="0 0 440 260" class="arranque-equipo" aria-hidden="true">' +
+      compresor() + pinza() +
+      '<g class="devanados"><path class="bobinas" d=""/>' +
+      circulo(39, 10, 2.8, 'borne') + circulo(66.7, 58, 2.8, 'borne') + circulo(11.3, 58, 2.8, 'borne') +
+      '<text x="39" y="77" class="conexion">Estrella</text></g>' +
       '</svg>';
   }
+
+  /* ── Animación: un solo bucle mueve rotores, devanados, dígitos y curva ─ */
   function mostrar() {
     var capa = document.createElement('div');
     capa.className = 'arranque' + (reducido ? ' sin-movimiento' : '');
     capa.setAttribute('role', 'status');
-    capa.innerHTML = manometro() +
-      '<p class="arranque-nombre">SIGMA</p><p class="arranque-estado">Verificando…</p>';
+    capa.innerHTML = equipo() +
+      '<p class="arranque-nombre">SIGMA</p><p class="arranque-estado">' +
+      (reducido ? 'Verificando…' : 'Arranque en estrella') + '</p>';
     // Empieza recortada al tamaño del panel oscuro del ingreso y se expande.
     capa.style.clipPath = recortePanel();
     document.body.appendChild(capa);
@@ -145,13 +388,99 @@
     return 'inset(' + Math.max(r.top, 0) + 'px ' + Math.max(innerWidth - r.right, 0) + 'px ' +
       Math.max(innerHeight - r.bottom, 0) + 'px ' + Math.max(r.left, 0) + 'px)';
   }
-  // Pasa a la animación siguiente partiendo de donde esté la aguja (sin saltos).
-  function moverAguja(capa, clase) {
-    var aguja = capa.querySelector('.aguja');
-    aguja.style.transform = getComputedStyle(aguja).transform;
-    capa.classList.remove('verificando');
-    void aguja.offsetWidth;
-    capa.classList.add(clase);
+  function animar(capa) {
+    var inicio = performance.now(), antes = 0, fase = 0, cuadro = null;
+    var tr = null, tf = null, estado = null;
+    var giros = capa.querySelectorAll('.giro');
+    var digitos = capa.querySelectorAll('.digito');
+    var curva = capa.querySelector('.curva');
+    var bobinas = capa.querySelector('.bobinas');
+    var conexion = capa.querySelector('.conexion');
+    var texto = capa.querySelector('.arranque-estado');
+
+    function ahora() { return (performance.now() - inicio) / 1000; }
+    function anunciar(mensaje) {
+      if (estado === mensaje) return;
+      estado = mensaje;
+      texto.textContent = mensaje;
+    }
+    function lectura(amperios) {
+      var cifras = String(Math.round(amperios));
+      while (cifras.length < 3) cifras = ' ' + cifras;
+      for (var i = 0; i < 3; i++) {
+        var encendidos = cifras[i] === ' ' ? '' : SEGMENTOS[+cifras[i]];
+        var segs = digitos[i].children;
+        for (var j = 0; j < segs.length; j++) {
+          segs[j].setAttribute('class', encendidos.indexOf(segs[j].getAttribute('data-s')) < 0 ? '' : 'on');
+        }
+      }
+    }
+    // La curva se recalcula con el modelo y el eje se ajusta para que quepa entera.
+    function trazar(hasta, funcion, claves) {
+      var total = Math.max(hasta, 1.7), tiempos = [];
+      for (var i = 0; i <= 120; i++) tiempos.push(hasta * i / 120);
+      claves.forEach(function (c) { if (c !== null && c <= hasta) tiempos.push(c); });
+      tiempos.sort(function (a, b) { return a - b; });
+      curva.setAttribute('points', tiempos.map(function (t) {
+        return n1(329 + 80 * t / total) + ',' + n1(185 - 27 * Math.max(funcion(t), 0) / PICO_DELTA);
+      }).join(' '));
+    }
+    function claves() {
+      var c = [0.06];
+      if (tr !== null) c.push(tr - 0.001, tr, tr + CORTE - 0.001, tr + CORTE, tr + CORTE + SUBIDA_DELTA);
+      if (tf !== null) c.push(tf - 0.001, tf);
+      return c;
+    }
+    function valor(t) { return tf !== null && t >= tf ? 0 : corriente(t, tr); }
+    function pintarDevanados(m) {
+      bobinas.setAttribute('d', devanados(m));
+      conexion.textContent = m > 0.5 ? 'Delta' : 'Estrella';
+    }
+    function pintar() {
+      var t = ahora(), dt = Math.min(t - antes, 0.05);
+      antes = t;
+      var vel = velocidad(t, tr);
+      if (tf !== null) vel = velocidad(tf, tr) * Math.exp(-(t - tf) / 0.12);
+      fase = (fase + vel * 2.2 * dt) % 1;
+      for (var i = 0; i < giros.length; i++) giros[i].setAttribute('transform', 'translate(' + (fase * PASO).toFixed(2) + ' 0)');
+      lectura(valor(t));
+      trazar(t, valor, claves());
+      pintarDevanados(tr === null ? 0 : suave((t - tr) / 0.16));
+      if (tf === null && tr !== null) {
+        if (t - tr >= ASIENTA) {
+          capa.classList.add('listo');
+          anunciar('Sistema en línea');
+        } else anunciar('Cambio a delta');
+      }
+      cuadro = requestAnimationFrame(pintar);
+    }
+    // Movimiento reducido: dibujo quieto, ya en delta y con la corriente nominal.
+    function quieto(amperios) {
+      lectura(amperios);
+      pintarDevanados(1);
+      var tr0 = MINIMO_ESTRELLA, cierre = tr0 + CORTE;
+      trazar(1.7, function (t) { return corriente(t, tr0); },
+        [0.06, tr0 - 0.001, tr0, cierre - 0.001, cierre, cierre + SUBIDA_DELTA]);
+    }
+
+    if (reducido) quieto(NOMINAL);
+    else pintar();
+
+    return {
+      transcurrido: ahora,
+      aDelta: function () { tr = ahora(); },
+      enLinea: function () {
+        capa.classList.add('listo');
+        anunciar('Sistema en línea');
+      },
+      fallar: function () {
+        tf = ahora();
+        anunciar('Arranque detenido');
+        capa.classList.add('falla');
+        if (reducido) lectura(0);
+      },
+      parar: function () { if (cuadro !== null) cancelAnimationFrame(cuadro); },
+    };
   }
 
   /* ── Envío ──────────────────────────────────────────────────────────── */
@@ -171,7 +500,7 @@
       } catch (e) { sonido = null; }
     }
     var capa = mostrar();
-    capa.classList.add('verificando');
+    var arranque = animar(capa);
     fetch(form.action, {
       method: 'POST', body: new FormData(form), credentials: 'same-origin',
       headers: { 'X-Sigma-Ingreso': '1' },
@@ -179,21 +508,34 @@
       var tipo = r.headers.get('Content-Type') || '';
       if (r.ok && tipo.indexOf('application/json') === 0) {
         return r.json().then(function (d) {
-          moverAguja(capa, 'listo');
-          capa.querySelector('.arranque-estado').textContent = 'Sistema en línea';
-          if (sonido) sonido.confirmar();
-          setTimeout(function () { window.location.assign(d.url); }, reducido ? 350 : 850);
+          function ir() { window.location.assign(d.url); }
+          if (reducido) {
+            arranque.enLinea();
+            if (sonido) sonido.confirmar(true);
+            setTimeout(ir, 350);
+            return;
+          }
+          // La estrella dura como mínimo MINIMO_ESTRELLA; sonido y dibujo
+          // cambian a delta en el mismo instante.
+          setTimeout(function () {
+            arranque.aDelta();
+            if (sonido) sonido.confirmar();
+            setTimeout(ir, 950);
+          }, Math.max(MINIMO_ESTRELLA - arranque.transcurrido(), 0) * 1000);
         });
       }
-      // Usuario o clave incorrectos (u otro error): la aguja cae y se muestra el error.
+      // Usuario o clave incorrectos (u otro error): abre el contactor y se muestra el error.
       return r.text().then(function (html) {
         if (sonido) sonido.cancelar();
-        moverAguja(capa, 'falla');
-        // El manómetro vuelve a ser el panel y se muestra el error.
+        arranque.fallar();
+        // El arranque vuelve a ser el panel y se muestra el error.
         capa.classList.add('cerrando');
         capa.style.clipPath = recortePanel();
         capa.classList.remove('activo');
-        setTimeout(function () { document.open(); document.write(html); document.close(); }, reducido ? 0 : 320);
+        setTimeout(function () {
+          arranque.parar();
+          document.open(); document.write(html); document.close();
+        }, reducido ? 0 : 320);
       });
     }).catch(function () {
       // Sin red o error inesperado: envío normal del formulario.

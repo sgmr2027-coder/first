@@ -46,10 +46,10 @@
   .btn-sonido:hover { color: var(--ink); border-color: var(--rule-strong); }
   .btn-sonido:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 
-  /* Arranque: manómetro que sube y se asienta en verde al validar el ingreso */
+  /* Arranque: compresor de tornillo y pinza multímetro (estrella-delta) al validar el ingreso */
   .arranque {
     position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    /* Mismo fondo de plano que el panel izquierdo: el panel se expande y se vuelve el manómetro */
+    /* Mismo fondo de plano que el panel izquierdo: el panel se expande y se vuelve el arranque */
     background-color: var(--ink);
     background-image:
       linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
@@ -61,39 +61,55 @@
   }
   .arranque.activo { clip-path: inset(0 0 0 0) !important; }
   .arranque.cerrando { transition-duration: .3s; }
-  .arranque-manometro { width: min(17rem, 62vw); overflow: visible; opacity: 0; transform: scale(.94); transition: opacity .3s ease-out .2s, transform .4s cubic-bezier(.2,.7,.2,1) .2s; }
-  .arranque.activo .arranque-manometro { opacity: 1; transform: none; }
-  .arranque-manometro path, .arranque-manometro line { fill: none; stroke-linecap: round; }
-  .arranque-manometro .pista { stroke: rgba(255,255,255,.14); stroke-width: 6; }
-  .arranque-manometro .zona-rojo { stroke: #e04450; stroke-width: 6; opacity: .75; }
-  .arranque-manometro .zona-verde { stroke: #3fbf7f; stroke-width: 6; }
-  .arranque-manometro .marcas line { stroke: rgba(255,255,255,.35); stroke-width: 1.2; }
-  .arranque-manometro .marcas line.larga { stroke: rgba(255,255,255,.7); stroke-width: 2; }
-  .arranque-manometro .aguja { transform-origin: 100px 100px; transform: rotate(-120deg); }
-  .arranque-manometro .aguja path { fill: #fff; }
-  .arranque-manometro .eje { fill: var(--ink); stroke: #fff; stroke-width: 2; }
-  .arranque-manometro .eje-centro { fill: #fff; }
-  /* Mientras se verifica la clave: la aguja sube a media escala y oscila */
-  .arranque.verificando .aguja { animation: aguja-carga .55s cubic-bezier(.3,0,.2,1) .25s both, aguja-oscila .7s ease-in-out .8s infinite alternate; }
-  .arranque.listo .aguja { animation: aguja-asienta .5s cubic-bezier(.45,0,.2,1) forwards; }
-  .arranque.falla .aguja { animation: aguja-cae .28s ease-in forwards; }
-  .arranque.listo .zona-verde { animation: zona-enciende .4s ease-out .3s both; }
-  @keyframes aguja-carga { from { transform: rotate(-120deg); } to { transform: rotate(-12deg); } }
-  @keyframes aguja-oscila { from { transform: rotate(-12deg); } to { transform: rotate(6deg); } }
-  @keyframes aguja-asienta { 60% { transform: rotate(98deg); } 82% { transform: rotate(66deg); } 100% { transform: rotate(76deg); } }
-  @keyframes aguja-cae { to { transform: rotate(-120deg); } }
-  @keyframes zona-enciende { from { filter: none; } 50% { filter: drop-shadow(0 0 6px #3fbf7f); } to { filter: drop-shadow(0 0 3px #3fbf7f); } }
+  .arranque-equipo { width: min(34rem, 92vw, 105vh); height: auto; flex: none; opacity: 0; transform: scale(.94); transition: opacity .25s ease-out .1s, transform .4s cubic-bezier(.2,.7,.2,1) .1s; }
+  .arranque.activo .arranque-equipo { opacity: 1; transform: none; }
+  .arranque-equipo path, .arranque-equipo rect, .arranque-equipo circle { stroke-linecap: round; stroke-linejoin: round; }
+  .arranque-equipo .carcasa { fill: #2b3748; stroke: #cbd5e1; stroke-width: 2; }
+  .arranque-equipo .aleta { fill: #3a475b; stroke: #94a3b8; stroke-width: 1.5; }
+  .arranque-equipo .pieza { fill: #334155; stroke: #cbd5e1; stroke-width: 1.8; }
+  .arranque-equipo .tubo { fill: #283446; stroke: #94a3b8; stroke-width: 1.8; }
+  .arranque-equipo .linea { fill: none; stroke: #94a3b8; stroke-width: 1.5; }
+  .arranque-equipo .perno { fill: #cbd5e1; }
+  .arranque-equipo .ventana { fill: #0b1018; stroke: #fff; stroke-width: 2; }
+  .arranque-equipo .eje, .arranque-equipo .cara { fill: #94a3b8; }
+  .arranque-equipo .macho .nucleo { fill: #475569; }
+  .arranque-equipo .macho .filete { fill: #d3dce8; stroke: #0b1018; stroke-width: 1.2; }
+  .arranque-equipo .hembra .nucleo { fill: #243b58; }
+  .arranque-equipo .hembra .filete { fill: #6890bd; stroke: #0b1018; stroke-width: 1.2; }
+  .arranque-equipo .brillo { fill: rgba(255,255,255,.22); }
+  .arranque-equipo .sombra { fill: rgba(5,10,18,.38); }
+  .arranque-equipo .cable-borde { fill: none; stroke: #94a3b8; stroke-width: 10; }
+  .arranque-equipo .cable { fill: none; stroke: #0b0f16; stroke-width: 6.5; }
+  .arranque-equipo .brazo-borde { fill: none; stroke: #e2e8f0; stroke-width: 13; stroke-linecap: butt; }
+  .arranque-equipo .brazo { fill: none; stroke: #475569; stroke-width: 9.5; stroke-linecap: butt; }
+  .arranque-equipo .gatillo, .arranque-equipo .cuello { fill: #475569; stroke: #e2e8f0; stroke-width: 1.8; }
+  .arranque-equipo .cuerpo { fill: #b4842f; stroke: #f1d9a6; stroke-width: 2; }
+  .arranque-equipo .marco { fill: #1f2937; }
+  .arranque-equipo .lcd { fill: #cbd5c0; }
+  .arranque-equipo .digito polygon { fill: #16201a; opacity: .08; }
+  .arranque-equipo .digito polygon.on { opacity: 1; }
+  .arranque-equipo text { font-weight: 700; }
+  .arranque-equipo .unidad { fill: #16201a; font-size: 19px; }
+  .arranque-equipo .eje-curva { stroke: #16201a; stroke-width: .8; opacity: .4; }
+  .arranque-equipo .curva { fill: none; stroke: #16201a; stroke-width: 1.8; stroke-linejoin: round; }
+  .arranque-equipo .perilla { fill: #1f2937; stroke: #f1d9a6; stroke-width: 1.8; }
+  .arranque-equipo .indicador { stroke: #fff; stroke-width: 3; }
+  .arranque-equipo .rotulo { fill: #1f1705; font-size: 10px; text-anchor: middle; }
+  .arranque-equipo .bobinas { fill: none; stroke: #fff; stroke-width: 2.4; }
+  .arranque-equipo .borne { fill: #fff; }
+  .arranque-equipo .conexion { fill: #c9d1dc; font-size: 14px; text-anchor: middle; }
+  .arranque.listo .arranque-equipo .bobinas { stroke: #3fbf7f; }
+  .arranque.listo .arranque-equipo .borne, .arranque.listo .arranque-equipo .conexion { fill: #3fbf7f; }
   .arranque-nombre {
     margin: .4rem 0 0; color: #fff; font-stretch: 125%; font-weight: 780; letter-spacing: .12em;
-    font-size: clamp(2rem, 6vw, 2.8rem); opacity: 0;
+    font-size: clamp(2rem, min(6vw, 9vh), 2.8rem); opacity: 0;
   }
   .arranque-estado { margin: .35rem 0 0; color: #8f9aab; font-size: .95rem; opacity: 0; transition: color .2s; }
   .arranque.activo .arranque-nombre { animation: aparece .35s ease-out .3s forwards; }
   .arranque.activo .arranque-estado { animation: aparece .3s ease-out .4s forwards; }
   .arranque.listo .arranque-estado { color: #3fbf7f; }
   @keyframes aparece { to { opacity: 1; } }
-  .arranque.sin-movimiento .aguja { animation: none !important; transform: rotate(-12deg) !important; }
-  .arranque.sin-movimiento.listo .aguja { transform: rotate(76deg) !important; }
+  .arranque.sin-movimiento .arranque-equipo { transform: none; transition: none; opacity: 1; }
   .arranque.sin-movimiento .arranque-nombre, .arranque.sin-movimiento .arranque-estado { animation: none !important; opacity: 1; }
   @media (max-width: 860px) {
     .ingreso { grid-template-columns: 1fr; }
