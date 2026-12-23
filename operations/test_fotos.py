@@ -21,6 +21,11 @@ def imagen(ancho=800, alto=600, formato='JPEG', modo='RGB', color=(30, 90, 160),
     return SimpleUploadedFile(nombre, datos.getvalue(), content_type='image/jpeg')
 
 
+# El certificado de disposición solo existe en los servicios (aceite y trampas):
+# en los informes de equipos no debe aparecer.
+MOMENTOS = [m for m in MomentoFoto if m != MomentoFoto.CERTIFICADO]
+MAXIMOS_DE_EQUIPOS = {m: fotos.MAXIMOS[m] for m in MOMENTOS}
+
 class FotosBase(TestCase):
     def setUp(self):
         crear = get_user_model().objects.create_user
@@ -105,7 +110,7 @@ class SubirFotoTest(FotosBase):
         self.assertEqual(self.subir(tipo='camion').status_code, 404)
 
     def test_maximo_por_seccion(self):
-        for momento, maximo in fotos.MAXIMOS.items():
+        for momento, maximo in MAXIMOS_DE_EQUIPOS.items():
             for _ in range(maximo):
                 self.assertEqual(self.subir(momento=momento.value).status_code, 200)
             self.assert_rechazo(self.subir(momento=momento.value), f'máximo {maximo}')
@@ -183,13 +188,13 @@ class PaginasTest(FotosBase):
 
     def test_secciones_de_cada_pagina(self):
         self.assert_secciones(reverse('operations:checkin', args=[self.rack.pk]), [MomentoFoto.ANTES])
-        self.assert_secciones(reverse('operations:checkout', args=[self.rack.pk]), list(MomentoFoto))
-        self.assert_secciones(reverse('operations:revision_planta', args=[self.planta.pk]), list(MomentoFoto))
+        self.assert_secciones(reverse('operations:checkout', args=[self.rack.pk]), MOMENTOS)
+        self.assert_secciones(reverse('operations:revision_planta', args=[self.planta.pk]), MOMENTOS)
 
     def test_las_fotos_subidas_aparecen_al_recargar(self):
         self.subir(momento='despues')
         url = reverse('operations:foto', args=[self.rack.fotos.get().pk])
-        html = self.assert_secciones(reverse('operations:checkout', args=[self.rack.pk]), list(MomentoFoto))
+        html = self.assert_secciones(reverse('operations:checkout', args=[self.rack.pk]), MOMENTOS)
         self.assertIn(url, html)
         self.assertIn('1 de 4', html)
 
@@ -210,7 +215,7 @@ class PDFConFotosTest(FotosBase):
 
     def comprobar(self, nombre, tipo, registro):
         paginas, imagenes = self.pdf(nombre, registro)
-        for i, momento in enumerate(MomentoFoto):
+        for i, momento in enumerate(MOMENTOS):
             for j, medidas in enumerate(((600, 1200), (1200, 600))):
                 # Colores distintos: reportlab reutiliza las imágenes idénticas.
                 resp = self.subir(registro, momento.value, tipo, imagen(*medidas, color=(i * 80, j * 120, 90)))
@@ -226,7 +231,7 @@ class PDFConFotosTest(FotosBase):
         self.comprobar('pdf_planta', 'planta', self.planta)
 
     def test_maximo_de_fotos_verticales(self):
-        for momento, maximo in fotos.MAXIMOS.items():
+        for momento, maximo in MAXIMOS_DE_EQUIPOS.items():
             for i in range(maximo):
                 self.subir(momento=momento.value, archivo=imagen(400, 2000, color=(i * 50, len(momento) * 30, 10)))
         self.assertGreater(self.pdf('pdf_rack', self.rack)[0], 1)

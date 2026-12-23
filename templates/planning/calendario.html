@@ -19,6 +19,7 @@
   .st-completada   { background:var(--verde-tint); color:#144d31; border-color:var(--verde); }
   .st-vencida      { background:var(--rojo-tint); color:#7d0711; border-color:var(--rojo); }
   .st-cancelada    { background:#f0f0f0; color:#888; border-color:#bbb; text-decoration:line-through; }
+  .chip.servicio { border-left-style:double; border-left-width:5px; }
   .leyenda .chip { display:inline-block; margin:0 .3rem 0 0; }
   .mas { font-size:.7rem; color:#6b7da0; }
   .add-dia { float:right; font-size:.8rem; color:#b6bfcd; text-decoration:none; visibility:hidden; }
@@ -107,6 +108,8 @@
   <span class="chip st-completada">Completado</span>
   <span class="chip st-vencida">Vencido</span>
   <span class="chip st-cancelada">Cancelado</span>
+  {% if hay_servicios %}<span class="chip servicio st-programada"><i class="bi bi-droplet-half"></i> Aceite</span>
+  <span class="chip servicio st-programada"><i class="bi bi-funnel"></i> Trampas</span>{% endif %}
 </div>
 
 <!-- Calendario (escritorio) -->
@@ -128,6 +131,12 @@
           </a>
           {% endfor %}
           {% if dia.ordenes|length > 4 %}<div class="mas">+{{ dia.ordenes|length|add:"-4" }} más</div>{% endif %}
+          {% for s in dia.servicios|slice:":3" %}
+          <a class="chip servicio st-{{ s.estado_visual }}" href="{% url 'servicios:orden' s.pk %}"
+             title="{{ s.ticket }} · {{ s.get_tipo_display }} · {{ s.tienda.nombre }} · {{ s.asignado }}"><i class="bi {{ s.icono }}"></i>
+            {{ s.tienda.nombre }}</a>
+          {% endfor %}
+          {% if dia.servicios|length > 3 %}<a class="mas d-block" href="{% url 'servicios:lista' %}?mes={{ mes_actual }}">+{{ dia.servicios|length|add:"-3" }} servicios más</a>{% endif %}
         </td>
         {% endfor %}
       </tr>
@@ -138,14 +147,19 @@
 
 <!-- Lista (móvil) -->
 <div class="lista-movil mb-4">
-  {% for semana in semanas %}{% for dia in semana %}{% if dia.del_mes and dia.ordenes %}
+  {% for semana in semanas %}{% for dia in semana %}{% if dia.del_mes %}{% if dia.ordenes or dia.servicios %}
   <div class="fw-bold small mt-3 {% if dia.es_hoy %}text-primary{% endif %}">{{ dia.fecha|date:"l d" }}</div>
   {% for o in dia.ordenes %}
   <a class="chip st-{{ o.estado_visual }} py-2" href="{% url 'planning:orden' o.pk %}">
     <strong>{{ o.ticket }}</strong> · {{ o.tipo_equipo }} {{ o.equipo.id_qr }} · {{ o.tienda.nombre }} · {{ o.tecnico|default:'Sin técnico' }}
   </a>
   {% endfor %}
-  {% endif %}{% endfor %}{% endfor %}
+  {% for s in dia.servicios %}
+  <a class="chip servicio st-{{ s.estado_visual }} py-2" href="{% url 'servicios:orden' s.pk %}">
+    <i class="bi {{ s.icono }}"></i> <strong>{{ s.ticket }}</strong> · {{ s.get_tipo_display }} · {{ s.tienda.nombre }} · {{ s.asignado }}
+  </a>
+  {% endfor %}
+  {% endif %}{% endif %}{% endfor %}{% endfor %}
 </div>
 
 <!-- Backlog de vencidas -->

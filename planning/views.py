@@ -18,6 +18,7 @@ from django.urls import reverse
 from inventory.models import AireAcondicionado, PlantaElectrica, Rack, Tienda, Zona
 from operations.models import VisitaAires
 from operations.services import cerrar_visita_abandonada
+from servicios import permisos as permisos_servicios
 from users.mixins import (
     FrecuenciasRequiredMixin,
     GestionRequiredMixin,
@@ -119,6 +120,20 @@ def _filtrar(qs, params):
     return qs
 
 
+def _servicios(usuario, params):
+    """Órdenes de servicio para el calendario con los mismos filtros. Con un filtro de
+    tipo de equipo (o «sin técnico») no se muestran: son filtros de preventivos."""
+    qs = permisos_servicios.ordenes_visibles(usuario).filter(reemplazada=False)
+    tecnico, zona = params.get('tecnico', '').strip(), params.get('zona', '').strip()
+    if params.get('tipo', '').strip() in TIPOS_FILTRO or tecnico == 'sin':
+        return qs.none()
+    if tecnico.isdigit():
+        qs = qs.filter(tecnico_id=tecnico)
+    if zona.isdigit():
+        qs = qs.filter(tienda__zona_id=zona)
+    return qs.select_related('tienda', 'empresa', 'tecnico').order_by('fecha_programada', 'pk')
+
+
 class CalendarioView(GestionRequiredMixin, View):
     """Calendario mensual de preventivos con KPIs de cumplimiento."""
 
@@ -131,6 +146,9 @@ class CalendarioView(GestionRequiredMixin, View):
             orden = _ordenes(request.user).filter(ticket=buscar).first()
             if orden:
                 return redirect('planning:orden', orden_id=orden.pk)
+            servicio = permisos_servicios.ordenes_visibles(request.user).filter(ticket=buscar).first()
+            if servicio:
+                return redirect('servicios:orden', orden_id=servicio.pk)
             messages.warning(request, f'No existe el ticket {buscar}.')
         anio, mes = _parse_mes(request.GET.get('mes'), hoy)
         semanas = calendar.Calendar(firstweekday=0).monthdatescalendar(anio, mes)
@@ -154,6 +172,11 @@ class CalendarioView(GestionRequiredMixin, View):
         # Vencidas de cualquier mes (backlog): lo que el coordinador debe atacar ya.
         backlog = base.vencidas(hoy).order_by('fecha_programada')[:50]
 
+        # Cambios de aceite y trampas: se ven en el calendario, pero no suman a los KPI de preventivos.
+        servicios_dia = defaultdict(list)
+        for s in _servicios(request.user, request.GET).filter(fecha_programada__range=(inicio, fin)):
+            servicios_dia[s.fecha_programada].append(s)
+
         semanas_ctx = [
             [
                 {
@@ -161,6 +184,7 @@ class CalendarioView(GestionRequiredMixin, View):
                     'del_mes': d.month == mes,
                     'es_hoy': d == hoy,
                     'ordenes': por_dia.get(d, []),
+                    'servicios': servicios_dia.get(d, []),
                 }
                 for d in semana
             ]
@@ -181,6 +205,7 @@ class CalendarioView(GestionRequiredMixin, View):
             'query_filtros': filtros.urlencode(),
             'dias_semana': DIAS_SEMANA,
             'semanas': semanas_ctx,
+            'hay_servicios': bool(servicios_dia),
             'kpis': kpis,
             'backlog': backlog,
             'tecnicos': get_user_model().objects.filter(rol=Rol.TECNICO, activo=True).order_by('first_name', 'username'),
@@ -317,7 +342,14 @@ class MiAgendaView(TecnicoRequiredMixin, View):
         kpis = services.metricas(mias.filter(fecha_programada__range=(inicio_mes, fin_mes)), hoy=hoy)
 
         visita = VisitaAires.objects.filter(tecnico=request.user, cerrado=False).select_related('tienda').first()
+        # Aceite y trampas asignados a este técnico: pendientes hasta 14 días y lo terminado del mes.
+        servicios = permisos_servicios.ordenes_visibles(request.user).select_related('tienda', 'empresa')
+        pendientes = servicios.filter(
+            Q(estado=EstadoOrden.EN_EJECUCION)
+            | Q(estado=EstadoOrden.PROGRAMADA, fecha_programada__lte=hoy + timedelta(days=14)))
+        terminados = servicios.filter(estado=EstadoOrden.COMPLETADA, completada_en__date__gte=inicio_mes)
         return render(request, 'planning/mi_agenda.html', {
+            'servicios': list(pendientes) + list(terminados),
             'vencidas': _agrupar_aires(vencidas, visita),
             'n_vencidas': len(vencidas),
             'en_curso': _agrupar_aires(en_curso, visita),

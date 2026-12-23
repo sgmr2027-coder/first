@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from inventory.models import Tienda
 from planning.models import OrdenPreventiva, formatear_ticket
+from servicios import permisos as permisos_servicios
 from users.zonas import limitar_a_zonas
 
 from .models import Estado, TipoRegistro, TipoTicket, Transporte
@@ -123,7 +124,8 @@ class TransporteForm(forms.Form):
             cd['orden'] = None
             if tipo_ticket == TipoTicket.MPT:
                 orden = limitar_a_zonas(OrdenPreventiva.objects.filter(ticket=numero), self.usuario).first()
-                if not orden:
+                # El MP-T también puede ser de un cambio de aceite o trampa (el técnico, solo los suyos).
+                if not orden and not permisos_servicios.ordenes_visibles(self.usuario).filter(ticket=numero).exists():
                     self.add_error('numero_ticket', f'No existe el preventivo {numero} en SIGMA.')
                 cd['orden'] = orden
             elif not re.fullmatch(r'[A-Z0-9\-_/]{2,50}', numero):

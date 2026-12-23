@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     'analytics',
     'planning',
     'transportes',
+    'servicios',
 ]
 
 MIDDLEWARE = [
@@ -49,6 +50,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'servicios.middleware.ContratistaMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -81,6 +83,9 @@ TRANSPORTES_ROLES_PILOTO = env.list('TRANSPORTES_ROLES_PILOTO', default=['coordi
 # Días hacia atrás que se permiten al registrar una parada o un vale.
 TRANSPORTES_DIAS_ATRAS = 3
 
+# El informe de cambio de aceite tiene unos 17 campos por compresor: con varios racks
+# grandes en una sola visita se superan los 1000 campos que Django admite por defecto.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
 USE_I18N = True
 USE_TZ = True

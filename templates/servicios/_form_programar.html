@@ -1,0 +1,29 @@
+{% if form.non_field_errors %}<div class="col-12 alert alert-danger small mb-0">{{ form.non_field_errors }}</div>{% endif %}
+<fieldset class="col-12">
+  <legend class="form-label fs-6">{{ form.equipos.label }}</legend>
+  {% for opcion in form.equipos %}<div class="py-1 text-break">{{ opcion }}</div>{% endfor %}
+  <div class="text-danger small">{{ form.equipos.errors }}</div>
+</fieldset>
+<div class="col-md-5">{{ form.fecha.label_tag }}{{ form.fecha }}<div class="text-danger small">{{ form.fecha.errors }}</div></div>
+<div class="col-md-4">{{ form.frecuencia.label_tag }}{{ form.frecuencia }}<div class="text-danger small">{{ form.frecuencia.errors }}</div></div>
+<div class="col-md-3">{{ form.tolerancia_dias.label_tag }}{{ form.tolerancia_dias }}<div class="text-danger small">{{ form.tolerancia_dias.errors }}</div></div>
+<fieldset class="col-12">
+  <legend class="form-label fs-6">{{ form.asignar_a.label }}</legend>
+  {% for opcion in form.asignar_a %}<div class="form-check form-check-inline">{{ opcion }}</div>{% endfor %}
+</fieldset>
+<div class="col-12" data-asignar="empresa">{{ form.empresa.label_tag }}{{ form.empresa }}<div class="text-danger small">{{ form.empresa.errors }}</div>
+  {% if not form.fields.empresa.queryset %}<div class="form-text">No hay empresas contratistas activas. <a href="{% url 'servicios:contratistas' %}">Crear una</a>.</div>{% endif %}</div>
+<div class="col-12" data-asignar="tecnico">{{ form.tecnico.label_tag }}{{ form.tecnico }}<div class="text-danger small">{{ form.tecnico.errors }}</div></div>
+<script>
+  (function () {
+    const radios = document.querySelectorAll('input[name=asignar_a]');
+    function pintar() {
+      const elegido = document.querySelector('input[name=asignar_a]:checked');
+      document.querySelectorAll('[data-asignar]').forEach(function (b) {
+        b.hidden = !!elegido && b.dataset.asignar !== elegido.value;
+      });
+    }
+    radios.forEach(function (r) { r.addEventListener('change', pintar); });
+    pintar();
+  })();
+</script>

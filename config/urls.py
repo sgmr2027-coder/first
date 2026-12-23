@@ -12,7 +12,7 @@ admin.site.index_title = 'Mantenimiento Olímpica'
 
 urlpatterns = [
     # Navegadores y el admin piden /favicon.ico directamente.
-    path('favicon.ico', lambda request: redirect(static('icons/favicon.ico'), permanent=True)),
+    path('favicon.ico', lambda request: redirect(static('icons/favicon.ico'), permanent=True), name='favicon'),
     path('admin/', admin.site.urls),
     path('', include('users.urls')),
     path('', include('inventory.urls')),
@@ -20,4 +20,5 @@ urlpatterns = [
     path('', include('analytics.urls')),
     path('', include('planning.urls')),
     path('', include('transportes.urls')),
+    path('', include('servicios.urls')),
 ]

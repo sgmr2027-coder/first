@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block title %}{{ orden.ticket }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-10 col-lg-8">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+      <div class="text-break">
+        <h1 class="h4 fw-bold mb-0"><i class="bi {{ orden.icono }} me-1"></i>{{ orden.tienda.nombre }}</h1>
+        <div class="text-muted small"><span class="font-monospace fw-semibold">{{ orden.ticket }}</span> · {{ orden.get_tipo_display }}</div>
+      </div>
+      {% include 'servicios/_estado.html' with o=orden %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-5 col-md-3">Programado</dt><dd class="col-7 col-md-9">{{ orden.fecha_programada|date:"d/m/Y" }} (límite {{ orden.fecha_limite|date:"d/m/Y" }})</dd>
+          <dt class="col-5 col-md-3">A cargo de</dt><dd class="col-7 col-md-9">{{ orden.asignado }}</dd>
+          <dt class="col-5 col-md-3">Dirección</dt><dd class="col-7 col-md-9">{{ orden.tienda.direccion|default:"—" }}</dd>
+          {% if orden.completada and not orden.fecha_realizada %}
+          <dt class="col-5 col-md-3">Ejecutado por</dt><dd class="col-7 col-md-9">{{ orden.ejecutado_por }}</dd>
+          <dt class="col-5 col-md-3">Fin</dt><dd class="col-7 col-md-9">{{ orden.completada_en|date:"d/m/Y H:i" }}</dd>
+          {% endif %}
+          {% if origen_visible %}<dt class="col-5 col-md-3">Pendiente de</dt><dd class="col-7 col-md-9"><a href="{% url 'servicios:orden' orden.origen_id %}">{{ orden.origen.ticket }}</a></dd>{% endif %}
+          {% for p in pendientes %}<dt class="col-5 col-md-3">Quedó pendiente en</dt><dd class="col-7 col-md-9"><a href="{% url 'servicios:orden' p.pk %}">{{ p.ticket }}</a></dd>{% endfor %}
+          {% if gestion and orden.notas %}<dt class="col-5 col-md-3">Notas</dt><dd class="col-7 col-md-9 text-break">{{ orden.notas|linebreaksbr }}</dd>{% endif %}
+        </dl>
+      </div>
+    </div>
+
+    <ul class="list-group mb-3">
+      {% for i in items %}
+      <li class="list-group-item d-flex justify-content-between align-items-center gap-2 small">
+        <span class="text-break"><span class="fw-semibold">{{ i.equipo.id_qr }}</span> · {{ i.equipo.nombre_tipo }}{% if i.equipo.ubicacion %} · {{ i.equipo.ubicacion }}{% endif %}{% if i.rack_id %} · {{ i.rack.total_compresores }} compresor(es){% endif %}
+          {% if i.hecho == False %}<span class="d-block text-muted">{{ i.motivo }}</span>{% endif %}</span>
+        {% if i.hecho %}<span class="badge text-bg-success">Realizado</span>{% elif i.hecho == False %}<span class="badge text-bg-warning">No realizado</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+
+    {% if orden.fecha_realizada %}
+    <div class="card border-success mb-3"><div class="card-body small">
+      <h2 class="h6 fw-bold">Constancia</h2>
+      <dl class="row mb-0">
+        <dt class="col-5 col-md-3">Realizado el</dt><dd class="col-7 col-md-9">{{ orden.fecha_realizada|date:"d/m/Y" }} {% if orden.a_tiempo %}<span class="badge text-bg-success">A tiempo</span>{% else %}<span class="badge text-bg-warning">Fuera de plazo</span>{% endif %}</dd>
+        <dt class="col-5 col-md-3">Reporte N.º</dt><dd class="col-7 col-md-9 text-break">{{ orden.numero_reporte|default:"—" }}</dd>
+        <dt class="col-5 col-md-3">Registrado por</dt><dd class="col-7 col-md-9">{{ orden.ejecutado_usuario.nombre_visible|default:"—" }} · {{ orden.completada_en|date:"d/m/Y H:i" }}</dd>
+        <dt class="col-5 col-md-3">Soporte</dt><dd class="col-7 col-md-9">{% if fotos %}Ver las fotos abajo{% else %}Sin soporte adjunto{% endif %}</dd>
+      </dl>
+    </div></div>
+    {% elif orden.externa and orden.esta_abierta and not form_marcar %}
+    <div class="alert alert-light border small">{{ orden.empresa.nombre }} reporta en su propia aplicación. El jefe o el coordinador transversal marcan aquí cuando se haga.</div>
+    {% endif %}
+
+    {% if form_marcar %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Marcar como hecho</h2>
+      <p class="small text-muted">{{ orden.empresa.nombre }} reporta en su propia aplicación. Desmarca lo que no se hizo e indica el motivo.</p>
+      <form method="post" enctype="multipart/form-data" class="row g-2" onsubmit="return confirm('¿Marcar como hecho? Después no se puede modificar.')">
+        {% csrf_token %}<input type="hidden" name="accion" value="marcar">
+        {% if form_marcar.non_field_errors %}<div class="col-12 alert alert-danger small mb-0">{{ form_marcar.non_field_errors }}</div>{% endif %}
+        {% for i in items %}
+        <div class="col-12 border-bottom pb-2 fila-hecho">
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="hecho_{{ i.pk }}" id="h{{ i.pk }}" {% if i.marcado %}checked{% endif %}>
+            <label class="form-check-label small text-break" for="h{{ i.pk }}">{{ i.equipo.id_qr }} · {{ i.equipo.nombre_tipo }}</label></div>
+          <input class="form-control form-control-sm mt-1" name="motivo_{{ i.pk }}" value="{{ i.motivo_marca }}" maxlength="300" placeholder="Motivo si no se hizo" aria-label="Motivo de {{ i.equipo.id_qr }}">
+        </div>
+        {% endfor %}
+        <div class="col-md-4">{{ form_marcar.fecha_realizada.label_tag }}{{ form_marcar.fecha_realizada }}<div class="text-danger small">{{ form_marcar.fecha_realizada.errors }}</div></div>
+        <div class="col-md-8">{{ form_marcar.numero_reporte.label_tag }}{{ form_marcar.numero_reporte }}</div>
+        <div class="col-12">{{ form_marcar.nota.label_tag }}{{ form_marcar.nota }}</div>
+        <div class="col-12"><label class="form-label" for="soporte">Soporte en foto (opcional, máximo 2)</label>
+          <input class="form-control" type="file" id="soporte" name="soporte" accept="image/*" multiple></div>
+        <div class="col-12 d-grid"><button class="btn btn-success">Marcar como hecho</button></div>
+      </form>
+    </div></div>
+    <script>
+      document.querySelectorAll('.fila-hecho').forEach(function (fila) {
+        const casilla = fila.querySelector('[type=checkbox]'), motivo = fila.querySelector('[name^=motivo_]');
+        function pintar() { motivo.hidden = casilla.checked; }
+        casilla.addEventListener('change', pintar); pintar();
+      });
+    </script>
+    {% endif %}
+
+    <div class="d-grid gap-2 mb-3">
+      {% if ejecuta and orden.estado == 'en_ejecucion' %}
+      <a class="btn btn-warning btn-lg" href="{% url 'servicios:informe' orden.pk %}">Continuar el informe</a>
+      {% elif ejecuta and orden.puede_iniciarse %}
+      <form method="post" action="{% url 'servicios:iniciar' orden.pk %}" class="d-grid">{% csrf_token %}
+        <button class="btn btn-primary btn-lg">Iniciar trabajo</button></form>
+      {% elif ejecuta and orden.estado == 'programada' and not orden.externa %}
+      <div class="alert alert-light border small mb-0">Se puede iniciar desde {{ orden.tolerancia_dias }} día(s) antes de la fecha programada.</div>
+      {% endif %}
+      {% if hay_pdf %}<a class="btn btn-outline-secondary" href="{% url 'servicios:pdf' orden.pk %}" target="_blank"><i class="bi bi-file-earmark-pdf me-1"></i>Ver informe PDF</a>{% endif %}
+    </div>
+
+    {% if fotos %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      {% for s in fotos %}
+      <h2 class="h6 small fw-bold">{{ s.etiqueta }}</h2>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        {% for foto in s.fotos %}<a href="{% url 'operations:foto' foto.pk %}" target="_blank"><img src="{% url 'operations:foto' foto.pk %}" alt="{{ s.etiqueta }}, foto {{ forloop.counter }}" loading="lazy" style="width:88px;height:88px;object-fit:cover;border-radius:6px"></a>{% endfor %}
+      </div>
+      {% endfor %}
+    </div></div>
+    {% endif %}
+
+    {% if programa and orden.esta_abierta %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Programación</h2>
+      {% if orden.estado == 'en_ejecucion' %}
+      <form method="post" class="mb-3" onsubmit="return confirm('¿Liberar? Vuelve a programada y se conserva lo escrito.')">
+        {% csrf_token %}<input type="hidden" name="accion" value="liberar">
+        <button class="btn btn-sm btn-outline-warning">Liberar</button>
+        <span class="small text-muted">Para reprogramar o reasignar, primero libérala.</span>
+      </form>
+      {% else %}
+      <form method="post" class="row g-2 mb-3 align-items-end">
+        {% csrf_token %}<input type="hidden" name="accion" value="reprogramar">
+        <div class="col-md-4"><label class="form-label small" for="r-fecha">Nueva fecha</label>
+          <input class="form-control form-control-sm" type="date" id="r-fecha" name="fecha" min="{{ hoy|date:'Y-m-d' }}" value="{{ orden.fecha_programada|date:'Y-m-d' }}" required></div>
+        <div class="col-md-5"><label class="form-label small" for="r-motivo">Motivo</label>
+          <input class="form-control form-control-sm" id="r-motivo" name="motivo" maxlength="200" required></div>
+        <div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-primary">Reprogramar</button></div>
+      </form>
+      <form method="post" class="row g-2 mb-3 align-items-end">
+        {% csrf_token %}<input type="hidden" name="accion" value="reasignar">
+        <div class="col-md-4">{{ form_reasignar.responsable.label_tag }}{{ form_reasignar.responsable }}</div>
+        <div class="col-md-5">{{ form_reasignar.motivo.label_tag }}{{ form_reasignar.motivo }}</div>
+        <div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-primary">Reasignar</button></div>
+      </form>
+      {% endif %}
+      <form method="post" class="row g-2 align-items-end" onsubmit="return confirm('¿Cancelar este trabajo?')">
+        {% csrf_token %}<input type="hidden" name="accion" value="cancelar">
+        <div class="col-md-9"><label class="form-label small" for="c-motivo">Motivo de cancelación</label>
+          <input class="form-control form-control-sm" id="c-motivo" name="motivo" maxlength="200" required></div>
+        <div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-danger">Cancelar trabajo</button></div>
+      </form>
+    </div></div>
+    {% endif %}
+
+    {% if eventos %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Línea de tiempo</h2>
+      <ul class="list-unstyled small mb-0">
+        {% for e in eventos %}<li class="mb-1"><span class="text-muted">{{ e.momento|date:"d/m/Y H:i" }}</span> · <strong>{{ e.get_tipo_display }}</strong>{% if e.usuario %} · {{ e.usuario.nombre_visible }}{% endif %}<span class="d-block text-break">{{ e.detalle }}</span></li>{% endfor %}
+      </ul>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

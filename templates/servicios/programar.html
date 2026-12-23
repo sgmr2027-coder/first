@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Programar aceite y trampas — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-7">
+    <h1 class="h4 fw-bold mb-1">Programar aceite y trampas</h1>
+    <p class="text-muted small">Cada trabajo es una visita a la tienda con su propio ticket: MP-C si va a un contratista, MP-T si va a un técnico.</p>
+
+    <form method="get" class="card border-0 shadow-sm mb-3">
+      <div class="card-body row g-2">
+        <div class="col-md-5"><label class="form-label" for="p-tipo">Tipo de trabajo</label>
+          <select class="form-select" id="p-tipo" name="tipo" onchange="this.form.submit()">
+            <option value="">— Seleccionar —</option>
+            {% for v, t in tipos %}<option value="{{ v }}" {% if tipo == v %}selected{% endif %}>{{ t }}</option>{% endfor %}
+          </select></div>
+        <div class="col-md-7"><label class="form-label" for="p-tienda">Tienda</label>
+          <select class="form-select" id="p-tienda" name="tienda" onchange="this.form.submit()">
+            <option value="">— Seleccionar tienda —</option>
+            {% for t in tiendas %}<option value="{{ t.pk }}" {% if t.pk == tienda.pk %}selected{% endif %}>{{ t.nombre }}</option>{% endfor %}
+          </select></div>
+        <noscript><div class="col-12"><button class="btn btn-sm btn-outline-primary">Ver equipos</button></div></noscript>
+      </div>
+    </form>
+
+    {% if form %}
+    {% if planes %}<div class="alert alert-info small">Esta tienda ya tiene {{ planes|length }} plan{{ planes|length|pluralize:"es" }} activo{{ planes|length|pluralize }} de este tipo:
+      {% for p in planes %}{{ p.get_frecuencia_display|lower }} ({{ p.asignado }}){% if not forloop.last %}, {% endif %}{% endfor %}.
+      Revisa <a href="{% url 'servicios:planes' %}">los planes</a> para no programar dos veces.</div>{% endif %}
+    {% if hay_equipos %}
+    <form method="post" class="card border-0 shadow-sm" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
+      {% csrf_token %}
+      <input type="hidden" name="tipo" value="{{ tipo }}"><input type="hidden" name="tienda" value="{{ tienda.pk }}">
+      <div class="card-body row g-3">{% include 'servicios/_form_programar.html' %}</div>
+      <div class="card-footer bg-white d-flex justify-content-end gap-2">
+        <a class="btn btn-light" href="{% url 'servicios:lista' %}">Cancelar</a>
+        <button type="submit" class="btn btn-primary">Programar</button>
+      </div>
+    </form>
+    {% else %}
+    <div class="alert alert-warning small">Esta tienda no tiene {% if tipo == 'aceite' %}racks ni unidades 1 a 1{% else %}trampas de grasa{% endif %} registrados.
+      <a href="{% url 'inventory:registrar' %}?tipo={% if tipo == 'aceite' %}rack{% else %}trampa{% endif %}&tienda={{ tienda.pk }}">Registrar</a>.</div>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

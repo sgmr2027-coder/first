@@ -16,6 +16,7 @@
       <option value="unidad" {% if f_tipo == 'unidad' %}selected{% endif %}>Unidades 1 a 1</option>
       <option value="planta" {% if f_tipo == 'planta' %}selected{% endif %}>Plantas</option>
       <option value="aire" {% if f_tipo == 'aire' %}selected{% endif %}>Aires acondicionados</option>
+      <option value="trampa" {% if f_tipo == 'trampa' %}selected{% endif %}>Trampas de grasa</option>
     </select>
   </div>
   <div class="col-6 col-md-3">
@@ -42,7 +43,7 @@
           <td>{{ e.marca|default:"—" }}</td>
           <td>{{ e.modelo|default:"—" }}</td>
           <td>{{ e.serie|default:"—" }}</td>
-          <td>{% if e.tipo == 'rack' %}{{ e.refigerante|default:"—" }} · {{ e.total_compresores }} comp.{% elif e.tipo == 'unidad' %}{{ e.refigerante|default:"—" }}{% if e.potencia_hp %} · {{ e.potencia_hp|floatformat:"-2" }} HP{% endif %}{% elif e.tipo == 'aire' %}{{ e.get_tipo_display }}{% if e.capacidad_btu %} · {{ e.capacidad_btu }} BTU/h{% endif %}{% if e.refigerante %} · {{ e.refigerante }}{% endif %}{% else %}{% if e.capacidad_kva %}{{ e.capacidad_kva|floatformat:"-2" }} kVA{% else %}—{% endif %}{% endif %}</td>
+          <td>{% if e.tipo == 'rack' %}{{ e.refigerante|default:"—" }} · {{ e.total_compresores }} comp.{% elif e.tipo == 'unidad' %}{{ e.refigerante|default:"—" }}{% if e.potencia_hp %} · {{ e.potencia_hp|floatformat:"-2" }} HP{% endif %}{% elif e.tipo == 'trampa' %}{{ e.ubicacion }}{% if e.capacidad_litros %} · {{ e.capacidad_litros }} L{% endif %}{% elif e.tipo == 'aire' %}{{ e.get_tipo_display }}{% if e.capacidad_btu %} · {{ e.capacidad_btu }} BTU/h{% endif %}{% if e.refigerante %} · {{ e.refigerante }}{% endif %}{% else %}{% if e.capacidad_kva %}{{ e.capacidad_kva|floatformat:"-2" }} kVA{% else %}—{% endif %}{% endif %}</td>
           <td>{% if e.registrado_por %}{{ e.registrado_por.nombre_visible }}<div class="text-muted">{{ e.registrado_en|date:"d/m/Y" }}</div>{% else %}<span class="text-muted">Carga inicial</span>{% endif %}</td>
         </tr>
         {% empty %}

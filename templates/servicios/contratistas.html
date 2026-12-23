@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Contratistas — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <h1 class="h4 fw-bold mb-1">Contratistas</h1>
+    <p class="text-muted small">Los usuarios se crean en Administración con el rol Contratista y su empresa. Cada uno ve solo los trabajos de su empresa. Las empresas con aplicación propia no necesitan usuarios.</p>
+    <div class="list-group mb-3">
+      {% for e in empresas %}
+      <a class="list-group-item list-group-item-action" href="{% url 'servicios:contratista' e.pk %}">
+        <div class="d-flex justify-content-between gap-2">
+          <span class="fw-semibold text-break">{{ e.nombre }}</span>
+          {% if not e.reporta_en_sigma %}<span class="badge text-bg-info align-self-start">Reporta en su app</span>{% endif %}
+          {% if not e.activo %}<span class="badge text-bg-secondary align-self-start">Desactivada</span>{% endif %}
+        </div>
+        <div class="small text-muted">{% if e.nit %}NIT {{ e.nit }} · {% endif %}{% if e.telefono %}{{ e.telefono }} · {% endif %}
+          Usuarios: {% for u in e.usuarios.all %}{{ u.nombre_visible }}{% if not forloop.last %}, {% endif %}{% empty %}ninguno{% endfor %}</div>
+      </a>
+      {% empty %}
+      <div class="list-group-item text-muted small">Todavía no hay empresas contratistas.</div>
+      {% endfor %}
+    </div>
+    <form method="post" class="card border-0 shadow-sm">
+      {% csrf_token %}
+      <div class="card-body row g-2">
+        <h2 class="h6 fw-bold mb-0">Nueva empresa</h2>
+        {% include 'servicios/_form_empresa.html' %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

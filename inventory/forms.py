@@ -1,6 +1,7 @@
 """Registro de equipos por cualquier usuario, con datos estandarizados y sin duplicados."""
 from django import forms
 
+from servicios.models import TrampaGrasa
 from users.zonas import limitar_a_zonas, zona_visible
 
 from . import normalizacion as norm
@@ -17,7 +18,7 @@ def buscar_por_qr(id_qr, excluir=None):
     k = norm.clave(id_qr)
     if not k:
         return None
-    for modelo in (Rack, PlantaElectrica, AireAcondicionado):
+    for modelo in (Rack, PlantaElectrica, AireAcondicionado, TrampaGrasa):
         qs = modelo.objects.select_related('tienda').filter(clave_qr=k)  # búsqueda indexada (AB-1 == ab 1)
         if excluir is not None and isinstance(excluir, modelo):
             qs = qs.exclude(pk=excluir.pk)
@@ -28,7 +29,7 @@ def buscar_por_qr(id_qr, excluir=None):
 
 
 def describir_tipo(equipo):
-    """'Rack', 'Unidad 1 a 1', 'Planta' o 'Aire acondicionado'."""
+    """'Rack', 'Unidad 1 a 1', 'Planta', 'Aire acondicionado' o 'Trampa de grasa'."""
     return equipo.nombre_tipo
 
 

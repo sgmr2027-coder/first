@@ -3,12 +3,23 @@ from datetime import timedelta
 from django.contrib import admin, messages
 from django.utils import timezone
 
+from users.models import Rol
+
 from . import services
 from .models import EventoProgramacion, OrdenPreventiva, PlanMantenimiento, PoliticaFrecuencia
 
 
+class _SinContratistas(admin.ModelAdmin):
+    """El selector de técnico nunca ofrece usuarios contratistas."""
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'tecnico':
+            kwargs['queryset'] = db_field.remote_field.model.objects.exclude(rol=Rol.CONTRATISTA)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
 @admin.register(PlanMantenimiento)
-class PlanMantenimientoAdmin(admin.ModelAdmin):
+class PlanMantenimientoAdmin(_SinContratistas):
     list_display = ('equipo_txt', 'tienda_txt', 'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'activo')
     list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona', 'aire__tienda__zona')
     search_fields = ('rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre',
@@ -51,7 +62,7 @@ class PlanMantenimientoAdmin(admin.ModelAdmin):
 
 
 @admin.register(OrdenPreventiva)
-class OrdenPreventivaAdmin(admin.ModelAdmin):
+class OrdenPreventivaAdmin(_SinContratistas):
     list_display = ('ticket', 'fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
     list_filter = ('estado', 'tienda__zona', 'tecnico', 'fecha_programada')
     search_fields = ('ticket', 'rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'tienda__nombre')

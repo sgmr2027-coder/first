@@ -1,9 +1,9 @@
 <div class="fotos" data-url="{% url 'operations:subir_foto' tipo registro.pk %}" data-csrf="{{ csrf_token }}">
-  <p class="fotos-nota">Opcional. Toma la foto o elígela de la galería.</p>
+  <p class="fotos-nota">{{ nota_fotos|default:"Opcional. Toma la foto o elígela de la galería." }}</p>
   {% for seccion in secciones %}
   <div class="fotos-seccion" data-momento="{{ seccion.valor }}" data-maximo="{{ seccion.maximo }}">
     <div class="fotos-titulo">
-      <h3>{{ seccion.etiqueta }}</h3>
+      <h3>{{ seccion.etiqueta }}{% if seccion.obligatoria %} <span class="text-danger">*</span>{% endif %}</h3>
       <span class="fotos-contador">{{ seccion.fotos|length }} de {{ seccion.maximo }}</span>
     </div>
     <ul class="fotos-lista">

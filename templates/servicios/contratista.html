@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}{{ empresa.nombre }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <a class="small" href="{% url 'servicios:contratistas' %}"><i class="bi bi-arrow-left me-1"></i>Contratistas</a>
+    <h1 class="h4 fw-bold my-2">{{ empresa.nombre }}</h1>
+    <form method="post" class="card border-0 shadow-sm mb-3">
+      {% csrf_token %}
+      <div class="card-body row g-2">{% include 'servicios/_form_empresa.html' %}
+        <div class="form-text">Al desactivarla, sus usuarios dejan de ver trabajos.</div></div>
+    </form>
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Usuarios</h2>
+        <ul class="small mb-0">
+          {% for u in usuarios %}<li>{{ u.nombre_visible }}{% if not u.activo or not u.is_active %} <span class="text-muted">(inactivo)</span>{% endif %}</li>
+          {% empty %}<li class="text-muted">Ninguno todavía.</li>{% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

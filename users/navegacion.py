@@ -36,6 +36,11 @@ def _transportes(user):
 def _areas(user):
     if user.rol == Rol.PLANEACION:
         return _transportes(user)
+    if user.rol == Rol.CONTRATISTA:
+        return [('Mi trabajo', 'bi-tools', [
+            _item('Mis trabajos', 'bi-clipboard-check', 'servicios:mis',
+                  ('servicios:orden', 'servicios:informe')),
+        ])]
     if user.is_gestion:
         return [
             ('Seguimiento', 'bi-graph-up-arrow', [
@@ -53,6 +58,12 @@ def _areas(user):
                 _item('Preventivo puntual', 'bi-plus-square', 'planning:orden_puntual', visible=user.puede_programar),
                 _item('Frecuencias', 'bi-sliders', 'planning:frecuencias', visible=user.puede_definir_frecuencias),
                 _item('Línea de tiempo', 'bi-clock-history', 'planning:linea_tiempo'),
+                _item('Aceite y trampas', 'bi-droplet-half', 'servicios:lista',
+                      ('servicios:orden', 'servicios:planes', 'servicios:plan_editar')),
+                _item('Programar aceite y trampas', 'bi-funnel', 'servicios:programar',
+                      visible=user.puede_programar_servicios),
+                _item('Contratistas', 'bi-person-badge', 'servicios:contratistas', ('servicios:contratista',),
+                      visible=user.puede_programar_servicios),
             ]),
             ('Equipos', 'bi-hdd-stack', [
                 _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
@@ -66,7 +77,7 @@ def _areas(user):
             _item('Escanear equipo', 'bi-qr-code-scan', 'operations:scanner',
                   ('operations:ficha', 'operations:ficha_planta', 'operations:checkin', 'operations:checkout',
                    'operations:revision_planta', 'operations:ficha_aires', 'operations:visita_aires')),
-            _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda'),
+            _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda', ('servicios:orden', 'servicios:informe')),
             _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
         ]),
         ('Equipos', 'bi-hdd-stack', [

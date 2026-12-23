@@ -1,4 +1,6 @@
 from django.contrib import admin
+
+from users.models import Rol
 from .models import (
     Marca, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
     AsignacionTecnico, AireAcondicionado,
@@ -39,6 +41,11 @@ class AsignacionTecnicoAdmin(admin.ModelAdmin):
     search_fields = ('tecnico__username', 'tecnico__first_name', 'tecnico__last_name', 'tienda__nombre')
     list_editable = ('activo',)
     autocomplete_fields = ('tienda',)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'tecnico':
+            kwargs['queryset'] = db_field.remote_field.model.objects.exclude(rol=Rol.CONTRATISTA)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @admin.display(description='Zona')
     def zona_tienda(self, obj):

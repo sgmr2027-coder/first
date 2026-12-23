@@ -1,0 +1,12 @@
+<a class="card border-0 shadow-sm mb-2 text-decoration-none text-body" href="{% url 'servicios:orden' o.pk %}">
+  <div class="card-body py-2 d-flex justify-content-between align-items-center gap-2">
+    <div class="text-break">
+      <div class="fw-semibold"><i class="bi {{ o.icono }} me-1"></i>{{ o.tienda.nombre }}</div>
+      <div class="small text-muted">
+        <span class="fw-semibold text-body font-monospace">{{ o.ticket }}</span> · {{ o.get_tipo_display }}{% if o.n_items %} · {{ o.n_items }} equipo{{ o.n_items|pluralize }}{% endif %}
+        · {{ o.fecha_programada|date:"D j M Y"|lower }}{% if o.fecha_limite != o.fecha_programada %} (límite {{ o.fecha_limite|date:"j M"|lower }}){% endif %}
+      </div>
+    </div>
+    {% include 'servicios/_estado.html' %}
+  </div>
+</a>

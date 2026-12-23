@@ -32,6 +32,8 @@ from django.db.models import Count, Q  # noqa: E402
 from django.shortcuts import redirect, render  # noqa: E402
 from django.views import View  # noqa: E402
 
+from servicios.forms import TrampaForm  # noqa: E402
+from servicios.models import TrampaGrasa  # noqa: E402
 from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
 from users.zonas import limitar_a_zonas, zona_visible  # noqa: E402
 
@@ -42,13 +44,14 @@ from .forms import (  # noqa: E402
 )
 from .models import AireAcondicionado, Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
 
-FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm}
+FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm, 'trampa': TrampaForm}
 REGISTRADO = {'rack': 'Rack {} registrado', 'unidad': 'Unidad 1 a 1 {} registrada',
-              'planta': 'Planta eléctrica {} registrada', 'aire': 'Aire acondicionado {} registrado'}
+              'planta': 'Planta eléctrica {} registrada', 'aire': 'Aire acondicionado {} registrado',
+              'trampa': 'Trampa de grasa {} registrada'}
 
 
 class EquiposView(LoginRequiredMixin, View):
-    """Listado de equipos registrados (racks, unidades 1 a 1, plantas y aires) con búsqueda."""
+    """Listado de equipos registrados (racks, unidades 1 a 1, plantas, aires y trampas) con búsqueda."""
 
     def get(self, request):
         q = norm.frase(request.GET.get('q'))
@@ -58,15 +61,20 @@ class EquiposView(LoginRequiredMixin, View):
         for clave, base in (('rack', Rack.objects.filter(clase=Rack.Clase.RACK)),
                             ('unidad', Rack.objects.filter(clase=Rack.Clase.UNIDAD)),
                             ('planta', PlantaElectrica.objects.all()),
-                            ('aire', AireAcondicionado.objects.all())):
+                            ('aire', AireAcondicionado.objects.all()),
+                            ('trampa', TrampaGrasa.objects.all())):
             if tipo and tipo != clave:
                 continue
             qs = limitar_a_zonas(base.filter(activo=True), request.user).select_related('tienda__zona', 'registrado_por')
             if tienda.isdigit():
                 qs = qs.filter(tienda_id=tienda)
             if q:
-                qs = qs.filter(Q(id_qr__icontains=q) | Q(marca__icontains=q) | Q(modelo__icontains=q)
-                               | Q(serie__icontains=q) | Q(tienda__nombre__icontains=q))
+                campos = ['id_qr', 'tienda__nombre']
+                campos += ['ubicacion'] if clave == 'trampa' else ['marca', 'modelo', 'serie']
+                filtro = Q()
+                for campo in campos:
+                    filtro |= Q(**{f'{campo}__icontains': q})
+                qs = qs.filter(filtro)
             for e in qs:
                 e.tipo = clave
                 filas.append(e)

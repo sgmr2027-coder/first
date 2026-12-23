@@ -14,6 +14,7 @@ from users.zonas import limitar_a_zonas
 from inventory.models import Rack, Tienda, RegistroPlanta
 from operations.models import RegistroActividad, VisitaAires
 from planning.models import EstadoOrden, OrdenPreventiva
+from servicios.views import resumen_reportes
 
 
 def _filtros(request):
@@ -251,6 +252,9 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['cobertura_por_tecnico'] = cobertura['cobertura_por_tecnico']
         context['cobertura_desde'] = cobertura['cobertura_desde']
         context['cobertura_hasta'] = cobertura['cobertura_hasta']
+
+        # Aceite y trampas: tarjeta aparte, sin sumar a la cobertura de preventivos.
+        context['servicios'] = resumen_reportes(request.user, fecha_inicio, fecha_fin, tienda_id or None)
 
         # Contexto para selectores
         tiendas = list(limitar_a_zonas(Tienda.objects.all(), request.user, 'zona_id').order_by('nombre'))

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>{{ registro.get_tipo_display }} - SIGMA</title>
+    <style>
+        @page { size: letter landscape; margin: 0.6cm; }
+        body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 8pt; color: #1E2A45; margin: 0; padding: 0; }
+        .header-table { width: 100%; border-bottom: 2px solid #0047BB; margin-bottom: 8px; padding-bottom: 5px; }
+        .doc-title { font-size: 13pt; font-weight: bold; color: #0047BB; text-transform: uppercase; text-align: center; }
+        .doc-subtitle { font-size: 8pt; color: #6B7DA0; margin-top: 2px; text-align: center; }
+        .info-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+        .info-table td { border: 1px solid #D8E0EE; padding: 2px 5px; }
+        .lbl { background-color: #F7F9FC; font-weight: bold; color: #6B7DA0; font-size: 7pt; }
+        .section-bar { -pdf-keep-with-next: true; background: #2E3A4E; color: #FFFFFF; padding: 4px 10px;
+                       font-weight: bold; font-size: 8.5pt; margin-top: 8px; }
+        .lista { width: 100%; border-collapse: collapse; margin-top: 4px; }
+        .lista th { background: #1E2A45; color: #FFF; font-size: 6.5pt; padding: 3px 3px; text-align: left; }
+        .lista td { border: 1px solid #D8E0EE; padding: 2px 3px; font-size: 7pt; }
+        .obs-box { border: 1px solid #D8E0EE; padding: 8px; margin-top: 4px; }
+        .footer-table { width: 100%; margin-top: 18px; }
+        .sig-box { border-top: 1px solid #1E2A45; width: 80%; padding-top: 4px; text-align: center; font-size: 7.5pt; }
+    </style>
+</head>
+<body>
+{% load static %}
+<table class="header-table">
+    <tr>
+        <td style="width: 18%;"><img src="{% static 'image/logo_sostenibilidad.png' %}" width="110"></td>
+        <td style="width: 60%;">
+            <div class="doc-title">{% if es_aceite %}Cambio de aceite de compresores{% else %}Mantenimiento de trampas de grasa{% endif %}</div>
+            <div class="doc-subtitle">SIGMA · Mantenimiento Olímpica S.A.</div>
+        </td>
+        <td style="width: 22%; text-align: right; font-size: 7.5pt;">
+            <b>TICKET:</b> {{ registro.ticket }}<br><b>FECHA:</b> {{ fecha|date:"d/m/Y" }}<br>
+            <b>ESTADO:</b> {% if registro.completada %}CERRADO{% else %}ABIERTO{% endif %}
+        </td>
+    </tr>
+</table>
+
+<table class="info-table">
+    <tr>
+        <td class="lbl" style="width: 11%;">Tienda</td><td style="width: 22%;">{{ registro.tienda.nombre }}</td>
+        <td class="lbl" style="width: 11%;">Zona</td><td style="width: 22%;">{{ registro.tienda.zona.nombre|default:"—" }}</td>
+        <td class="lbl" style="width: 11%;">{% if registro.empresa_id %}Contratista{% else %}Técnico{% endif %}</td><td style="width: 23%;">{{ registro.asignado }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">Inicio</td><td>{{ registro.iniciada_en|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td class="lbl">Fin</td><td>{{ registro.completada_en|date:"d/m/Y H:i"|default:"—" }}</td>
+        <td class="lbl">Ejecutado por</td><td>{{ registro.ejecutado_por|default:"—" }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">{% if es_aceite %}Recibió el aceite usado{% else %}Recibió los residuos{% endif %}</td><td>{{ receptor }}</td>
+        <td class="lbl">Certificado N.º</td><td>{{ certificado }}</td>
+        <td class="lbl">Equipos realizados</td><td>{{ hechos }} de {{ filas|length }}</td>
+    </tr>
+</table>
+
+{% if es_aceite %}
+{% for f in filas %}
+<div class="section-bar">{{ f.equipo.id_qr }} · {{ f.equipo.nombre_tipo }}{% if f.equipo.ubicacion %} · {{ f.equipo.ubicacion }}{% endif %} · {{ f.resultado }}</div>
+<table class="lista" repeat="1">
+    <tr>
+        <th style="width: 4%;">Comp.</th><th style="width: 11%;">Temperatura</th><th style="width: 12%;">Modelo</th><th style="width: 12%;">Serial</th>
+        <th style="width: 6%;">¿Cambió?</th><th style="width: 7%;">Retirado (L)</th><th style="width: 9%;">Estado retirado</th>
+        <th style="width: 8%;">Acidez</th><th style="width: 9%;">Aceite nuevo</th><th style="width: 15%;">Marca y viscosidad</th><th style="width: 7%;">Cargado (L)</th>
+    </tr>
+    {% for c in f.compresores %}
+    <tr>
+        <td><b>C{{ c.numero }}</b></td><td>{{ c.temperatura }}</td><td>{{ c.modelo }}</td><td>{{ c.serie }}</td>
+        <td><b>{{ c.cambio }}</b></td><td>{{ c.cantidad_retirada }}</td><td>{{ c.estado_retirado }}</td>
+        <td>{{ c.acidez }}</td><td>{{ c.tipo_aceite }}</td><td>{{ c.marca_viscosidad }}</td><td>{{ c.cantidad_cargada }}</td>
+    </tr>
+    {% endfor %}
+</table>
+<table class="lista" repeat="1">
+    <tr>
+        <th style="width: 4%;">Comp.</th><th style="width: 9%;">Filtro aceite</th><th style="width: 11%;">Filtro deshidratador</th>
+        <th style="width: 8%;">Nivel final</th><th style="width: 6%;">Fugas</th><th style="width: 9%;">P. succión (psi)</th>
+        <th style="width: 9%;">P. descarga (psi)</th><th style="width: 8%;">Amperaje (A)</th><th style="width: 36%;">Motivo (no cambiado)</th>
+    </tr>
+    {% for c in f.compresores %}
+    <tr>
+        <td><b>C{{ c.numero }}</b></td><td>{{ c.filtro_aceite }}</td><td>{{ c.filtro_deshidratador }}</td>
+        <td>{{ c.nivel_final }}</td><td>{{ c.fugas }}</td><td>{{ c.presion_succion }}</td>
+        <td>{{ c.presion_descarga }}</td><td>{{ c.amperaje }}</td><td>{{ c.motivo }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endfor %}
+{% else %}
+{% for f in filas %}
+<div class="section-bar">{{ f.equipo.id_qr }} · {{ f.equipo.ubicacion }}{% if f.equipo.capacidad_litros %} · {{ f.equipo.capacidad_litros }} L{% endif %} · {{ f.resultado }}</div>
+<table class="info-table" style="margin-top: 2px;">
+    <tr>
+        <td class="lbl" style="width: 14%;">Nivel al llegar</td><td style="width: 11%;">{{ f.datos.nivel }}</td>
+        <td class="lbl" style="width: 14%;">Olores</td><td style="width: 11%;">{{ f.datos.olores }}</td>
+        <td class="lbl" style="width: 14%;">Rebose</td><td style="width: 11%;">{{ f.datos.rebose }}</td>
+        <td class="lbl" style="width: 14%;">Método</td><td style="width: 11%;">{{ f.datos.metodo }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">Volumen retirado (L)</td><td>{{ f.datos.volumen }}</td>
+        <td class="lbl">Lavado paredes y rejillas</td><td>{{ f.datos.lavado }}</td>
+        <td class="lbl">Tapa</td><td>{{ f.datos.tapa }}</td>
+        <td class="lbl">Rejillas</td><td>{{ f.datos.rejillas }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">Tuberías</td><td>{{ f.datos.tuberias }}</td>
+        <td class="lbl">Prueba de flujo</td><td>{{ f.datos.flujo }}</td>
+        <td class="lbl">Motivo (no realizado)</td><td colspan="3">{{ f.motivo }}</td>
+    </tr>
+</table>
+{% endfor %}
+{% endif %}
+
+<div class="section-bar">Observaciones</div>
+<div class="obs-box">{{ registro.observaciones|default:"Sin observaciones adicionales registradas."|linebreaksbr }}</div>
+
+<table class="footer-table">
+    <tr>
+        <td><div class="sig-box">{{ registro.ejecutado_por|default:"—" }}<br><b>Quien ejecuta</b></div></td>
+        <td><div class="sig-box">&nbsp;<br><b>Coordinador de Mantenimiento</b></div></td>
+        <td><div class="sig-box">&nbsp;<br><b>Jefe de Mantenimiento</b></div></td>
+    </tr>
+</table>
+
+<div style="text-align: center; margin-top: 12px; font-size: 6pt; color: #6B7DA0;">
+    Generado automáticamente por SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos) · Documento técnico oficial
+</div>
+
+{% include 'operations/_fotos_pdf.html' %}
+</body>
+</html>

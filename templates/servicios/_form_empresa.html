@@ -1,0 +1,7 @@
+{% include 'servicios/_campo.html' with campo=form.nombre col='col-12' %}
+{% include 'servicios/_campo.html' with campo=form.nit col='col-6' %}
+{% include 'servicios/_campo.html' with campo=form.telefono col='col-6' %}
+<div class="col-12 form-check ms-2">{{ form.activo }} <label class="form-check-label" for="{{ form.activo.id_for_label }}">Activa</label></div>
+<div class="col-12 form-check ms-2">{{ form.reporta_en_sigma }} <label class="form-check-label" for="{{ form.reporta_en_sigma.id_for_label }}">{{ form.reporta_en_sigma.label }}</label>
+  <div class="form-text">{{ form.reporta_en_sigma.help_text }} Sus trabajos se cierran con «Marcar como hecho».</div></div>
+<div class="col-12"><button class="btn btn-primary">Guardar</button></div>

@@ -6,9 +6,13 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from PIL import Image, ImageOps
 
+from servicios.models import OrdenServicio
+
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, VisitaAires
 
-MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2}
+MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2, MomentoFoto.CERTIFICADO: 2}
+# En las órdenes de servicio estas fotos son obligatorias para finalizar (en lo demás, todas opcionales).
+OBLIGATORIAS_SERVICIO = (MomentoFoto.ANTES, MomentoFoto.DESPUES, MomentoFoto.ORDEN)
 
 PESO_MAXIMO = 12 * 1024 * 1024
 PIXELES_MAXIMOS = 50_000_000
@@ -21,14 +25,20 @@ CAJAS_PDF = {
     MomentoFoto.DESPUES: (3, 8.4, 8.0),
     # La orden va más grande para que se lea (alto útil de la página: ~20 cm).
     MomentoFoto.ORDEN: (2, 12.8, 16.5),
+    MomentoFoto.CERTIFICADO: (2, 12.8, 16.5),
 }
+
+
+def momentos_de(registro):
+    """El certificado de disposición solo existe en las órdenes de servicio."""
+    return [m for m in MomentoFoto if m != MomentoFoto.CERTIFICADO or isinstance(registro, OrdenServicio)]
 
 
 def procesar_imagen(archivo, momento):
     """Devuelve (bytes JPEG, ancho, alto): orientada, reducida y sin EXIF (ni GPS)."""
     if archivo.size > PESO_MAXIMO:
         raise ValidationError('La foto pesa más de 12 MB. Elige una más liviana.')
-    lado = 1600 if momento == MomentoFoto.ORDEN else 1280
+    lado = 1600 if momento in (MomentoFoto.ORDEN, MomentoFoto.CERTIFICADO) else 1280
     ilegible = 'El archivo no es una foto válida. Usa una imagen JPG, PNG o WEBP.'
     enorme = 'La foto tiene demasiados píxeles. Toma una de menor resolución.'
     try:
@@ -66,19 +76,22 @@ def _bloqueo(modelo, pk):
 
 
 def _campo(registro):
+    if isinstance(registro, OrdenServicio):
+        return 'orden_servicio'
     if isinstance(registro, VisitaAires):
         return 'registro_aires'
     return 'registro_rack' if isinstance(registro, RegistroActividad) else 'registro_planta'
 
 
-def agregar_foto(registro, momento, archivo):
-    """Procesa y guarda una foto, respetando el máximo por sección."""
-    if momento not in MomentoFoto.values:
+def agregar_foto(registro, momento, archivo, constancia=False):
+    """Procesa y guarda una foto, respetando el máximo por sección.
+    `constancia`: soporte de un trabajo externo, que se adjunta sin haberlo iniciado."""
+    if momento not in momentos_de(registro):
         raise ValidationError('Sección de foto no válida.')
     datos, ancho, alto = procesar_imagen(archivo, momento)  # fuera de la transacción: es lo lento
     with transaction.atomic():
         fila = _bloqueo(type(registro), registro.pk).first()
-        if fila is None or fila.cerrado:
+        if fila is None or (fila.cerrado and not (constancia and fila.esta_abierta)):
             raise ValidationError('El registro ya está cerrado; no admite más fotos.')
         maximo = MAXIMOS[momento]
         if fila.fotos.filter(momento=momento).count() >= maximo:
@@ -105,8 +118,9 @@ def secciones(registro, *momentos):
     for foto in registro.fotos.defer('imagen'):
         por_momento.setdefault(foto.momento, []).append(foto)
     return [
-        {'valor': m.value, 'etiqueta': m.label, 'maximo': MAXIMOS[m], 'fotos': por_momento.get(m.value, [])}
-        for m in MomentoFoto
+        {'valor': m.value, 'etiqueta': m.label, 'maximo': MAXIMOS[m], 'fotos': por_momento.get(m.value, []),
+         'obligatoria': isinstance(registro, OrdenServicio) and m in OBLIGATORIAS_SERVICIO}
+        for m in momentos_de(registro)
         if not momentos or m in momentos
     ]
 
@@ -121,7 +135,7 @@ def secciones_pdf(registro):
     """Solo las secciones con fotos, en filas y con la imagen embebida como data URI."""
     resultado = []
     fotos = list(registro.fotos.all())
-    for momento in MomentoFoto:
+    for momento in momentos_de(registro):
         por_fila, caja_ancho, caja_alto = CAJAS_PDF[momento]
         items = []
         for foto in (f for f in fotos if f.momento == momento):

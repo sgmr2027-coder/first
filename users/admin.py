@@ -34,16 +34,17 @@ class TecnicoChangeForm(_NombreObligatorio, UserChangeForm):
 class TecnicoAdmin(BaseUserAdmin):
     form = TecnicoChangeForm
     add_form = TecnicoCreationForm
-    list_display = ('username', 'nombre', 'rol', 'activo', 'is_staff')
-    list_filter = ('rol', 'activo', 'zonas')
+    list_display = ('username', 'nombre', 'rol', 'empresa', 'activo', 'is_staff')
+    list_select_related = ('empresa',)
+    list_filter = ('rol', 'activo', 'zonas', 'empresa')
     search_fields = ('username', 'first_name', 'last_name', 'nombre_completo')
     filter_horizontal = BaseUserAdmin.filter_horizontal + ('zonas',)
     fieldsets = BaseUserAdmin.fieldsets + (
-        ('SIGMA', {'fields': ('rol', 'activo', 'nombre_completo', 'zonas')}),
+        ('SIGMA', {'fields': ('rol', 'empresa', 'activo', 'nombre_completo', 'zonas')}),
     )
     add_fieldsets = (
         (None, {'classes': ('wide',), 'fields': ('username', 'first_name', 'last_name', 'password1', 'password2')}),
-        ('SIGMA', {'fields': ('rol', 'activo')}),
+        ('SIGMA', {'fields': ('rol', 'empresa', 'activo')}),
     )
 
     @admin.display(description='Nombre completo', ordering='first_name')

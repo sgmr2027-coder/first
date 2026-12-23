@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Informe {{ orden.ticket }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-10 col-lg-8">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+      <div class="text-break">
+        <h1 class="h4 fw-bold mb-0"><i class="bi {{ orden.icono }} me-1"></i>{{ orden.tienda.nombre }}</h1>
+        <div class="text-muted small">{{ orden.ticket }} · {{ orden.get_tipo_display }} · inició {{ orden.iniciada_en|date:"d/m/Y H:i" }}{% if orden.empresa_id %} · {{ orden.empresa.nombre }}{% endif %}</div>
+      </div>
+      <span class="badge bg-warning text-dark">EN PROCESO</span>
+    </div>
+
+    {% if hay_errores %}<div class="alert alert-danger small" role="alert">Revisa lo marcado en rojo. Lo que escribiste quedó guardado; el trabajo sigue abierto.</div>{% endif %}
+    {% if faltan %}<div class="alert alert-danger small" role="alert">{{ faltan }}</div>{% endif %}
+
+    <form method="post" novalidate data-esperar-fotos id="informe-form">
+      {% csrf_token %}
+      {% for b in bloques %}
+      <details class="card mb-2 equipo{% if b.con_errores %} border-danger{% endif %}" {% if b.con_errores or bloques|length == 1 %}open{% endif %}>
+        <summary class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+          <span class="text-break">
+            <span class="fw-semibold">{{ b.item.equipo.id_qr }}</span>
+            <span class="d-block small text-muted">{{ b.item.equipo.nombre_tipo }}{% if b.item.equipo.ubicacion %} · {{ b.item.equipo.ubicacion }}{% endif %}{% if b.es_aceite %} · {{ b.compresores|length }} compresor(es){% endif %}</span>
+          </span>
+          <span class="badge equipo-estado text-bg-light border">Pendiente</span>
+        </summary>
+        <div class="card-body p-2 p-md-3">
+          {% if b.es_aceite %}
+          {% for c in b.compresores %}
+          {% with f=c.forma %}
+          <details class="border rounded mb-2 compresor{% if f.is_bound and f.errors %} border-danger{% endif %}" {% if f.is_bound and f.errors or forloop.first %}open{% endif %}>
+            <summary class="p-2 d-flex justify-content-between align-items-center gap-2">
+              <span class="small text-break"><strong>Compresor {{ c.numero }}</strong> · {{ c.placa.temperatura }}{% if c.placa.modelo %} · {{ c.placa.modelo }}{% endif %}{% if c.placa.serie %} · {{ c.placa.serie }}{% endif %}</span>
+              <span class="badge compresor-estado text-bg-light border">Pendiente</span>
+            </summary>
+            <div class="p-2 row g-2">
+              {% include 'servicios/_campo.html' with campo=f.cambio col='col-12' %}
+              {% include 'servicios/_campo.html' with campo=f.motivo col='col-12' %}
+              {% include 'servicios/_campo.html' with campo=f.cantidad_retirada %}
+              {% include 'servicios/_campo.html' with campo=f.estado_retirado %}
+              {% include 'servicios/_campo.html' with campo=f.acidez %}
+              {% include 'servicios/_campo.html' with campo=f.tipo_aceite %}
+              {% include 'servicios/_campo.html' with campo=f.marca_viscosidad col='col-12' %}
+              {% include 'servicios/_campo.html' with campo=f.cantidad_cargada %}
+              {% include 'servicios/_campo.html' with campo=f.nivel_final %}
+              {% include 'servicios/_campo.html' with campo=f.filtro_aceite %}
+              {% include 'servicios/_campo.html' with campo=f.filtro_deshidratador %}
+              {% include 'servicios/_campo.html' with campo=f.fugas %}
+              {% include 'servicios/_campo.html' with campo=f.amperaje %}
+              {% include 'servicios/_campo.html' with campo=f.presion_succion %}
+              {% include 'servicios/_campo.html' with campo=f.presion_descarga %}
+              {% if b.compresores|length > 1 %}
+              <div class="col-12 d-flex flex-wrap gap-2 mt-2">
+                {% if not forloop.last %}<button type="button" class="btn btn-sm btn-outline-secondary" data-copiar="siguiente">Copiar al siguiente</button>{% endif %}
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-copiar="todos">Aplicar a todos</button>
+                <span class="form-text copiado" role="status">Copia tipo, marca y viscosidad y filtros.</span>
+              </div>
+              {% endif %}
+            </div>
+          </details>
+          {% endwith %}
+          {% endfor %}
+          {% else %}
+          {% with f=b.forma %}
+          <div class="row g-2">
+            {% include 'servicios/_campo.html' with campo=f.hecho col='col-12' %}
+            {% include 'servicios/_campo.html' with campo=f.motivo col='col-12' %}
+            {% include 'servicios/_campo.html' with campo=f.nivel col='col-12' %}
+            {% include 'servicios/_campo.html' with campo=f.olores %}
+            {% include 'servicios/_campo.html' with campo=f.rebose %}
+            {% include 'servicios/_campo.html' with campo=f.metodo %}
+            {% include 'servicios/_campo.html' with campo=f.volumen %}
+            {% include 'servicios/_campo.html' with campo=f.lavado %}
+            {% include 'servicios/_campo.html' with campo=f.tapa %}
+            {% include 'servicios/_campo.html' with campo=f.rejillas %}
+            {% include 'servicios/_campo.html' with campo=f.tuberias %}
+            {% include 'servicios/_campo.html' with campo=f.flujo col='col-12' %}
+          </div>
+          {% endwith %}
+          {% endif %}
+        </div>
+      </details>
+      {% endfor %}
+
+      <div class="card mb-3 mt-3">
+        <div class="card-header bg-white fw-semibold">Fotos, orden firmada y certificado</div>
+        {% include 'operations/_fotos.html' with tipo='servicio' registro=orden nota_fotos='Las marcadas con * son obligatorias para finalizar. El certificado de disposición es opcional.' %}
+      </div>
+
+      <div class="row g-2 mb-3">
+        {% include 'servicios/_campo.html' with campo=general.ejecutado_por col='col-12' %}
+        {% include 'servicios/_campo.html' with campo=general.receptor col='col-12' %}
+        {% include 'servicios/_campo.html' with campo=general.certificado col='col-12' %}
+        {% include 'servicios/_campo.html' with campo=general.observaciones col='col-12' %}
+      </div>
+
+      <div class="d-grid gap-2 mb-4">
+        <button class="btn btn-outline-primary btn-lg" name="accion" value="guardar">Guardar avance</button>
+        <button class="btn btn-primary btn-lg" name="accion" value="finalizar">Finalizar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/fotos.js' %}"></script>
+<script>
+(function () {
+  const ESTILOS = { si: ['text-bg-success', 'Hecho'], no: ['text-bg-warning', 'No hecho'],
+                    parcial: ['text-bg-info', 'En progreso'], '': ['text-bg-light border', 'Pendiente'] };
+  function marca(el, valor) {
+    el.className = el.className.replace(/text-bg-\S+|\bborder\b/g, '').trim() + ' ' + ESTILOS[valor][0];
+    el.textContent = ESTILOS[valor][1];
+  }
+  function campo(raiz, nombre) { return raiz.querySelector('[name$="-' + nombre + '"]'); }
+
+  document.querySelectorAll('.equipo').forEach(function (equipo) {
+    const badge = equipo.querySelector('.equipo-estado');
+    const compresores = Array.from(equipo.querySelectorAll('.compresor'));
+    const principales = compresores.length ? compresores.map(function (c) { return campo(c, 'cambio'); }) : [campo(equipo, 'hecho')];
+    function resumen() {
+      const valores = principales.map(function (s) { return s.value; });
+      const decididos = valores.filter(Boolean).length;
+      let v = '';
+      if (decididos && decididos < valores.length) v = 'parcial';
+      else if (decididos) v = valores.indexOf('si') !== -1 ? 'si' : 'no';
+      marca(badge, v);
+    }
+    principales.forEach(function (select, i) {
+      const raiz = compresores.length ? compresores[i] : equipo;
+      function pintar() {
+        const motivo = raiz.querySelector('.campo-motivo');
+        motivo.hidden = select.value !== 'no' && !motivo.querySelector('.invalid-feedback');
+        if (compresores.length) marca(raiz.querySelector('.compresor-estado'), select.value);
+        resumen();
+      }
+      select.addEventListener('change', pintar);
+      pintar();
+    });
+    equipo.querySelectorAll('[data-copiar]').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        const desde = boton.closest('.compresor');
+        const i = compresores.indexOf(desde);
+        const destinos = boton.dataset.copiar === 'todos'
+          ? compresores.filter(function (c) { return c !== desde; }) : compresores.slice(i + 1, i + 2);
+        ['tipo_aceite', 'marca_viscosidad', 'filtro_aceite', 'filtro_deshidratador'].forEach(function (nombre) {
+          destinos.forEach(function (d) { campo(d, nombre).value = campo(desde, nombre).value; });
+        });
+        desde.querySelector('.copiado').textContent = 'Copiado a ' + destinos.length + ' compresor(es).';
+        if (boton.dataset.copiar === 'siguiente' && destinos[0]) {
+          destinos[0].open = true;
+          destinos[0].scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+      });
+    });
+  });
+  document.getElementById('informe-form').addEventListener('submit', function (e) {
+    if (e.submitter && e.submitter.value === 'finalizar' &&
+        !confirm('¿Finalizar el trabajo? Después no se puede modificar.')) e.preventDefault();
+  });
+})();
+</script>
+{% endblock %}

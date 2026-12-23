@@ -24,6 +24,8 @@ from datetime import timedelta
 from inventory.models import AireAcondicionado, Rack, PlantaElectrica, RegistroPlanta, Tienda
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad, VisitaAires
 from . import fotos
+from servicios import permisos as permisos_servicios
+from servicios.models import OrdenServicio
 from .services import (
     tecnico_tiene_tarea_abierta,
     obtener_tarea_abierta,
@@ -38,6 +40,7 @@ from .forms import (
     CHECKLIST_AIRE, CierreForm, ParametrosEntradaForm, ParametrosSalidaForm, RevisionAireForm,
 )
 from planning import services as programacion
+from planning.models import EstadoOrden
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -785,12 +788,24 @@ def _error_json(error):
     return JsonResponse({'ok': False, 'error': ' '.join(error.messages)}, status=400)
 
 
-class SubirFotoView(TecnicoRequiredMixin, View):
-    """POST: agrega una foto a un registro abierto del propio técnico."""
+def _registro_con_fotos(request, tipo, registro_id):
+    """El registro abierto al que este usuario puede cargarle fotos (o 404)."""
+    if tipo == 'servicio':
+        ejecutables = permisos_servicios.ordenes_ejecutables(request.user)
+        return get_object_or_404(ejecutables, pk=registro_id, estado=EstadoOrden.EN_EJECUCION)
+    return get_object_or_404(MODELOS_CON_FOTOS[tipo], pk=registro_id, tecnico=request.user, cerrado=False)
+
+
+class SubirFotoView(LoginRequiredMixin, View):
+    """POST: agrega una foto a un registro abierto propio (o de la orden de servicio asignada)."""
     def post(self, request, tipo, registro_id):
-        if tipo not in MODELOS_CON_FOTOS:
-            raise Http404
-        registro = get_object_or_404(MODELOS_CON_FOTOS[tipo], pk=registro_id, tecnico=request.user, cerrado=False)
+        if tipo != 'servicio':
+            # Los informes de equipos siguen siendo solo del técnico.
+            if request.user.rol != Rol.TECNICO:
+                return redirect(request.user.pagina_inicio())
+            if tipo not in MODELOS_CON_FOTOS:
+                raise Http404
+        registro = _registro_con_fotos(request, tipo, registro_id)
         archivo = request.FILES.get('foto')
         try:
             if archivo is None:
@@ -807,23 +822,31 @@ class SubirFotoView(TecnicoRequiredMixin, View):
 
 
 class FotoView(LoginRequiredMixin, View):
-    """Sirve el JPEG: su técnico o gestión."""
+    """Sirve el JPEG: su técnico o gestión; en servicios, quien pueda ver la orden."""
     def get(self, request, foto_id):
         foto = get_object_or_404(FotoIntervencion, pk=foto_id)
-        _verificar_acceso_reporte(request.user, foto.registro)
+        if foto.orden_servicio_id:
+            get_object_or_404(permisos_servicios.ordenes_visibles(request.user), pk=foto.orden_servicio_id)
+        else:
+            _verificar_acceso_reporte(request.user, foto.registro)
         response = HttpResponse(bytes(foto.imagen), content_type='image/jpeg')
         response['Cache-Control'] = 'private'
         response['X-Content-Type-Options'] = 'nosniff'
         return response
 
 
-class EliminarFotoView(TecnicoRequiredMixin, View):
-    """POST: quita una foto de un registro abierto del propio técnico."""
+class EliminarFotoView(LoginRequiredMixin, View):
+    """POST: quita una foto de un registro abierto propio (o de la orden de servicio asignada)."""
     def post(self, request, foto_id):
         foto = get_object_or_404(FotoIntervencion.objects.defer('imagen'), pk=foto_id)
-        registro = foto.registro
-        if registro.tecnico_id != request.user.id or registro.cerrado:
-            raise Http404
+        if foto.orden_servicio_id:
+            _registro_con_fotos(request, 'servicio', foto.orden_servicio_id)
+        else:
+            if request.user.rol != Rol.TECNICO:
+                return redirect(request.user.pagina_inicio())
+            registro = foto.registro
+            if registro.tecnico_id != request.user.id or registro.cerrado:
+                raise Http404
         try:
             fotos.eliminar_foto(foto)
         except ValidationError as e:

@@ -9,7 +9,7 @@
       El sistema no deja registrar un equipo que ya existe.</p>
 
     <div class="row g-2 mb-3">
-      <div class="col-6 col-sm-3">
+      <div class="col-6 col-sm-4 col-lg">
         <a href="?tipo=rack" class="card text-decoration-none h-100 {% if tipo == 'rack' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-snow fs-3 {% if tipo == 'rack' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -17,7 +17,7 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-3">
+      <div class="col-6 col-sm-4 col-lg">
         <a href="?tipo=unidad" class="card text-decoration-none h-100 {% if tipo == 'unidad' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-fan fs-3 {% if tipo == 'unidad' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -25,7 +25,7 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-3">
+      <div class="col-6 col-sm-4 col-lg">
         <a href="?tipo=planta" class="card text-decoration-none h-100 {% if tipo == 'planta' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-lightning-charge fs-3 {% if tipo == 'planta' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -33,11 +33,19 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-3">
+      <div class="col-6 col-sm-4 col-lg">
         <a href="?tipo=aire" class="card text-decoration-none h-100 {% if tipo == 'aire' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-thermometer-snow fs-3 {% if tipo == 'aire' %}text-primary{% else %}text-muted{% endif %}"></i>
             <div class="fw-bold text-dark">Aire</div><div class="small text-muted">Acondicionado</div>
+          </div>
+        </a>
+      </div>
+      <div class="col-6 col-sm-4 col-lg">
+        <a href="?tipo=trampa" class="card text-decoration-none h-100 {% if tipo == 'trampa' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3 px-1">
+            <i class="bi bi-funnel fs-3 {% if tipo == 'trampa' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Trampa</div><div class="small text-muted">De grasa</div>
           </div>
         </a>
       </div>
@@ -109,7 +117,7 @@
       </div>
       <div class="card-footer bg-white d-flex justify-content-between align-items-center">
         <span class="small text-muted"><span class="text-danger">*</span> obligatorio</span>
-        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% elif tipo == 'planta' %}planta{% else %}aire{% endif %}</button>
+        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% elif tipo == 'planta' %}planta{% elif tipo == 'trampa' %}trampa{% else %}aire{% endif %}</button>
       </div>
     </form>
     {% endif %}

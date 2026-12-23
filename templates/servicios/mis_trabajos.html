@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Mis trabajos — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7">
+    <h1 class="h5 fw-bold mb-1">Mis trabajos</h1>
+    {% if empresa %}
+    <p class="text-muted small">{{ empresa.nombre }}</p>
+    {% for titulo, color, lista, vacio in grupos %}
+      {% if lista or vacio %}
+      <h2 class="h6 fw-bold mt-3 text-{{ color }}">{{ titulo }}</h2>
+      {% for o in lista %}{% include 'servicios/_tarjeta.html' %}
+      {% empty %}<p class="text-muted small">{{ vacio }}</p>{% endfor %}
+      {% endif %}
+    {% endfor %}
+    {% else %}
+    <div class="alert alert-warning">Tu usuario no tiene una empresa contratista activa con acceso a SIGMA. Comunícate con quien administra SIGMA.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

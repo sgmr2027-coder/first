@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Aceite y trampas — SIGMA{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-0">Aceite y trampas</h1>
+    <div class="text-muted small">Cambios de aceite y trampas de grasa, aparte del preventivo.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'servicios:planes' %}"><i class="bi bi-arrow-repeat me-1"></i>Planes</a>
+    {% if user.puede_programar_servicios %}
+    <a class="btn btn-primary btn-sm" href="{% url 'servicios:programar' %}"><i class="bi bi-plus-lg me-1"></i>Programar</a>
+    <form method="post" action="{% url 'servicios:generar' %}">{% csrf_token %}
+      <button class="btn btn-outline-secondary btn-sm">Generar próximos 90 días</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-2 mb-3">
+  <div class="col-4 col-md-2"><div class="kpi"><div class="l">Programados</div><div class="v">{{ resumen.programados }}</div></div></div>
+  <div class="col-4 col-md-2"><div class="kpi"><div class="l">Completados</div><div class="v text-success">{{ resumen.completados }}</div></div></div>
+  <div class="col-4 col-md-2"><a class="text-decoration-none" href="?estado=vencida"><div class="kpi"><div class="l">Vencidos (todos)</div><div class="v text-danger">{{ resumen.vencidos }}</div></div></a></div>
+</div>
+
+<form method="get" class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2 row g-2 align-items-end">
+    <div class="col-6 col-md-2"><label class="form-label small mb-0" for="f-tipo">Tipo</label>
+      <select class="form-select form-select-sm" name="tipo" id="f-tipo"><option value="">Todos</option>
+        {% for v, t in tipos %}<option value="{{ v }}" {% if f.tipo == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-0" for="f-estado">Estado</label>
+      <select class="form-select form-select-sm" name="estado" id="f-estado"><option value="">Todos</option>
+        {% for v, t in estados %}<option value="{{ v }}" {% if f.estado == v %}selected{% endif %}>{{ t }}</option>{% endfor %}
+        <option value="vencida" {% if f.estado == 'vencida' %}selected{% endif %}>Vencida</option></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-0" for="f-zona">Zona</label>
+      <select class="form-select form-select-sm" name="zona" id="f-zona"><option value="">Todas</option>
+        {% for z in zonas %}<option value="{{ z.pk }}" {% if f.zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-3"><label class="form-label small mb-0" for="f-resp">Contratista o técnico</label>
+      <select class="form-select form-select-sm" name="responsable" id="f-resp"><option value="">Todos</option>
+        {% for grupo, opciones in responsables %}<optgroup label="{{ grupo }}">
+          {% for v, t in opciones %}<option value="{{ v }}" {% if f.responsable == v %}selected{% endif %}>{{ t }}</option>{% endfor %}
+        </optgroup>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-0" for="f-mes">Mes</label>
+      <input class="form-control form-control-sm" type="month" name="mes" id="f-mes" value="{{ mes_valor }}"></div>
+    <div class="col-6 col-md-1 d-grid"><button class="btn btn-sm btn-outline-primary">Filtrar</button></div>
+    <div class="col-12 small"><a href="?mes=todos">Ver todos los meses</a></div>
+  </div>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light"><tr><th>Ticket</th><th>Servicio</th><th>Tienda</th><th>Fecha</th><th>Equipos</th><th>A cargo de</th><th>Estado</th></tr></thead>
+      <tbody>
+        {% for o in pagina %}
+        <tr>
+          <td class="text-nowrap"><a class="fw-semibold" href="{% url 'servicios:orden' o.pk %}">{{ o.ticket }}</a></td>
+          <td><i class="bi {{ o.icono }} me-1"></i>{{ o.get_tipo_display }}</td>
+          <td>{{ o.tienda.nombre }}{% if o.tienda.zona %}<div class="text-muted">{{ o.tienda.zona }}</div>{% endif %}</td>
+          <td class="text-nowrap">{{ o.fecha_programada|date:"d/m/Y" }}</td>
+          <td>{{ o.n_items }}</td>
+          <td>{{ o.asignado }}</td>
+          <td>{% include 'servicios/_estado.html' %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No hay trabajos con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if pagina.has_other_pages %}
+<nav class="mt-2 d-flex justify-content-between align-items-center small">
+  <span class="text-muted">{{ pagina.paginator.count }} trabajos</span>
+  <div class="btn-group btn-group-sm">
+    {% if pagina.has_previous %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+    <span class="btn btn-outline-secondary disabled">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endblock %}
