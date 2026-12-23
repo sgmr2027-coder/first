@@ -374,9 +374,11 @@ class ReportesTest(Base):
         self.assertEqual([str(f['nombre']) for f in r.context['cobertura_por_tecnico']], ['Tadeo Prueba'])
         self.assertEqual(r.context['cobertura_global']['plantas']['programados'], 0)
         self.assertNotContains(r, 'RACK-BRAVO')
+        # Una tienda de otra zona se ignora: queda «Todas» y nada ajeno.
         r = self.ver('analytics:dashboard', tienda=self.tb.pk)
-        self.assertEqual((r.context['visitas_conteo'], r.context['historial'], r.context['cobertura_por_zona']),
-                         (0, [], []))
+        self.assertEqual((r.context['tienda_seleccionada'], [h.pk for h in r.context['historial']]),
+                         ('', [self.reg_a.pk]))
+        self.assertNotContains(r, 'Tienda Bravo')
 
     def test_csv(self):
         self.entrar(self.coord)

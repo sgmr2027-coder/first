@@ -605,7 +605,7 @@
       <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card racks">
           <div class="cov-label"><i class="bi bi-snow"></i> Racks</div>
-          <div class="cov-pct">{{ cobertura_global.racks.pct|default:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
+          <div class="cov-pct">{{ cobertura_global.racks.pct|default_if_none:"—" }}{% if cobertura_global.racks.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.racks.hechos }} completados de {{ cobertura_global.racks.total }} que ya debían hacerse · {{ cobertura_global.racks.programados }} programados{% if cobertura_global.racks.en_plazo %} ({{ cobertura_global.racks.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.racks.vencidos %} · <b style="color:#c62828">{{ cobertura_global.racks.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.racks.pct|default:0|unlocalize }}%;"></span></div>
         </div>
@@ -614,7 +614,7 @@
       <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card unidades">
           <div class="cov-label"><i class="bi bi-fan"></i> Unidades 1 a 1</div>
-          <div class="cov-pct">{{ cobertura_global.unidades.pct|default:"—" }}{% if cobertura_global.unidades.pct != None %}%{% endif %}</div>
+          <div class="cov-pct">{{ cobertura_global.unidades.pct|default_if_none:"—" }}{% if cobertura_global.unidades.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.unidades.hechos }} completados de {{ cobertura_global.unidades.total }} que ya debían hacerse · {{ cobertura_global.unidades.programados }} programados{% if cobertura_global.unidades.en_plazo %} ({{ cobertura_global.unidades.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.unidades.vencidos %} · <b style="color:#c62828">{{ cobertura_global.unidades.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.unidades.pct|default:0|unlocalize }}%;"></span></div>
         </div>
@@ -623,7 +623,7 @@
       <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card plantas">
           <div class="cov-label"><i class="bi bi-lightning-charge"></i> Plantas eléctricas</div>
-          <div class="cov-pct">{{ cobertura_global.plantas.pct|default:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
+          <div class="cov-pct">{{ cobertura_global.plantas.pct|default_if_none:"—" }}{% if cobertura_global.plantas.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.plantas.hechos }} completados de {{ cobertura_global.plantas.total }} que ya debían hacerse · {{ cobertura_global.plantas.programados }} programados{% if cobertura_global.plantas.en_plazo %} ({{ cobertura_global.plantas.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.plantas.vencidos %} · <b style="color:#c62828">{{ cobertura_global.plantas.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.plantas.pct|default:0|unlocalize }}%;"></span></div>
         </div>
@@ -632,7 +632,7 @@
       <div class="col-12 {{ ancho_tarjeta }}">
         <div class="cov-card aires">
           <div class="cov-label"><i class="bi bi-thermometer-snow"></i> Aires acondicionados</div>
-          <div class="cov-pct">{{ cobertura_global.aires.pct|default:"—" }}{% if cobertura_global.aires.pct != None %}%{% endif %}</div>
+          <div class="cov-pct">{{ cobertura_global.aires.pct|default_if_none:"—" }}{% if cobertura_global.aires.pct != None %}%{% endif %}</div>
           <div class="cov-sub">{{ cobertura_global.aires.hechos }} completados de {{ cobertura_global.aires.total }} que ya debían hacerse · {{ cobertura_global.aires.programados }} programados{% if cobertura_global.aires.en_plazo %} ({{ cobertura_global.aires.en_plazo }} aún en plazo){% endif %}{% if cobertura_global.aires.vencidos %} · <b style="color:#c62828">{{ cobertura_global.aires.vencidos }} vencidos</b>{% endif %}</div>
           <div class="cov-bar"><span style="width:{{ cobertura_global.aires.pct|default:0|unlocalize }}%;"></span></div>
         </div>
@@ -681,7 +681,7 @@
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar racks"><span style="width:{{ z.racks_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ z.racks_pct|default:"—" }}{% if z.racks_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ z.racks_pct|default_if_none:"—" }}{% if z.racks_pct != None %}%{% endif %}</span>
                 </div>
               </td>
               {% if hay_unidades %}
@@ -689,7 +689,7 @@
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar unidades"><span style="width:{{ z.unidades_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ z.unidades_pct|default:"—" }}{% if z.unidades_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ z.unidades_pct|default_if_none:"—" }}{% if z.unidades_pct != None %}%{% endif %}</span>
                 </div>
               </td>
               {% endif %}
@@ -697,7 +697,7 @@
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar plantas"><span style="width:{{ z.plantas_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ z.plantas_pct|default:"—" }}{% if z.plantas_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ z.plantas_pct|default_if_none:"—" }}{% if z.plantas_pct != None %}%{% endif %}</span>
                 </div>
               </td>
               {% if hay_aires %}
@@ -705,7 +705,7 @@
               <td>
                 <div class="pct-cell">
                   <span class="mini-bar aires"><span style="width:{{ z.aires_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ z.aires_pct|default:"—" }}{% if z.aires_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ z.aires_pct|default_if_none:"—" }}{% if z.aires_pct != None %}%{% endif %}</span>
                 </div>
               </td>
               {% endif %}
@@ -756,7 +756,7 @@
                 {% if tec.racks_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar racks"><span style="width:{{ tec.racks_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ tec.racks_pct|default:"—" }}{% if tec.racks_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ tec.racks_pct|default_if_none:"—" }}{% if tec.racks_pct != None %}%{% endif %}</span>
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
@@ -768,7 +768,7 @@
                 {% if tec.unidades_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar unidades"><span style="width:{{ tec.unidades_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ tec.unidades_pct|default:"—" }}{% if tec.unidades_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ tec.unidades_pct|default_if_none:"—" }}{% if tec.unidades_pct != None %}%{% endif %}</span>
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
@@ -780,7 +780,7 @@
                 {% if tec.plantas_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar plantas"><span style="width:{{ tec.plantas_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ tec.plantas_pct|default:"—" }}{% if tec.plantas_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ tec.plantas_pct|default_if_none:"—" }}{% if tec.plantas_pct != None %}%{% endif %}</span>
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
@@ -792,7 +792,7 @@
                 {% if tec.aires_programados %}
                 <div class="pct-cell">
                   <span class="mini-bar aires"><span style="width:{{ tec.aires_pct|default:0|unlocalize }}%;"></span></span>
-                  <span class="pct-num">{{ tec.aires_pct|default:"—" }}{% if tec.aires_pct != None %}%{% endif %}</span>
+                  <span class="pct-num">{{ tec.aires_pct|default_if_none:"—" }}{% if tec.aires_pct != None %}%{% endif %}</span>
                 </div>
                 {% else %}<span class="text-muted small">—</span>{% endif %}
               </td>
@@ -825,40 +825,65 @@
   </div>
   <div class="charcoal-accent-line"></div>
   <div class="filter-body">
-    <form method="get" action="{% url 'analytics:dashboard' %}">
+    <form method="get" action="{% url 'analytics:dashboard' %}" id="filtros-reportes" data-opciones="{% url 'analytics:opciones' %}">
       <div class="row g-2 align-items-end">
-        <div class="col-12 col-sm-6 col-md-auto">
-          <label for="select-tienda" class="form-label">Tienda</label>
-          <select name="tienda" id="select-tienda" class="form-select form-select-sm" style="min-width:12rem;"
-            data-selected="{{ tienda_seleccionada }}" onchange="this.form.submit()">
-            <option value="">Todas las tiendas</option>
-            {% for t in tiendas %}
-            <option value="{{ t.pk }}">{{ t.nombre }}</option>
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
+          <label for="select-zona" class="form-label">Zona</label>
+          <select name="zona" id="select-zona" class="form-select form-select-sm">
+            <option value="">Todas las zonas</option>
+            {% for z in zonas %}
+            <option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == zona_seleccionada %} selected{% endif %}>{{ z.nombre }}</option>
             {% endfor %}
           </select>
         </div>
-        <div class="col-12 col-sm-6 col-md-auto">
-          <label for="select-tipo" class="form-label">Tipo de equipo</label>
-          <select name="tipo_activo" id="select-tipo" class="form-select form-select-sm" style="min-width:10rem;"
-            data-selected="{{ tipo_activo_seleccionado }}" onchange="this.form.submit()">
-            <option value="todos">Todos los equipos</option>
-            <option value="racks">Solo Racks</option>
-            <option value="unidades">Solo Unidades 1 a 1</option>
-            <option value="plantas">Solo Plantas</option>
-            <option value="aires">Solo Aires acondicionados</option>
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
+          <label for="select-tienda" class="form-label">Tienda</label>
+          <select name="tienda" id="select-tienda" class="form-select form-select-sm">
+            <option value="">Todas las tiendas</option>
+            {% for t in tiendas %}
+            <option value="{{ t.pk }}"{% if t.pk|stringformat:"s" == tienda_seleccionada %} selected{% endif %}>{{ t.nombre }}</option>
+            {% endfor %}
           </select>
         </div>
-        <div class="col-12 col-sm-6 col-md-auto">
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
+          <label for="select-tipo" class="form-label">Tipo de equipo</label>
+          <select name="tipo_activo" id="select-tipo" class="form-select form-select-sm">
+            <option value="todos">Todos los equipos</option>
+            <option value="racks"{% if tipo_activo_seleccionado == 'racks' %} selected{% endif %}>Solo Racks</option>
+            <option value="unidades"{% if tipo_activo_seleccionado == 'unidades' %} selected{% endif %}>Solo Unidades 1 a 1</option>
+            <option value="plantas"{% if tipo_activo_seleccionado == 'plantas' %} selected{% endif %}>Solo Plantas</option>
+            <option value="aires"{% if tipo_activo_seleccionado == 'aires' %} selected{% endif %}>Solo Aires acondicionados</option>
+            <option value="aceite"{% if tipo_activo_seleccionado == 'aceite' %} selected{% endif %}>Cambio de aceite</option>
+            <option value="trampas"{% if tipo_activo_seleccionado == 'trampas' %} selected{% endif %}>Trampas de grasa</option>
+          </select>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
+          <label for="select-responsable" class="form-label">Responsable</label>
+          <select name="responsable" id="select-responsable" class="form-select form-select-sm">
+            <option value="">Todos</option>
+            {% if tecnicos %}<optgroup label="Técnicos">
+              {% for valor, nombre in tecnicos %}
+              <option value="{{ valor }}"{% if valor == responsable_seleccionado %} selected{% endif %}>{{ nombre }}</option>
+              {% endfor %}
+            </optgroup>{% endif %}
+            {% if contratistas %}<optgroup label="Contratistas">
+              {% for valor, nombre in contratistas %}
+              <option value="{{ valor }}"{% if valor == responsable_seleccionado %} selected{% endif %}>{{ nombre }}</option>
+              {% endfor %}
+            </optgroup>{% endif %}
+          </select>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
           <label for="id_fecha_inicio" class="form-label">Desde</label>
           <input type="date" name="fecha_inicio" id="id_fecha_inicio" class="form-control form-control-sm"
-            value="{{ fecha_inicio_seleccionada }}" style="min-width:10rem;">
+            value="{{ fecha_inicio_seleccionada }}">
         </div>
-        <div class="col-12 col-sm-6 col-md-auto">
+        <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
           <label for="id_fecha_fin" class="form-label">Hasta</label>
           <input type="date" name="fecha_fin" id="id_fecha_fin" class="form-control form-control-sm"
-            value="{{ fecha_fin_seleccionada }}" style="min-width:10rem;">
+            value="{{ fecha_fin_seleccionada }}">
         </div>
-        <div class="col-12 col-md-auto">
+        <div class="col-12">
           <div class="d-flex gap-2 flex-wrap">
             <button type="submit" class="btn-filtrar"><i class="bi bi-search"></i> Filtrar</button>
             <a href="{% url 'analytics:dashboard' %}" class="btn-limpiar"><i class="bi bi-x-lg"></i> Limpiar</a>
@@ -876,7 +901,7 @@
     <h2 class="h6 fw-bold mb-0"><i class="bi bi-droplet-half me-1"></i>Cambios de aceite y trampas de grasa</h2>
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-sm btn-outline-primary" href="{% url 'servicios:lista' %}">Ver trabajos</a>
-      <a class="btn-exportar" href="{% url 'servicios:exportar' %}?tienda={{ tienda_seleccionada }}&fecha_inicio={{ fecha_inicio_seleccionada }}&fecha_fin={{ fecha_fin_seleccionada }}"><i class="bi bi-download"></i> Exportar CSV de servicios</a>
+      <a class="btn-exportar" href="{% url 'servicios:exportar' %}?{{ query_filtros }}"><i class="bi bi-download"></i> Exportar CSV de servicios</a>
     </div>
   </div>
   <div class="table-responsive">
@@ -896,7 +921,7 @@
       <div class="section-header-icon"><i class="bi bi-clock-history"></i></div>
       <span class="section-header-title">Historial de visitas</span>
     </div>
-    <a href="{% url 'analytics:exportar' %}?tienda={{ tienda_seleccionada }}&tipo_activo={{ tipo_activo_seleccionado }}&fecha_inicio={{ fecha_inicio_seleccionada }}&fecha_fin={{ fecha_fin_seleccionada }}"
+    <a href="{% url 'analytics:exportar' %}?{{ query_filtros }}"
       class="btn-exportar">
       <i class="bi bi-download"></i> Exportar CSV
     </a>
@@ -908,7 +933,7 @@
       <thead>
         <tr>
           <th>Inicio</th>
-          <th>Técnico</th>
+          <th>Responsable</th>
           <th>Tipo</th>
           <th>Equipo / Tienda</th>
           <th>Actividad / Estado</th>
@@ -920,14 +945,16 @@
         <tr>
           <td>
             <span style="font-weight:600;color:var(--gray-800);">{{ r.hora_inicio|date:"d/m/Y" }}</span>
-            <span style="font-size:12px;color:var(--gray-500);margin-left:4px;">{{ r.hora_inicio|date:"H:i" }}</span>
+            {% if not r.solo_fecha %}<span style="font-size:12px;color:var(--gray-500);margin-left:4px;">{{ r.hora_inicio|date:"H:i" }}</span>{% endif %}
           </td>
           <td>
-            <i class="bi bi-person-circle me-1" style="color:var(--gray-500);"></i>
-            {{ r.tecnico.nombre_visible }}
+            <i class="bi {% if r.es_servicio and r.empresa_id %}bi-building{% else %}bi-person-circle{% endif %} me-1" style="color:var(--gray-500);"></i>
+            {{ r.responsable }}
           </td>
           <td>
-            {% if r.es_aire %}
+            {% if r.es_servicio %}
+              <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-2"><i class="bi {{ r.icono }} me-1"></i>{{ r.tipo_equipo|upper }}</span>
+            {% elif r.es_aire %}
               <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2"><i class="bi bi-thermometer-snow me-1"></i>AIRES</span>
             {% elif not r.es_planta %}
               <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">{% if r.rack.es_unidad %}<i class="bi bi-fan me-1"></i>UNIDAD 1 A 1{% else %}RACK{% endif %}</span>
@@ -936,7 +963,10 @@
             {% endif %}
           </td>
           <td>
-            {% if r.es_aire %}
+            {% if r.es_servicio %}
+              <span class="codigo-equipo">{{ r.n_items }} equipo{{ r.n_items|pluralize }}</span><br>
+              <small class="text-muted">{{ r.tienda.nombre }}</small>
+            {% elif r.es_aire %}
               <span class="codigo-equipo">{{ r.n_aires }} aire{{ r.n_aires|pluralize }}</span><br>
               <small class="text-muted">{{ r.tienda.nombre }}</small>
             {% elif not r.es_planta %}
@@ -955,7 +985,9 @@
               <span class="status-dot abierto" title="En curso"></span>
               {% endif %}
 
-              {% if r.es_aire %}
+              {% if r.es_servicio %}
+                <span class="tipo-pill otro">{{ r.actividad }}</span>
+              {% elif r.es_aire %}
                 <span class="tipo-pill preventivo">Preventivo</span>
               {% elif not r.es_planta %}
                 {% if "preventivo" in r.get_tipo_actividad_display|lower %}
@@ -971,7 +1003,17 @@
             </div>
           </td>
           <td class="text-end">
-            {% if r.cerrado %}
+            {% if r.es_servicio %}
+              {% if r.hay_pdf %}
+                <a href="{% url 'servicios:pdf' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
+                  <i class="bi bi-file-earmark-pdf"></i> PDF
+                </a>
+              {% else %}
+                <a href="{% url 'servicios:orden' r.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;">
+                  <i class="bi bi-card-text"></i> Ficha
+                </a>
+              {% endif %}
+            {% elif r.cerrado %}
               {% if r.es_aire %}
                 <a href="{% url 'operations:pdf_aires' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
                   <i class="bi bi-file-earmark-pdf"></i> PDF
@@ -1006,22 +1048,56 @@
 </div>
 
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    // Restaurar selección de Tienda
-    const selectTienda = document.getElementById('select-tienda');
-    const selectedTienda = selectTienda.getAttribute('data-selected');
-    if (selectedTienda) {
-      selectTienda.value = selectedTienda;
+  // Al cambiar un filtro, los selectores de tienda y responsable se ajustan sin recargar.
+  // Si algo falla se quedan como están y el botón Filtrar hace lo mismo en el servidor.
+  (function () {
+    const form = document.getElementById('filtros-reportes');
+    const tienda = form.elements.tienda;
+    const responsable = form.elements.responsable;
+    let pedido = null;
+
+    function opcion(o) {
+      const el = document.createElement('option');
+      el.value = o.valor;
+      el.textContent = o.nombre;
+      return el;
     }
 
-    // Restaurar selección de Tipo
-    const selectTipo = document.getElementById('select-tipo');
-    if (selectTipo) {
-      const selectedTipo = selectTipo.getAttribute('data-selected');
-      if (selectedTipo) {
-        selectTipo.value = selectedTipo;
-      }
+    function grupo(etiqueta, lista) {
+      const el = document.createElement('optgroup');
+      el.label = etiqueta;
+      el.append(...lista.map(opcion));
+      return el;
     }
-  });
+
+    // Reemplaza las opciones y conserva la selección solo si sigue existiendo.
+    function rellenar(select, primera, resto) {
+      const actual = select.value;
+      select.replaceChildren(opcion({ valor: '', nombre: primera }), ...resto);
+      select.value = actual;
+      if (select.selectedIndex < 0) select.value = '';
+    }
+
+    form.addEventListener('change', function (evento) {
+      if (evento.target === responsable) return;
+      if (pedido) pedido.abort();  // una respuesta vieja que llegue tarde no cuenta
+      pedido = new AbortController();
+      const senal = pedido.signal;
+      const url = form.dataset.opciones + '?' + new URLSearchParams(new FormData(form));
+      fetch(url, { signal: senal, headers: { Accept: 'application/json' } })
+        .then(function (r) {
+          if (!r.ok || r.redirected) throw new Error('sin opciones');
+          return r.json();
+        })
+        .then(function (datos) {
+          if (senal.aborted) return;
+          rellenar(tienda, 'Todas las tiendas', datos.tiendas.map(opcion));
+          rellenar(responsable, 'Todos', [['Técnicos', datos.tecnicos], ['Contratistas', datos.contratistas]]
+            .filter(function (g) { return g[1].length; })
+            .map(function (g) { return grupo(g[0], g[1]); }));
+        })
+        .catch(function () {});
+    });
+  })();
 </script>
 {% endblock %}

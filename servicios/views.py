@@ -62,10 +62,15 @@ def _orden(usuario, orden_id, qs=None):
 # Listado, programación y planes
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _es_id(valor):
+    """¿Sirve como id en una consulta? (ni letras, ni '²', ni números que desborden la base de datos)."""
+    return valor.isascii() and valor.isdigit() and len(valor) < 19
+
+
 def filtrar_responsable(qs, valor):
     """'e:ID' (empresa) o 't:ID' (técnico)."""
     clase, _, pk = (valor or '').partition(':')
-    if pk.isdigit() and clase in ('e', 't'):
+    if _es_id(pk) and clase in ('e', 't'):
         return qs.filter(**{'empresa_id' if clase == 'e' else 'tecnico_id': pk})
     return qs
 
@@ -523,7 +528,7 @@ class ContratistaEditarView(ProgramadorServiciosMixin, View):
 # Reportes
 # ─────────────────────────────────────────────────────────────────────────────
 
-def resumen_reportes(usuario, desde=None, hasta=None, tienda_id=None):
+def resumen_reportes(usuario, desde=None, hasta=None, tienda_id=None, zona_id=None, responsable=''):
     """Cifras de servicios para Reportes, aparte de la cobertura de preventivos.
     Sin fechas, el mes en curso. Lista vacía si no hay nada."""
     hoy = timezone.localdate()
@@ -536,6 +541,9 @@ def resumen_reportes(usuario, desde=None, hasta=None, tienda_id=None):
         qs = qs.filter(fecha_programada__lte=hasta)
     if tienda_id:
         qs = qs.filter(tienda_id=tienda_id)
+    if zona_id:
+        qs = qs.filter(tienda__zona_id=zona_id)
+    qs = filtrar_responsable(qs, responsable)
     filas = (qs.order_by().values('tipo').annotate(
         programados=Count('pk', filter=~Q(estado=EstadoOrden.CANCELADA)),
         completados=Count('pk', filter=Q(estado=EstadoOrden.COMPLETADA)),
@@ -558,9 +566,10 @@ class ExportarView(GestionMixin, View):
 
     def get(self, request):
         qs = permisos.ordenes_visibles(request.user).filter(reemplazada=False)
-        tienda = request.GET.get('tienda', '')
-        if tienda.isdigit():
-            qs = qs.filter(tienda_id=tienda)
+        for nombre, campo in (('tienda', 'tienda_id'), ('zona', 'tienda__zona_id')):
+            if _es_id(request.GET.get(nombre, '')):
+                qs = qs.filter(**{campo: request.GET[nombre]})
+        qs = filtrar_responsable(qs, request.GET.get('responsable'))
         for nombre, lookup in (('fecha_inicio', 'fecha_programada__gte'), ('fecha_fin', 'fecha_programada__lte')):
             try:
                 qs = qs.filter(**{lookup: datetime.strptime(request.GET.get(nombre, ''), '%Y-%m-%d').date()})
