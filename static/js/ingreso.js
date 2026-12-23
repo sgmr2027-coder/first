@@ -2,7 +2,10 @@
    estrella-delta mientras una pinza multímetro mide el amperaje (290 A en
    estrella, corte, pico en delta y 148 A nominales), con sonido de contactor,
    motor y flujo de refrigerante. El sonido se puede silenciar y el navegador lo
-   recuerda. Sin JavaScript el formulario funciona igual. */
+   recuerda. Sin JavaScript el formulario funciona igual.
+   La página de inicio se descarga mientras dura la animación (cabecera
+   X-Sigma-Precarga, ver users/middleware.py); el pitido y «Sistema en línea»
+   salen cuando ya está lista y se entra casi enseguida. */
 (function () {
   'use strict';
   var form = document.getElementById('form-ingreso');
@@ -33,6 +36,9 @@
   // a delta (null mientras se sigue en estrella).
   var NOMINAL = 148, PICO_ESTRELLA = 290, FINAL_ESTRELLA = 96, PICO_DELTA = 385;
   var MINIMO_ESTRELLA = 0.65, CORTE = 0.07, SUBIDA_DELTA = 0.04, ASIENTA = 0.45;
+  // Tiempos del cierre: tope de la precarga, mínimo en movimiento reducido y
+  // lo que se deja sonar el pitido antes de navegar.
+  var TOPE_PRECARGA = 6, MINIMO_REDUCIDO = 0.35, SALIDA = 0.12;
 
   function suave(x) { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); }
   function corrienteEstrella(t) {
@@ -202,15 +208,13 @@
     }
 
     return {
-      // Se llama al empezar la transición a delta. Con corto (movimiento
-      // reducido) solo cierra, pita y se apaga antes de redirigir.
+      // Se llama al empezar la transición a delta y deja el motor estable
+      // hasta enLinea(). Con corto (movimiento reducido) solo cierra.
       confirmar: function (corto) {
         var a = ctx.currentTime;
         var v = fijar(a);
         if (corto) {
           clac(a, 0.8);
-          pitido(a + 0.15);
-          desvanecer(a + 0.23, a + 0.33);
           return;
         }
         var cierre = a + CORTE, pico = cierre + SUBIDA_DELTA;
@@ -228,8 +232,12 @@
           tn.o.frequency.linearRampToValueAtTime(tono(v) * 0.9 * tn.x, cierre);
           tn.o.frequency.setTargetAtTime(296 * tn.x, cierre, 0.13);
         });
-        pitido(a + ASIENTA);
-        desvanecer(a + 0.62, a + 0.9);
+      },
+      // La página de inicio ya está lista: pitido y apagado.
+      enLinea: function () {
+        var a = ctx.currentTime;
+        pitido(a + 0.005);
+        desvanecer(a, a + 0.25);
       },
       cancelar: function () {
         var a = ctx.currentTime;
@@ -390,7 +398,7 @@
   }
   function animar(capa) {
     var inicio = performance.now(), antes = 0, fase = 0, cuadro = null;
-    var tr = null, tf = null, estado = null;
+    var tr = null, tf = null, estado = null, lista = false;
     var giros = capa.querySelectorAll('.giro');
     var digitos = capa.querySelectorAll('.digito');
     var curva = capa.querySelector('.curva');
@@ -446,12 +454,7 @@
       lectura(valor(t));
       trazar(t, valor, claves());
       pintarDevanados(tr === null ? 0 : suave((t - tr) / 0.16));
-      if (tf === null && tr !== null) {
-        if (t - tr >= ASIENTA) {
-          capa.classList.add('listo');
-          anunciar('Sistema en línea');
-        } else anunciar('Cambio a delta');
-      }
+      if (tf === null && tr !== null && !lista) anunciar('Cambio a delta');
       cuadro = requestAnimationFrame(pintar);
     }
     // Movimiento reducido: dibujo quieto, ya en delta y con la corriente nominal.
@@ -470,6 +473,7 @@
       transcurrido: ahora,
       aDelta: function () { tr = ahora(); },
       enLinea: function () {
+        lista = true;
         capa.classList.add('listo');
         anunciar('Sistema en línea');
       },
@@ -484,7 +488,23 @@
   }
 
   /* ── Envío ──────────────────────────────────────────────────────────── */
+  function esperar(segundos) {
+    return new Promise(function (listo) { setTimeout(listo, Math.max(segundos, 0) * 1000); });
+  }
+  // Descarga la página de inicio para que quede en la caché HTTP. Siempre se
+  // resuelve: si falla o tarda demasiado, la navegación la pide normalmente.
+  function precargar(url) {
+    var descarga = fetch(url, { credentials: 'same-origin', headers: { 'X-Sigma-Precarga': '1' } })
+      .then(function (r) { return r.text(); })
+      .catch(function () {});
+    return Promise.race([descarga, esperar(TOPE_PRECARGA)]);
+  }
+
   var enviando = false;
+  // Al volver con «atrás» la página puede salir de bfcache con la capa puesta.
+  window.addEventListener('pageshow', function (ev) {
+    if (ev.persisted && enviando) window.location.reload();
+  });
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
     if (enviando) return;
@@ -508,20 +528,25 @@
       var tipo = r.headers.get('Content-Type') || '';
       if (r.ok && tipo.indexOf('application/json') === 0) {
         return r.json().then(function (d) {
-          function ir() { window.location.assign(d.url); }
+          var precarga = precargar(d.url), transicion;
           if (reducido) {
-            arranque.enLinea();
             if (sonido) sonido.confirmar(true);
-            setTimeout(ir, 350);
-            return;
+            transicion = esperar(MINIMO_REDUCIDO - SALIDA);
+          } else {
+            // La estrella dura como mínimo MINIMO_ESTRELLA; sonido y dibujo
+            // cambian a delta en el mismo instante.
+            transicion = esperar(MINIMO_ESTRELLA - arranque.transcurrido()).then(function () {
+              arranque.aDelta();
+              if (sonido) sonido.confirmar();
+              return esperar(ASIENTA);
+            });
           }
-          // La estrella dura como mínimo MINIMO_ESTRELLA; sonido y dibujo
-          // cambian a delta en el mismo instante.
-          setTimeout(function () {
-            arranque.aDelta();
-            if (sonido) sonido.confirmar();
-            setTimeout(ir, 950);
-          }, Math.max(MINIMO_ESTRELLA - arranque.transcurrido(), 0) * 1000);
+          // Se entra cuando el motor ya asentó y la página está descargada.
+          return Promise.all([transicion, precarga]).then(function () {
+            arranque.enLinea();
+            if (sonido) sonido.enLinea();
+            setTimeout(function () { window.location.assign(d.url); }, SALIDA * 1000);
+          });
         });
       }
       // Usuario o clave incorrectos (u otro error): abre el contactor y se muestra el error.
