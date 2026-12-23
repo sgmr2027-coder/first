@@ -65,3 +65,11 @@ class PrecargaIngresoTest(TestCase):
                 self.assertEqual(r['Cache-Control'], CACHEABLE)
                 # Si la precarga cambiara cookies, Vary: Cookie impediría reutilizarla.
                 self.assertEqual(self.client.cookies['csrftoken'].value, csrf)
+
+
+class VerClaveTest(TestCase):
+    def test_ojo_oculto_sin_javascript_y_campo_sigue_siendo_clave(self):
+        """El ojo lo muestra ingreso.js; el campo siempre llega como contraseña."""
+        html = self.client.get(reverse('users:login')).content.decode()
+        self.assertRegex(html, r'<button type="button"[^>]*id="ver-clave" hidden')
+        self.assertRegex(html, r'<input type="password"[^>]*id="id_password"')

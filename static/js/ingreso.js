@@ -9,6 +9,37 @@
 (function () {
   'use strict';
   var form = document.getElementById('form-ingreso');
+
+  /* ── Ver la contraseña solo mientras se mantiene presionado el ojo ──── */
+  var ojo = document.getElementById('ver-clave');
+  var clave = document.getElementById('id_password');
+  if (ojo && clave) {
+    var ver = function (si) {
+      clave.type = si ? 'text' : 'password';
+      ojo.classList.toggle('viendo', si);
+      ojo.querySelector('i').className = 'bi ' + (si ? 'bi-eye-slash' : 'bi-eye');
+    };
+    var ocultar = function () { ver(false); };
+    ojo.hidden = false;
+    ojo.addEventListener('pointerdown', function (ev) {
+      if (ev.button) return;  // solo el botón principal o el dedo
+      ver(true);
+    });
+    // Sin esto el campo pierde el foco y en el celular se cierra el teclado.
+    ojo.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    ojo.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (e) { window.addEventListener(e, ocultar); });
+    ojo.addEventListener('pointerleave', ocultar);
+    // Con teclado: se ve mientras se sostiene Espacio o Enter.
+    ojo.addEventListener('keydown', function (ev) {
+      if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ver(true); }
+    });
+    ojo.addEventListener('keyup', ocultar);
+    ojo.addEventListener('blur', ocultar);
+    document.addEventListener('visibilitychange', ocultar);
+    if (form) form.addEventListener('submit', ocultar);
+  }
+
   if (!form || !window.fetch) return;
   var CLAVE = 'sigma-sonido';
   var boton = document.getElementById('sonido-ingreso');

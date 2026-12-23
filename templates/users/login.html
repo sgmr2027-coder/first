@@ -44,6 +44,13 @@
   .btn-sonido { border: 1px solid var(--rule); background: var(--surface); color: var(--muted); border-radius: var(--radius);
                 width: 2.25rem; height: 2.25rem; display: inline-grid; place-items: center; font-size: 1.1rem; }
   .btn-sonido:hover { color: var(--ink); border-color: var(--rule-strong); }
+  .campo-clave { position: relative; }
+  .campo-clave .form-control { padding-right: 3.25rem; }
+  .campo-clave .form-control::-ms-reveal { display: none; }  /* Edge trae su propio ojo, de un solo clic */
+  .btn-ver-clave { position: absolute; inset: 0 0 0 auto; width: 3rem; border: 0; background: none; color: var(--muted); font-size: 1.2rem;
+                   border-radius: var(--radius); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .btn-ver-clave:hover, .btn-ver-clave.viendo { color: var(--ink); }
+  .btn-ver-clave:focus-visible { outline: 2px solid var(--azul); outline-offset: -2px; }
   .btn-sonido:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 
   /* Arranque: compresor de tornillo y pinza multímetro (estrella-delta) al validar el ingreso */
@@ -166,7 +173,10 @@
         </div>
         <div class="mb-4">
           <label for="id_password" class="form-label">Contraseña</label>
-          {{ form.password }}
+          <div class="campo-clave">
+            {{ form.password }}
+            <button type="button" class="btn-ver-clave" id="ver-clave" hidden aria-label="Mantén presionado para ver la contraseña" title="Mantén presionado para ver la contraseña"><i class="bi bi-eye" aria-hidden="true"></i></button>
+          </div>
           {% if form.password.errors %}<div class="invalid-feedback d-block small">{{ form.password.errors.0 }}</div>{% endif %}
         </div>
         <button type="submit" class="btn btn-primary btn-lg w-100">Ingresar</button>
