@@ -21,7 +21,7 @@ import io
 import os
 from datetime import timedelta
  
-from inventory.models import AireAcondicionado, Rack, PlantaElectrica, RegistroPlanta, Tienda
+from inventory.models import AireAcondicionado, Rack, PlantaElectrica, RegistroPlanta, Tienda, Zona
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad, VisitaAires
 from . import fotos
 from servicios import permisos as permisos_servicios
@@ -48,22 +48,30 @@ from planning.models import EstadoOrden
 # ─────────────────────────────────────────────────────────────────────────────
  
 class ScannerView(TecnicoRequiredMixin, View):
-    """Pantalla principal: elige tipo de equipo y luego el equipo (en aires, solo la tienda)."""
+    """Pantalla principal: tipo de equipo y selectores encadenados zona → punto de venta → equipo
+    (en aires no se elige equipo). La zona del técnico solo orienta: fija la elegida al entrar,
+    pero se entregan todos los puntos de venta."""
     def get(self, request):
-        tarea_abierta = obtener_tarea_abierta(request.user)
-        racks_qs = Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'ubicacion')
-        plantas_qs = PlantaElectrica.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'ubicacion')
+        zonas = list(Zona.objects.filter(tiendas__isnull=False).distinct().order_by('nombre')
+                     .values('id', 'nombre', 'aires_activo'))
+        tiendas = (Tienda.objects.order_by('nombre', 'pk')
+                   .values('id', 'nombre', 'codigo', 'zona_id')
+                   .annotate(n_aires=Count('aires', filter=Q(aires__activo=True))))
+        mias = list(request.user.zonas.values_list('pk', flat=True))
+        zona_inicial = mias[0] if len(mias) == 1 and any(z['id'] == mias[0] for z in zonas) else None
+        orden = ('tienda__nombre', 'ubicacion')
         return render(request, 'operations/scanner.html', {
-            'tarea_abierta': tarea_abierta,
-            'tiendas': Tienda.objects.all(),
-            'tiendas_aires': Tienda.objects.filter(zona__aires_activo=True, aires__activo=True).distinct()
-                             .order_by('nombre'),
+            'tarea_abierta': obtener_tarea_abierta(request.user),
             'visita_aires': visita_abierta(request.user),
-            'racks': racks_qs,
-            'plantas': plantas_qs,
+            'zonas_data': zonas,
+            # `aires` = aires activos, tenga o no la zona activado el preventivo.
+            'tiendas_data': [{'aires': t.pop('n_aires'), **t} for t in tiendas],
+            'zona_inicial': zona_inicial,
             # Racks y unidades 1 a 1 comparten API y ficha; el escáner los separa por `clase`.
-            'racks_data': list(racks_qs.values('id_qr', 'tienda__nombre', 'ubicacion', 'clase')),
-            'plantas_data': list(plantas_qs.values('id_qr', 'tienda__nombre', 'ubicacion')),
+            'racks_data': list(Rack.objects.filter(activo=True).order_by(*orden)
+                               .values('id_qr', 'tienda_id', 'ubicacion', 'clase')),
+            'plantas_data': list(PlantaElectrica.objects.filter(activo=True).order_by(*orden)
+                                 .values('id_qr', 'tienda_id', 'ubicacion')),
         })
  
  

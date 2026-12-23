@@ -1,11 +1,13 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import PlantaElectrica, Rack, RegistroPlanta, Tienda
+from inventory.models import AireAcondicionado, PlantaElectrica, Rack, RegistroPlanta, Tienda, Zona
 from users.models import Rol
 from operations.forms import ParametrosEntradaForm, ParametrosSalidaForm
 from operations.models import RegistroActividad, TipoActividad
@@ -14,13 +16,27 @@ from operations.views import _corriente_por_fase
 
 class ScannerViewTest(TestCase):
     def setUp(self):
-        tienda_a = Tienda.objects.create(nombre='Tienda A', codigo='A')
+        self.tienda_a = Tienda.objects.create(nombre='Tienda A', codigo='A')
         Tienda.objects.create(nombre='Tienda B', codigo='B')
-        self.rack = Rack.objects.create(id_qr='RACK-001', tienda=tienda_a, activo=True)
-        self.planta = PlantaElectrica.objects.create(id_qr='PLANTA-001', tienda=tienda_a, activo=True)
+        self.rack = Rack.objects.create(id_qr='RACK-001', tienda=self.tienda_a, activo=True)
+        self.planta = PlantaElectrica.objects.create(id_qr='PLANTA-001', tienda=self.tienda_a, activo=True)
         self.tecnico = get_user_model().objects.create_user(
             username='tecnico1', password='testpass123', rol=Rol.TECNICO
         )
+
+    def ver(self):
+        self.client.force_login(self.tecnico)
+        resp = self.client.get(reverse('operations:scanner'))
+        self.assertEqual(resp.status_code, 200)
+        return resp
+
+    def tiendas(self):
+        return {t['codigo']: t for t in self.ver().context['tiendas_data']}
+
+    def aire(self, tienda, qr, activo=True):
+        # bulk_create evita exigir zona con aires: el escáner cuenta aunque esté desactivada.
+        AireAcondicionado.objects.bulk_create([AireAcondicionado(
+            id_qr=qr, tienda=tienda, tipo='mini_split', ubicacion='Cajas', activo=activo)])
 
     def test_scanner_requiere_login(self):
         resp = self.client.get(reverse('operations:scanner'))
@@ -34,33 +50,83 @@ class ScannerViewTest(TestCase):
         resp = self.client.get(reverse('operations:scanner'))
         self.assertRedirects(resp, reverse('analytics:dashboard'))
 
-    def test_scanner_contexto_incluye_tiendas_y_datos_json(self):
-        self.client.login(username='tecnico1', password='testpass123')
-        resp = self.client.get(reverse('operations:scanner'))
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn('tiendas', resp.context)
-        self.assertIn('racks_data', resp.context)
-        self.assertIn('plantas_data', resp.context)
+    def test_scanner_contexto_incluye_datos_de_equipos(self):
+        resp = self.ver()
         self.assertEqual(
             resp.context['racks_data'],
-            [{'id_qr': 'RACK-001', 'tienda__nombre': 'Tienda A', 'ubicacion': '', 'clase': 'rack'}],
+            [{'id_qr': 'RACK-001', 'tienda_id': self.tienda_a.pk, 'ubicacion': '', 'clase': 'rack'}],
         )
         self.assertEqual(
             resp.context['plantas_data'],
-            [{'id_qr': 'PLANTA-001', 'tienda__nombre': 'Tienda A', 'ubicacion': ''}],
+            [{'id_qr': 'PLANTA-001', 'tienda_id': self.tienda_a.pk, 'ubicacion': ''}],
         )
 
     def test_scanner_html_incluye_dropdowns_y_datos_json(self):
-        self.client.login(username='tecnico1', password='testpass123')
-        resp = self.client.get(reverse('operations:scanner'))
-        html = resp.content.decode()
-        self.assertIn('id="select_tienda"', html)
-        self.assertIn('id="select_equipo"', html)
-        self.assertIn('id="sin_equipos"', html)
-        self.assertIn('id="racks-data"', html)
-        self.assertIn('id="plantas-data"', html)
+        html = self.ver().content.decode()
+        for ident in ('select_zona', 'select_tienda', 'select_equipo', 'sin_equipos', 'info_aires', 'aires_vacio',
+                      'zonas-data', 'tiendas-data', 'zona-inicial', 'racks-data', 'plantas-data'):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertNotIn('select_tienda_aires', html)
         self.assertIn('"RACK-001"', html)
         self.assertIn('Tienda B', html)
+
+    def test_zona_de_cada_punto_de_venta_y_zonas_data(self):
+        norte = Zona.objects.create(nombre='Norte', aires_activo=True)
+        cedi = Zona.objects.create(nombre='Cedi')
+        Zona.objects.create(nombre='Vacía')
+        self.tienda_a.zona = norte
+        self.tienda_a.save()
+        Tienda.objects.create(nombre='Tienda C', codigo='C', zona=norte)
+        Tienda.objects.create(nombre='Tienda D', codigo='D', zona=cedi)
+        tiendas = self.tiendas()
+        self.assertEqual((tiendas['A']['zona_id'], tiendas['B']['zona_id']), (norte.pk, None))
+        self.assertEqual(self.ver().context['zonas_data'], [
+            {'id': cedi.pk, 'nombre': 'Cedi', 'aires_activo': False},
+            {'id': norte.pk, 'nombre': 'Norte', 'aires_activo': True},
+        ])
+
+    def test_zona_inicial_segun_zonas_asignadas(self):
+        norte, sur, vacia = (Zona.objects.create(nombre=n) for n in ('Norte', 'Sur', 'Vacía'))
+        self.tienda_a.zona = norte
+        self.tienda_a.save()
+        Tienda.objects.filter(codigo='B').update(zona=sur)
+        self.assertIsNone(self.ver().context['zona_inicial'])
+        self.tecnico.zonas.set([norte])
+        resp = self.ver()
+        self.assertEqual(resp.context['zona_inicial'], norte.pk)
+        # La zona solo orienta: siguen llegando los puntos de venta de otras zonas.
+        self.assertEqual({t['codigo'] for t in resp.context['tiendas_data']}, {'A', 'B'})
+        self.tecnico.zonas.set([norte, sur])
+        self.assertIsNone(self.ver().context['zona_inicial'])
+        self.tecnico.zonas.set([vacia])
+        self.assertIsNone(self.ver().context['zona_inicial'])
+
+    def test_conteo_de_aires_activos(self):
+        for qr, activo in (('A-1', True), ('A-2', True), ('A-3', True), ('A-4', False)):
+            self.aire(self.tienda_a, qr, activo)
+        Rack.objects.create(id_qr='RACK-002', tienda=self.tienda_a)
+        tiendas = self.tiendas()
+        self.assertEqual((tiendas['A']['aires'], tiendas['B']['aires']), (3, 0))
+        self.assertEqual(len(self.ver().context['tiendas_data']), 2)
+
+    def test_tiendas_homonimas_conservan_sus_equipos(self):
+        otra = Tienda.objects.create(nombre='Tienda A', codigo='A2')
+        Rack.objects.create(id_qr='RACK-002', tienda=otra)
+        self.assertEqual({e['id_qr']: e['tienda_id'] for e in self.ver().context['racks_data']},
+                         {'RACK-001': self.tienda_a.pk, 'RACK-002': otra.pk})
+
+    def test_consultas_no_crecen_con_los_datos(self):
+        self.client.force_login(self.tecnico)
+        with CaptureQueriesContext(connection) as antes:
+            self.client.get(reverse('operations:scanner'))
+        for i in range(4):
+            zona = Zona.objects.create(nombre=f'Zona {i}')
+            tienda = Tienda.objects.create(nombre=f'T{i}', codigo=f'T{i}', zona=zona)
+            Rack.objects.create(id_qr=f'R-{i}', tienda=tienda)
+            self.aire(tienda, f'AI-{i}')
+        with CaptureQueriesContext(connection) as despues:
+            self.client.get(reverse('operations:scanner'))
+        self.assertEqual(len(despues), len(antes))
 
 
 class CorrienteCompresorFormsTest(TestCase):

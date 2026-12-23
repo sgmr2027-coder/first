@@ -60,28 +60,25 @@
           </div>
         </div>
 
-        <div class="mb-4 d-none" id="campo_tienda_aires">
-          <label class="form-label" for="select_tienda_aires">Tienda</label>
-          <select class="form-select form-select-lg" id="select_tienda_aires">
-            <option value="">— Seleccionar tienda —</option>
-            {% for tienda in tiendas_aires %}<option value="{{ tienda.pk }}">{{ tienda.nombre }}</option>{% endfor %}
+        <div class="mb-4">
+          <label class="form-label" for="select_zona">Zona</label>
+          <select class="form-select form-select-lg" id="select_zona" autocomplete="off">
+            <option value="">Todas las zonas</option>
           </select>
-          {% if not tiendas_aires %}<div class="text-muted small mt-2">No hay tiendas con aires en zonas activas.</div>{% endif %}
         </div>
 
-        <div class="mb-4" id="campo_tienda">
-          <label class="form-label" for="select_tienda">Tienda</label>
-          <select class="form-select form-select-lg" id="select_tienda">
-            <option value="">— Seleccionar tienda —</option>
-            {% for tienda in tiendas %}
-              <option value="{{ tienda.nombre }}">{{ tienda.nombre }}</option>
-            {% endfor %}
+        <div class="mb-4">
+          <label class="form-label" for="select_tienda">Punto de venta</label>
+          <select class="form-select form-select-lg" id="select_tienda" autocomplete="off">
+            <option value="">— Seleccionar —</option>
           </select>
+          <div id="info_aires" class="text-muted small text-break mt-2" aria-live="polite"></div>
+          <div id="aires_vacio" class="alert alert-secondary border-0 small text-break mt-2 mb-0 d-none" aria-live="polite"></div>
         </div>
 
         <div class="mb-4" id="campo_equipo">
           <label class="form-label" for="select_equipo">Equipo</label>
-          <select class="form-select form-select-lg" id="select_equipo" disabled>
+          <select class="form-select form-select-lg" id="select_equipo" autocomplete="off" disabled>
             <option value="">— Seleccionar —</option>
           </select>
           <div id="sin_equipos" class="d-none text-center text-muted small mt-2">
@@ -99,6 +96,9 @@
   </div>
 </div>
 
+{{ zonas_data|json_script:"zonas-data" }}
+{{ tiendas_data|json_script:"tiendas-data" }}
+{{ zona_inicial|json_script:"zona-inicial" }}
 {{ racks_data|json_script:"racks-data" }}
 {{ plantas_data|json_script:"plantas-data" }}
 {% endblock %}
@@ -114,57 +114,135 @@
     "ficha_aires": "{% url 'operations:ficha_aires' tienda_id=999999 %}"
   };
 
-  const racksData   = JSON.parse(document.getElementById('racks-data').textContent);
-  const plantasData = JSON.parse(document.getElementById('plantas-data').textContent);
+  function leerDatos(id) { return JSON.parse(document.getElementById(id).textContent); }
 
-  const btnRack      = document.getElementById('btn_rack');
-  const btnUnidad    = document.getElementById('btn_unidad');
-  const btnPlanta    = document.getElementById('btn_planta');
+  const zonasData   = leerDatos('zonas-data');
+  const tiendasData = leerDatos('tiendas-data');
+  const zonaInicial = leerDatos('zona-inicial');
+  const racksData   = leerDatos('racks-data');
+  const plantasData = leerDatos('plantas-data');
+
+  const botonesTipo  = document.querySelectorAll('input[name="tipo_equipo"]');
+  const selectZona   = document.getElementById('select_zona');
   const selectTienda = document.getElementById('select_tienda');
   const selectEquipo = document.getElementById('select_equipo');
+  const campoEquipo  = document.getElementById('campo_equipo');
   const sinEquipos   = document.getElementById('sin_equipos');
+  const infoAires    = document.getElementById('info_aires');
+  const airesVacio   = document.getElementById('aires_vacio');
   const btnContinuar = document.getElementById('btn_continuar');
   const resultado    = document.getElementById('resultado');
 
-  let tipo = 'rack';  // 'rack' | 'unidad' | 'planta'
+  let tipo = 'rack';  // 'rack' | 'unidad' | 'planta' | 'aires'
   const ETIQUETAS = { rack: 'Rack', unidad: 'Unidad 1 a 1', planta: 'Planta' };
   let procesando = false;
 
-  function poblarEquipos() {
-    const tienda = selectTienda.value;
-    const fuente = tipo === 'planta' ? plantasData : racksData.filter(function (e) { return e.clase === tipo; });
-    const filtrados = tienda ? fuente.filter(function (e) { return e.tienda__nombre === tienda; }) : [];
+  const zonasPorId = new Map(zonasData.map(function (z) { return [z.id, z]; }));
+  const vecesNombre = new Map();
+  tiendasData.forEach(function (t) { vecesNombre.set(t.nombre, (vecesNombre.get(t.nombre) || 0) + 1); });
 
-    selectEquipo.innerHTML = '<option value="">— Seleccionar —</option>';
-    filtrados.forEach(function (e) {
-      const opt = document.createElement('option');
-      opt.value = e.id_qr;
-      opt.textContent = (e.ubicacion ? e.ubicacion + ' — ' : '') + e.id_qr;
-      selectEquipo.appendChild(opt);
-    });
-
-    selectEquipo.disabled = !tienda;
-    sinEquipos.classList.toggle('d-none', filtrados.length > 0);
-    resultado.innerHTML = '';
+  function agregarOpcion(select, valor, texto) {
+    const opt = document.createElement('option');
+    opt.value = valor;
+    opt.textContent = texto;
+    select.appendChild(opt);
   }
 
-  const btnAires = document.getElementById('btn_aires');
-  const selectTiendaAires = document.getElementById('select_tienda_aires');
+  // Reemplaza las opciones (menos la vacía) y conserva la elegida si sigue en la lista.
+  function llenar(select, opciones) {
+    const previo = select.value;
+    select.length = 1;
+    opciones.forEach(function (o) { agregarOpcion(select, o[0], o[1]); });
+    select.value = opciones.some(function (o) { return String(o[0]) === previo; }) ? previo : '';
+  }
 
-  // En aires no se elige equipo: solo la tienda.
-  function mostrarCampos() {
+  function mostrarAlerta(clase, icono, texto) {
+    const alerta = document.createElement('div');
+    alerta.className = 'alert ' + clase + ' small text-center';
+    const i = document.createElement('i');
+    i.className = 'bi ' + icono + ' me-2';
+    alerta.append(i, texto);
+    resultado.replaceChildren(alerta);
+  }
+
+  function enZona(tienda) {
+    const zona = selectZona.value;
+    if (!zona) return true;
+    if (zona === 'sin') return tienda.zona_id === null;
+    return tienda.zona_id === Number(zona);
+  }
+
+  function tieneAiresDisponibles(tienda) {
+    const zona = zonasPorId.get(tienda.zona_id);
+    return tienda.aires > 0 && Boolean(zona && zona.aires_activo);
+  }
+
+  function motivoSinAires() {
+    if (selectZona.value === 'sin') {
+      return 'Estos puntos de venta no tienen zona asignada. Para revisar sus aires, el coordinador transversal o el jefe debe asignarles una zona con el preventivo de aires activado.';
+    }
+    const zona = zonasPorId.get(Number(selectZona.value));
+    if (zona) {
+      return zona.aires_activo
+        ? 'Ningún punto de venta de la zona ' + zona.nombre + ' tiene aires acondicionados activos registrados. Pídele a tu coordinador que los registre.'
+        : 'La zona ' + zona.nombre + ' no tiene activado el preventivo de aires acondicionados. Pídele al coordinador transversal o al jefe que lo active.';
+    }
+    return zonasData.some(function (z) { return z.aires_activo; })
+      ? 'Todavía no hay aires acondicionados activos registrados en las zonas con preventivo de aires. Pídele a tu coordinador que los registre.'
+      : 'Ninguna zona tiene activado el preventivo de aires acondicionados. Pídele al coordinador transversal o al jefe que lo active.';
+  }
+
+  function actualizarTiendas() {
     const esAires = tipo === 'aires';
-    document.getElementById('campo_tienda_aires').classList.toggle('d-none', !esAires);
-    document.getElementById('campo_tienda').classList.toggle('d-none', esAires);
-    document.getElementById('campo_equipo').classList.toggle('d-none', esAires);
+    const visibles = tiendasData.filter(function (t) {
+      return enZona(t) && (!esAires || tieneAiresDisponibles(t));
+    });
+    llenar(selectTienda, visibles.map(function (t) {
+      const repetido = vecesNombre.get(t.nombre) > 1 && t.codigo;
+      return [t.id, repetido ? t.nombre + ' (' + t.codigo + ')' : t.nombre];
+    }));
+    const vacio = esAires && !visibles.length;
+    selectTienda.disabled = vacio;
+    airesVacio.textContent = vacio ? motivoSinAires() : '';
+    airesVacio.classList.toggle('d-none', !vacio);
+    actualizarEquipos();
   }
 
-  [btnRack, btnUnidad, btnPlanta, btnAires].forEach(function (boton) {
-    boton.addEventListener('change', function () { tipo = boton.value; mostrarCampos(); poblarEquipos(); });
-  });
-  selectTienda.addEventListener('change', poblarEquipos);
+  function actualizarEquipos() {
+    const tiendaId = Number(selectTienda.value);  // 0 si no hay punto de venta elegido
+    const esAires = tipo === 'aires';
+    const fuente = tipo === 'planta' ? plantasData : racksData.filter(function (e) { return e.clase === tipo; });
+    const filtrados = fuente.filter(function (e) { return e.tienda_id === tiendaId; });
+    llenar(selectEquipo, filtrados.map(function (e) {
+      return [e.id_qr, (e.ubicacion ? e.ubicacion + ' — ' : '') + e.id_qr];
+    }));
+    selectEquipo.disabled = !tiendaId;
+    campoEquipo.classList.toggle('d-none', esAires);
+    sinEquipos.classList.toggle('d-none', esAires || !tiendaId || filtrados.length > 0);
 
-  poblarEquipos();
+    let info = '';
+    if (esAires && tiendaId) {
+      const n = tiendasData.find(function (t) { return t.id === tiendaId; }).aires;
+      info = n === 1
+        ? 'Tiene 1 aire acondicionado. Se revisa en una sola visita.'
+        : 'Tiene ' + n + ' aires acondicionados. Se revisan todos en la misma visita.';
+    }
+    infoAires.textContent = info;
+    resultado.replaceChildren();
+  }
+
+  zonasData.forEach(function (z) { agregarOpcion(selectZona, z.id, z.nombre); });
+  if (tiendasData.some(function (t) { return t.zona_id === null; })) agregarOpcion(selectZona, 'sin', 'Sin zona');
+  selectZona.value = zonaInicial === null ? '' : String(zonaInicial);
+
+  botonesTipo.forEach(function (boton) {
+    boton.addEventListener('change', function () { tipo = boton.value; actualizarTiendas(); });
+  });
+  selectZona.addEventListener('change', actualizarTiendas);
+  selectTienda.addEventListener('change', actualizarEquipos);
+  selectEquipo.addEventListener('change', function () { resultado.replaceChildren(); });
+
+  actualizarTiendas();
 
   function buscarEquipo(idQr) {
     if (!idQr || procesando) return;
@@ -174,7 +252,7 @@
     // Las unidades 1 a 1 usan la misma API y ficha que los racks.
     const esRack = tipo !== 'planta';
     const etiqueta = ETIQUETAS[tipo];
-    resultado.innerHTML = '<div class="alert alert-light border small text-center text-muted"><i class="bi bi-search me-2"></i>Verificando ' + etiqueta + '...</div>';
+    mostrarAlerta('alert-light border text-muted', 'bi-search', 'Verificando ' + etiqueta + '...');
 
     const apiUrl = (esRack ? URLS.api_rack : URLS.api_planta).replace('__ID__', encodeURIComponent(idQr));
 
@@ -188,7 +266,7 @@
       })
       .then(data => {
         if (data.ok) {
-          resultado.innerHTML = '<div class="alert alert-success border-0 small text-center"><i class="bi bi-check-circle-fill me-2"></i>Equipo verificado. Accediendo...</div>';
+          mostrarAlerta('alert-success border-0', 'bi-check-circle-fill', 'Equipo verificado. Accediendo...');
           const url = esRack
             ? URLS.ficha_rack.replace('999999', data.id)
             : URLS.ficha_planta.replace('999999', data.id);
@@ -198,24 +276,26 @@
         }
       })
       .catch(err => {
-        resultado.innerHTML = '<div class="alert alert-danger border-0 small text-center"><i class="bi bi-exclamation-triangle-fill me-2"></i>' + err.message + '</div>';
+        mostrarAlerta('alert-danger border-0', 'bi-exclamation-triangle-fill', err.message);
         procesando = false;
         btnContinuar.disabled = false;
       });
   }
 
   btnContinuar.addEventListener('click', function () {
+    if (!selectTienda.value) {
+      mostrarAlerta('alert-secondary border-0', 'bi-info-circle', 'Selecciona un punto de venta para continuar.');
+      return;
+    }
     if (tipo === 'aires') {
-      if (selectTiendaAires.value) window.location.href = URLS.ficha_aires.replace('999999', selectTiendaAires.value);
-      else resultado.innerHTML = '<div class="alert alert-secondary border-0 small text-center">Seleccione una tienda para continuar.</div>';
+      window.location.href = URLS.ficha_aires.replace('999999', selectTienda.value);
       return;
     }
-    const idQr = selectEquipo.value;
-    if (!idQr) {
-      resultado.innerHTML = '<div class="alert alert-secondary border-0 small text-center"><i class="bi bi-info-circle me-2"></i>Seleccione un equipo del listado para continuar.</div>';
+    if (!selectEquipo.value) {
+      mostrarAlerta('alert-secondary border-0', 'bi-info-circle', 'Selecciona un equipo del listado para continuar.');
       return;
     }
-    buscarEquipo(idQr);
+    buscarEquipo(selectEquipo.value);
   });
 })();
 </script>
