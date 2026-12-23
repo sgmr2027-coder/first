@@ -8,6 +8,7 @@ from django.utils import timezone
 from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda
 from operations.models import RegistroActividad, TipoActividad
 from users.models import Rol
+from operations.pruebas import cargar_fotos
 
 from . import services
 from .models import (
@@ -202,6 +203,7 @@ class VinculacionCampoTest(Base):
         registro = RegistroActividad.objects.get()
         self.assertEqual(orden.registro_rack, registro)
 
+        cargar_fotos(registro)
         self.client.post(reverse('operations:checkout', args=[registro.pk]), {'observaciones': 'ok'})
         orden.refresh_from_db()
         self.assertEqual(orden.estado, EstadoOrden.COMPLETADA)
@@ -219,6 +221,7 @@ class VinculacionCampoTest(Base):
         self.client.post(url)  # doble clic
         self.assertEqual(RegistroPlanta.objects.count(), 1)
         registro = RegistroPlanta.objects.get()
+        cargar_fotos(registro)
         self.client.post(reverse('operations:revision_planta', args=[registro.pk]), {'observaciones': 'ok'})
         orden = OrdenPreventiva.objects.get(planta=self.planta)
         self.assertEqual(orden.estado, EstadoOrden.COMPLETADA)

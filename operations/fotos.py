@@ -11,8 +11,9 @@ from servicios.models import OrdenServicio
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, VisitaAires
 
 MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2, MomentoFoto.CERTIFICADO: 2}
-# En las órdenes de servicio estas fotos son obligatorias para finalizar (en lo demás, todas opcionales).
-OBLIGATORIAS_SERVICIO = (MomentoFoto.ANTES, MomentoFoto.DESPUES, MomentoFoto.ORDEN)
+# Obligatorias para cerrar cualquier informe (el certificado de disposición es opcional).
+OBLIGATORIAS = (MomentoFoto.ANTES, MomentoFoto.DESPUES, MomentoFoto.ORDEN)
+FALTAN_FOTOS = 'Falta al menos una foto en: {}.'
 
 PESO_MAXIMO = 12 * 1024 * 1024
 PIXELES_MAXIMOS = 50_000_000
@@ -119,10 +120,22 @@ def secciones(registro, *momentos):
         por_momento.setdefault(foto.momento, []).append(foto)
     return [
         {'valor': m.value, 'etiqueta': m.label, 'maximo': MAXIMOS[m], 'fotos': por_momento.get(m.value, []),
-         'obligatoria': isinstance(registro, OrdenServicio) and m in OBLIGATORIAS_SERVICIO}
+         'obligatoria': m in OBLIGATORIAS}
         for m in momentos_de(registro)
         if not momentos or m in momentos
     ]
+
+
+def faltantes(registro):
+    """Etiquetas de las secciones obligatorias que aún no tienen fotos, en orden."""
+    cargadas = set(registro.fotos.values_list('momento', flat=True))
+    return [m.label for m in OBLIGATORIAS if m not in cargadas]
+
+
+def aviso_faltantes(registro):
+    """El mensaje para mostrar si no se puede cerrar por fotos; vacío si están todas."""
+    faltan = faltantes(registro)
+    return FALTAN_FOTOS.format(', '.join(faltan)) if faltan else ''
 
 
 def _medidas_cm(ancho, alto, caja_ancho, caja_alto):

@@ -20,6 +20,7 @@ from inventory.models import (
 )
 from operations import fotos, services as campo
 from operations.models import FotoIntervencion, RevisionAire, VisitaAires
+from operations.pruebas import cargar_fotos
 from operations.test_fotos import imagen
 from planning import services
 from planning.forms import OrdenPuntualForm, ProgramacionMasivaForm
@@ -81,7 +82,10 @@ class Base(TestCase):
             datos.update({f'a{r.pk}-{k}': v for k, v in valores.items()})
         return datos
 
-    def enviar(self, visita, accion='finalizar', tecnico=None, extra=None, **por_revision):
+    def enviar(self, visita, accion='finalizar', tecnico=None, extra=None, con_fotos=True, **por_revision):
+        visita.refresh_from_db()
+        if con_fotos and accion == 'finalizar' and not visita.cerrado:
+            cargar_fotos(visita)
         self.client.force_login(tecnico or self.tec)
         return self.client.post(reverse('operations:visita_aires', args=[visita.pk]),
                                 {**self.datos(visita, **por_revision), 'accion': accion, **(extra or {})})

@@ -1,7 +1,8 @@
-<div class="fotos" data-url="{% url 'operations:subir_foto' tipo registro.pk %}" data-csrf="{{ csrf_token }}">
-  <p class="fotos-nota">{{ nota_fotos|default:"Opcional. Toma la foto o elígela de la galería." }}</p>
+<div class="fotos" data-url="{% url 'operations:subir_foto' tipo registro.pk %}" data-csrf="{{ csrf_token }}"{% if request.method == 'POST' %} data-procesado{% endif %}>
+  <p class="fotos-nota">{{ nota_fotos|default:"Las marcadas con * son obligatorias para cerrar. Toma la foto o elígela de la galería." }}</p>
+  {% if aviso_fotos %}<div class="alert alert-danger fotos-faltan" role="alert">{{ aviso_fotos }}</div>{% endif %}
   {% for seccion in secciones %}
-  <div class="fotos-seccion" data-momento="{{ seccion.valor }}" data-maximo="{{ seccion.maximo }}">
+  <div class="fotos-seccion" data-momento="{{ seccion.valor }}" data-maximo="{{ seccion.maximo }}"{% if seccion.obligatoria %} data-obligatoria{% endif %}>
     <div class="fotos-titulo">
       <h3>{{ seccion.etiqueta }}{% if seccion.obligatoria %} <span class="text-danger">*</span>{% endif %}</h3>
       <span class="fotos-contador">{{ seccion.fotos|length }} de {{ seccion.maximo }}</span>
@@ -15,10 +16,16 @@
       {% endfor %}
     </ul>
     <p class="fotos-mensaje" role="alert" hidden></p>
-    <button type="button" class="btn btn-outline-primary fotos-agregar"{% if seccion.fotos|length >= seccion.maximo %} hidden{% endif %}>
-      <i class="bi bi-camera" aria-hidden="true"></i> Agregar foto
-    </button>
-    <input type="file" accept="image/*" multiple hidden>
+    <div class="fotos-botones"{% if seccion.fotos|length >= seccion.maximo %} hidden{% endif %}>
+      <button type="button" class="btn btn-outline-primary fotos-camara" aria-label="Tomar foto: {{ seccion.etiqueta }}">
+        <i class="bi bi-camera" aria-hidden="true"></i> Tomar foto
+      </button>
+      <button type="button" class="btn btn-outline-primary fotos-galeria" aria-label="Galería: {{ seccion.etiqueta }}">
+        <i class="bi bi-images" aria-hidden="true"></i> Galería
+      </button>
+    </div>
+    <input type="file" class="visually-hidden entrada-camara" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+    <input type="file" class="visually-hidden entrada-galeria" accept="image/*" multiple tabindex="-1" aria-hidden="true">
   </div>
   {% endfor %}
   <p class="fotos-aviso" role="alert" hidden></p>

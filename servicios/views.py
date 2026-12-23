@@ -28,8 +28,6 @@ from .forms import EmpresaForm, MarcarHechoForm, ProgramarForm, ReasignarForm, e
 from .informe import Bloque, filas_pdf, general_de, guardar_general, items_de
 from .models import EmpresaContratista, OrdenServicio, PlanServicio, TipoServicio
 
-FALTAN_FOTOS = 'Falta al menos una foto en: {}.'
-
 
 class GestionMixin(RolRequiredMixin):
     roles_permitidos = ROLES_GESTION
@@ -366,7 +364,7 @@ class IniciarView(EjecutorMixin, View):
 class InformeView(EjecutorMixin, View):
     """Una sola página para toda la visita: un bloque por equipo, fotos y cierre."""
 
-    def _render(self, request, orden, bloques, general, faltan=()):
+    def _render(self, request, orden, bloques, general, faltan=''):
         return render(request, 'servicios/informe.html', {
             'orden': orden,
             'bloques': bloques,
@@ -385,7 +383,7 @@ class InformeView(EjecutorMixin, View):
 
     def post(self, request, orden_id):
         finalizar = request.POST.get('accion') == 'finalizar'
-        faltan = []
+        faltan = ''
         with transaction.atomic():
             # La fila queda bloqueada: un doble envío no la cierra dos veces.
             orden = get_object_or_404(
@@ -409,8 +407,7 @@ class InformeView(EjecutorMixin, View):
                 if not orden.ejecutado_por:
                     general.add_error('ejecutado_por', 'Escribe quién ejecutó el trabajo.')
                     valido = False
-                cargadas = set(orden.fotos.values_list('momento', flat=True))
-                faltan = [m.label for m in fotos.OBLIGATORIAS_SERVICIO if m not in cargadas]
+                faltan = fotos.aviso_faltantes(orden)
                 valido = valido and not faltan
             cerrada = finalizar and valido
             if cerrada:
@@ -426,8 +423,7 @@ class InformeView(EjecutorMixin, View):
         if valido and not finalizar:
             messages.success(request, 'Avance guardado. El trabajo sigue en ejecución.')
             return redirect('servicios:informe', orden_id=orden.pk)
-        return self._render(request, orden, bloques, general,
-                            FALTAN_FOTOS.format(', '.join(faltan)) if faltan else '')
+        return self._render(request, orden, bloques, general, faltan)
 
 
 class PDFView(VerOrdenMixin, View):

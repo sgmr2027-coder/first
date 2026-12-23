@@ -21,6 +21,7 @@ from planning.models import (
     TipoEvento, tipo_de,
 )
 from users.models import Rol
+from operations.pruebas import cargar_fotos
 
 
 class Base(TestCase):
@@ -346,6 +347,7 @@ class CampoUnidadTest(Base):
         self.assertNotContains(resp, 'Manifolds')
         self.assertNotContains(resp, 'del rack')
 
+        cargar_fotos(registro)
         resp = self.client.post(url, {'corriente1_compresor_1': '14.2', f'presion_succion_{temperatura}': '33',
                                       'presion_descarga': '250', 'condensador_limpio': 'limpio'})
         self.assertContains(resp, 'Unidad 1 a 1:')

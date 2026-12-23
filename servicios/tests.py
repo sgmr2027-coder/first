@@ -725,6 +725,12 @@ class ContratistaExternoTest(Base):
         self.marcar(self.transversal)
         self.assertEqual(self.recargar().estado, EstadoOrden.COMPLETADA)
 
+    def test_soporte_con_camara_o_galeria(self):
+        self.client.force_login(self.jefe)
+        html = self.client.get(self.url).content.decode()
+        self.assertRegex(html, r'id="soporte-camara" name="soporte" accept="image/\*" capture="environment">')
+        self.assertRegex(html, r'id="soporte" name="soporte" accept="image/\*" multiple>')
+
     def test_sin_checklist_ni_fotos_queda_la_constancia(self):
         ayer = self.hoy() - timedelta(days=1)
         self.marcar(fecha_realizada=ayer.isoformat(), numero_reporte='R-778', nota='Sin novedades')

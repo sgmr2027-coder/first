@@ -188,12 +188,13 @@ def _render_checkin(request, registro, form):
     })
 
 
-def _render_checkout(request, registro, form_salida, form_cierre):
+def _render_checkout(request, registro, form_salida, form_cierre, aviso_fotos=''):
     return render(request, 'operations/checkout.html', {
         'registro': registro,
         'form_salida': form_salida,
         'form_cierre': form_cierre,
         'secciones': fotos.secciones(registro),
+        'aviso_fotos': aviso_fotos,
     })
 
 
@@ -240,6 +241,10 @@ class CheckOutView(TecnicoRequiredMixin, View):
         if form_salida.is_valid() and form_cierre.is_valid():
             registro.datos_salida = form_salida.to_json()
             registro.observaciones = form_cierre.cleaned_data.get('observaciones', '')
+            aviso = fotos.aviso_faltantes(registro)
+            if aviso:  # lo escrito se guarda; el registro sigue abierto
+                registro.save(update_fields=['datos_salida', 'observaciones'])
+                return _render_checkout(request, registro, form_salida, form_cierre, aviso)
             registro.hora_fin = timezone.now()
             registro.marcar_cerrado()
             programacion.vincular_cierre_rack(registro)
@@ -354,14 +359,27 @@ class IniciarRevisionPlantaView(TecnicoRequiredMixin, View):
         return redirect('operations:revision_planta', registro_id=registro.pk)
  
  
+# Todo lo que el técnico llena en la revisión de planta.
+CAMPOS_REVISION = [f.name for f in RegistroPlanta._meta.fields
+                   if f.name not in ('id', 'planta', 'tecnico', 'fecha', 'hora_inicio', 'hora_fin', 'cerrado')]
+
+
+def _render_revision(request, registro, aviso_fotos=''):
+    valores = {campo: getattr(registro, campo) for campo in CAMPOS_REVISION}
+    return render(request, 'operations/revision_planta.html', {
+        'registro': registro,
+        # json_script deja los decimales con punto y las fechas en ISO, como los piden los campos.
+        'valores': {campo: valor for campo, valor in valores.items() if valor not in (None, '')},
+        'secciones': fotos.secciones(registro),
+        'aviso_fotos': aviso_fotos,
+    })
+
+
 class RevisionPlantaView(TecnicoRequiredMixin, View):
     """Formulario completo de revisión mensual de planta eléctrica."""
     def get(self, request, registro_id):
         registro = get_object_or_404(RegistroPlanta, pk=registro_id, tecnico=request.user, cerrado=False)
-        return render(request, 'operations/revision_planta.html', {
-            'registro': registro,
-            'secciones': fotos.secciones(registro),
-        })
+        return _render_revision(request, registro)
  
     def post(self, request, registro_id):
         registro = get_object_or_404(RegistroPlanta, pk=registro_id, tecnico=request.user, cerrado=False)
@@ -426,6 +444,11 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
  
         # Cierre
         registro.observaciones = request.POST.get('observaciones', '').strip()
+        aviso = fotos.aviso_faltantes(registro)
+        if aviso:  # lo escrito se guarda; el registro sigue abierto
+            registro.save(update_fields=CAMPOS_REVISION)
+            registro.refresh_from_db()  # los valores tal como quedaron guardados
+            return _render_revision(request, registro, aviso)
         registro.hora_fin = timezone.now()
         registro.marcar_cerrado()
         programacion.vincular_cierre_planta(registro)
@@ -490,7 +513,7 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
     def _revisiones(self, visita):
         return list(visita.revisiones.select_related('aire').order_by('aire__ubicacion', 'aire__id_qr'))
 
-    def _render(self, request, visita, formas, observaciones):
+    def _render(self, request, visita, formas, observaciones, aviso_fotos=''):
         return render(request, 'operations/visita_aires.html', {
             'registro': visita,
             'formas': formas,
@@ -498,6 +521,7 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
             'con_resultado': sum(1 for f in formas if f.revision.revisado is not None),
             'hay_errores': any(f.is_bound and f.errors for f in formas),
             'secciones': fotos.secciones(visita),
+            'aviso_fotos': aviso_fotos,
         })
 
     def get(self, request, registro_id):
@@ -523,7 +547,11 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
                 forma.guardar()  # aun con errores: nada de lo escrito se pierde
             visita.observaciones = request.POST.get('observaciones', '').strip()
             valido = not any(f.errors for f in formas)
-            if finalizar and valido:
+            aviso = ''
+            # Si no se revisó ningún aire no hay trabajo que soportar con fotos.
+            if finalizar and any(f.revision.revisado for f in formas):
+                aviso = fotos.aviso_faltantes(visita)
+            if finalizar and valido and not aviso:
                 visita.hora_fin = timezone.now()
                 visita.cerrado = True
             visita.save(update_fields=['observaciones', 'hora_fin', 'cerrado'])
@@ -531,10 +559,10 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
                 programacion.vincular_cierre_aires(visita, revisiones)
         if visita.cerrado:
             return redirect('operations:pdf_aires', registro_id=visita.pk)
-        if valido:
+        if valido and not aviso:
             messages.success(request, 'Avance guardado. La visita sigue abierta.')
             return redirect('operations:visita_aires', registro_id=visita.pk)
-        return self._render(request, visita, formas, visita.observaciones)
+        return self._render(request, visita, formas, visita.observaciones, aviso)
 
 
 def _filas_pdf_aires(visita):

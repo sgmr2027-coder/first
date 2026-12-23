@@ -368,7 +368,10 @@ h6, .h6 { font-weight: 640; }
   cursor: pointer; }
 .foto-reintentar { min-height: 44px; padding: 0 .8rem; border: 1px solid var(--rojo); border-radius: var(--radius);
   background: var(--surface); color: var(--rojo); font-weight: 560; }
-.fotos-agregar { min-height: 44px; }
-.fotos-agregar[hidden] { display: none; }
+.fotos-botones { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.fotos-botones[hidden] { display: none; }
+.fotos-botones .btn { min-height: 44px; touch-action: manipulation; }
+.fotos-faltan { font-size: .95rem; scroll-margin-block: 6rem; }
+.fotos-seccion { scroll-margin-block: 6rem; }
 .fotos-mensaje, .fotos-aviso { color: var(--rojo); font-size: .9rem; font-weight: 560; margin: 0 0 .5rem; }
 .fotos-aviso { margin: .75rem 0 0; }

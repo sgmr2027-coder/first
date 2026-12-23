@@ -14,7 +14,7 @@
       </div>
     </div>
 
-    <form method="post" data-esperar-fotos>
+    <form method="post" id="revision-form" data-esperar-fotos data-exigir-fotos>
       {% csrf_token %}
 
       <!-- 1. BATERÍA -->
@@ -238,6 +238,17 @@
       </div>
 
     </form>
+    {{ valores|json_script:"valores-guardados" }}
+    <script>
+      (function () {
+        const valores = JSON.parse(document.getElementById('valores-guardados').textContent);
+        const campos = document.getElementById('revision-form').elements;
+        Object.keys(valores).forEach(function (nombre) {
+          const campo = campos.namedItem(nombre);
+          if (campo) campo.value = valores[nombre];
+        });
+      })();
+    </script>
   </div>
 </div>
 {% endblock %}

@@ -70,7 +70,10 @@
         <div class="col-md-4">{{ form_marcar.fecha_realizada.label_tag }}{{ form_marcar.fecha_realizada }}<div class="text-danger small">{{ form_marcar.fecha_realizada.errors }}</div></div>
         <div class="col-md-8">{{ form_marcar.numero_reporte.label_tag }}{{ form_marcar.numero_reporte }}</div>
         <div class="col-12">{{ form_marcar.nota.label_tag }}{{ form_marcar.nota }}</div>
-        <div class="col-12"><label class="form-label" for="soporte">Soporte en foto (opcional, máximo 2)</label>
+        <div class="col-12">Soporte en foto (opcional, máximo 2)</div>
+        <div class="col-sm-6"><label class="form-label small" for="soporte-camara"><i class="bi bi-camera" aria-hidden="true"></i> Tomar foto</label>
+          <input class="form-control" type="file" id="soporte-camara" name="soporte" accept="image/*" capture="environment"></div>
+        <div class="col-sm-6"><label class="form-label small" for="soporte"><i class="bi bi-images" aria-hidden="true"></i> Galería</label>
           <input class="form-control" type="file" id="soporte" name="soporte" accept="image/*" multiple></div>
         <div class="col-12 d-grid"><button class="btn btn-success">Marcar como hecho</button></div>
       </form>
