@@ -21,7 +21,7 @@ from planning.models import (
     TipoEvento, tipo_de,
 )
 from users.models import Rol
-from operations.pruebas import cargar_fotos
+from operations.pruebas import cargar_fotos, registrar_firma
 
 
 class Base(TestCase):
@@ -305,6 +305,7 @@ class CampoUnidadTest(Base):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.tecnico)
+        registrar_firma(self.tecnico)
 
     def test_escaner(self):
         und = self.unidad()

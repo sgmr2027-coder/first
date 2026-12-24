@@ -141,6 +141,13 @@ def guardar_dibujo(usuario, data_url):
                                         autorizacion=autorizacion)
 
 
+def dibujo_vigente(usuario):
+    """La firma dibujada con la que se firma hoy (activa y autorizada), o None."""
+    if not autoriza_dibujo(usuario):
+        return None
+    return FirmaDibujada.objects.filter(usuario=usuario, activa=True).defer('imagen').first()
+
+
 @transaction.atomic
 def retirar_dibujo(usuario):
     Tecnico.objects.select_for_update().filter(pk=usuario.pk).order_by('pk').first()
@@ -294,9 +301,7 @@ def firmar(registro, usuario, metodo):
         existente = firmadas.first()
         if existente:
             return existente
-        dibujo = None
-        if autoriza_dibujo(usuario):
-            dibujo = FirmaDibujada.objects.filter(usuario=usuario, activa=True).defer('imagen').first()
+        dibujo = dibujo_vigente(usuario)
         try:
             with transaction.atomic():
                 return FirmaInforme.objects.create(
@@ -313,8 +318,10 @@ def firmar(registro, usuario, metodo):
 
 
 def firmar_cierre(registro, usuario):
-    """La firma de quien ejecuta, al finalizar. Sin aceptación queda pendiente y el cierre sigue."""
-    if not ha_aceptado(usuario) or papel_de(usuario, registro) != Papel.EJECUTA:
+    """La firma de quien ejecuta, al finalizar. Sin aceptación o sin firma dibujada vigente queda
+    pendiente y el cierre sigue."""
+    if (not ha_aceptado(usuario) or dibujo_vigente(usuario) is None
+            or papel_de(usuario, registro) != Papel.EJECUTA):
         return None
     try:
         return firmar(registro, usuario, Metodo.SESION)

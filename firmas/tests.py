@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
@@ -130,7 +130,7 @@ class AceptacionTest(Base):
         cargar_fotos(registro)
         resp = self.client.post(reverse('operations:checkout', args=[registro.pk]),
                                 {'observaciones': 'Se guardó'}, **NAVEGAR)
-        self.assertEqual(resp.status_code, 200)
+        self.assertRedirects(resp, reverse('firmas:registrar'), fetch_redirect_response=False)
         registro.refresh_from_db()
         self.assertTrue(registro.cerrado)
         self.assertEqual(registro.observaciones, 'Se guardó')
@@ -424,6 +424,8 @@ class CierreTest(Base):
     def setUp(self):
         self.client.force_login(self.tecnico)
         self.aceptar(self.tecnico)
+        services.aceptar(self.tecnico, [documentos.DIBUJO])
+        services.guardar_dibujo(self.tecnico, dibujo())
 
     def assert_firmado(self, registro):
         firma = registro.firmas.get()
@@ -475,6 +477,170 @@ class CierreTest(Base):
         orden.refresh_from_db()
         self.assertEqual(orden.estado, EstadoOrden.COMPLETADA)
         self.assert_firmado(orden)
+
+
+class RegistrarAlCerrarTest(Base):
+    """Sin firma registrada el informe se cierra igual y la app lleva a registrarla."""
+
+    url = reverse_lazy('firmas:registrar')
+
+    def setUp(self):
+        self.client.force_login(self.tecnico)
+        self.aceptar(self.tecnico)
+
+    def cerrar_rack(self):
+        registro = self.reg_rack(cerrado=False)
+        cargar_fotos(registro)
+        resp = self.client.post(reverse('operations:checkout', args=[registro.pk]), {'observaciones': 'Listo'})
+        return registro, resp
+
+    def cerrar_planta(self):
+        registro = self.reg_planta(cerrado=False)
+        cargar_fotos(registro)
+        resp = self.client.post(reverse('operations:revision_planta', args=[registro.pk]), {'observaciones': 'Listo'})
+        return registro, resp
+
+    def cerrar_aires(self):
+        visita = self.reg_aires(cerrado=False)
+        cargar_fotos(visita)
+        revision = visita.revisiones.get()
+        resp = self.client.post(reverse('operations:visita_aires', args=[visita.pk]), {
+            f'a{revision.pk}-estado': 'no', f'a{revision.pk}-motivo': 'Local cerrado', 'accion': 'finalizar'})
+        return visita, resp
+
+    def cerrar_servicio(self, contratista=False):
+        orden = self.reg_servicio(completada=False, contratista=contratista)
+        servicios.iniciar(orden, self.contratista if contratista else self.tecnico)
+        cargar_fotos(orden)
+        p = f'i{orden.items.get().pk}-'
+        resp = self.client.post(reverse('servicios:informe', args=[orden.pk]), {
+            p + 'hecho': 'si', p + 'nivel': 'alto', p + 'metodo': 'manual', p + 'volumen': '12', p + 'tapa': 'bueno',
+            p + 'rejillas': 'bueno', p + 'tuberias': 'bueno', p + 'flujo': 'correcta',
+            'g-ejecutado_por': 'Persona', 'accion': 'finalizar'})
+        return orden, resp
+
+    def assert_pide_firma(self, resp, registro):
+        self.assertRedirects(resp, self.url, fetch_redirect_response=False)
+        registro.refresh_from_db()
+        self.assertTrue(services.cerrado(registro))
+        self.assertFalse(registro.firmas.exists())
+
+    def test_los_cuatro_cierres_quedan_sin_firma_y_piden_registrarla(self):
+        casos = ((self.cerrar_rack, 'rack', 'operations:pdf_rack'),
+                 (self.cerrar_planta, 'planta', 'operations:pdf_planta'),
+                 (self.cerrar_aires, 'aires', 'operations:pdf_aires'),
+                 (self.cerrar_servicio, 'servicio', 'servicios:orden'))
+        for cerrar, tipo, destino in casos:
+            with self.subTest(tipo=tipo):
+                registro, resp = cerrar()
+                self.assert_pide_firma(resp, registro)
+                self.assertEqual(self.client.session['firma_cierre'], {
+                    'informe': f'{tipo}:{registro.pk}', 'destino': reverse(destino, args=[registro.pk])})
+
+    def test_guardar_dibuja_firma_ese_informe_y_el_siguiente_va_solo(self):
+        otro = self.reg_rack()  # anterior: no se toca
+        registro, _ = self.cerrar_planta()
+        html = self.client.get(self.url).content.decode()
+        for esperado in ('Registra tu firma', 'Leer la autorización', 'name="acepto_dibujo"', 'id="lienzo"',
+                         'Firmar solo con mi nombre'):
+            self.assertIn(esperado, html)
+        resp = self.client.post(self.url, {'accion': 'guardar', 'acepto_dibujo': '1', 'dibujo': dibujo()})
+        self.assertRedirects(resp, reverse('operations:pdf_planta', args=[registro.pk]),
+                             fetch_redirect_response=False)
+        firma = FirmaInforme.objects.get()
+        self.assertEqual((firma.registro_planta, firma.metodo), (registro, 'sesion'))
+        self.assertIsNotNone(firma.dibujo)
+        self.assertFalse(otro.firmas.exists())
+        self.assertNotIn('firma_cierre', self.client.session)
+
+        siguiente, resp = self.cerrar_rack()
+        self.assertEqual(resp.status_code, 200)
+        self.assertIsNotNone(siguiente.firmas.get().dibujo)
+
+    def test_con_dibujo_vigente_solo_el_boton(self):
+        registro, _ = self.cerrar_rack()
+        services.aceptar(self.tecnico, [documentos.DIBUJO])
+        services.guardar_dibujo(self.tecnico, dibujo())
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('Firmar informe', html)
+        self.assertNotIn('id="lienzo"', html)
+        self.client.post(self.url, {'accion': 'firmar'})
+        self.assertIsNotNone(registro.firmas.get().dibujo)
+
+    def test_solo_con_mi_nombre(self):
+        registro, _ = self.cerrar_rack()
+        resp = self.client.post(self.url, {'accion': 'firmar'})
+        self.assertRedirects(resp, reverse('operations:pdf_rack', args=[registro.pk]),
+                             fetch_redirect_response=False)
+        self.assertIsNone(registro.firmas.get().dibujo)
+        self.assertFalse(services.autoriza_dibujo(self.tecnico))
+        self.assertFalse(FirmaDibujada.objects.exists())
+
+    def test_sin_casilla_o_sin_trazo_no_queda_nada(self):
+        registro, _ = self.cerrar_rack()
+        for datos, mensaje in (({'dibujo': dibujo()}, 'Marca la casilla'),
+                               ({'acepto_dibujo': '1', 'dibujo': dibujo(trazo=False)}, 'en blanco')):
+            resp = self.client.post(self.url, {'accion': 'guardar', **datos}, follow=True)
+            self.assertContains(resp, mensaje)
+            self.assertFalse(services.autoriza_dibujo(self.tecnico))
+            self.assertFalse(FirmaDibujada.objects.exists())
+            self.assertFalse(registro.firmas.exists())
+        self.assertIn('firma_cierre', self.client.session)
+
+    def test_sin_terminos_pasa_por_aceptar_y_vuelve(self):
+        Aceptacion.objects.all().delete()
+        registro, resp = self.cerrar_rack()
+        self.assert_pide_firma(resp, registro)
+        aceptar = f"{reverse('firmas:aceptar')}?next=%2Fmi-firma%2Fregistrar%2F"
+        for resp in (self.client.get(self.url), self.client.post(self.url, {'accion': 'firmar'})):
+            self.assertRedirects(resp, aceptar, fetch_redirect_response=False)
+        self.assertFalse(registro.firmas.exists())
+        resp = self.client.post(reverse('firmas:aceptar'), {
+            'acepto_datos': '1', 'acepto_condiciones': '1', 'next': str(self.url)})
+        self.assertRedirects(resp, self.url, fetch_redirect_response=False)
+        self.client.post(self.url, {'accion': 'firmar'})
+        self.assertEqual(registro.firmas.get().papel, 'ejecuta')
+
+    def test_sin_dato_en_sesion_no_firma_nada(self):
+        registro = self.reg_rack()
+        resp = self.client.post(f'{self.url}?informe=rack:{registro.pk}',
+                                {'accion': 'firmar', 'informe': f'rack:{registro.pk}'})
+        self.assertRedirects(resp, reverse('firmas:mi_firma'), fetch_redirect_response=False)
+        self.assertFalse(FirmaInforme.objects.exists())
+
+    def test_informe_ajeno_o_inexistente(self):
+        ajeno = self.reg_rack()
+        for usuario, informe in ((self.otro_tecnico, f'rack:{ajeno.pk}'), (self.jefe, f'rack:{ajeno.pk}'),
+                                 (self.tecnico, 'rack:999')):
+            with self.subTest(usuario=usuario.username, informe=informe):
+                self.client.force_login(usuario)
+                self.aceptar(usuario)
+                sesion = self.client.session
+                sesion['firma_cierre'] = {'informe': informe, 'destino': '/scanner/'}
+                sesion.save()
+                resp = self.client.post(self.url, {'accion': 'firmar'})
+                self.assertRedirects(resp, reverse('firmas:mi_firma'), fetch_redirect_response=False)
+                self.assertNotIn('firma_cierre', self.client.session)
+        self.assertFalse(FirmaInforme.objects.exists())
+
+    def test_contratista(self):
+        self.client.force_login(self.contratista)
+        self.aceptar(self.contratista)
+        orden, resp = self.cerrar_servicio(contratista=True)
+        self.assert_pide_firma(resp, orden)
+        self.assertContains(self.client.get(self.url), 'Registra tu firma')
+        resp = self.client.post(self.url, {'accion': 'guardar', 'acepto_dibujo': '1', 'dibujo': dibujo()})
+        self.assertRedirects(resp, reverse('servicios:orden', args=[orden.pk]), fetch_redirect_response=False)
+        self.assertIsNotNone(orden.firmas.get().dibujo)
+
+    def test_duracion_corta_se_avisa_al_pedir_la_firma(self):
+        _, resp = self.cerrar_rack()
+        self.assertContains(self.client.get(resp['Location']), 'La duración fue muy corta')
+
+    def test_aviso_al_finalizar(self):
+        registro = self.reg_rack(cerrado=False)
+        self.assertContains(self.client.get(reverse('operations:checkout', args=[registro.pk])),
+                            'te pediremos registrar tu firma')
 
 
 class PdfTest(Base):

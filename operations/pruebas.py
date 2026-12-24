@@ -1,10 +1,23 @@
 """Ayudas compartidas por las pruebas."""
+import base64
 import io
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from PIL import Image
+from PIL import Image, ImageDraw
+
+from firmas import documentos, services as firmas
 
 from . import fotos
+
+
+def registrar_firma(usuario):
+    """Deja al usuario con los textos aceptados y su firma dibujada: al finalizar firma solo."""
+    imagen = Image.new('RGBA', (600, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(imagen).line([(30, 150), (200, 40), (350, 160), (500, 60)], fill=(20, 20, 20, 255), width=5)
+    datos = io.BytesIO()
+    imagen.save(datos, 'PNG')
+    firmas.aceptar(usuario, (*documentos.OBLIGATORIOS, documentos.DIBUJO))
+    firmas.guardar_dibujo(usuario, 'data:image/png;base64,' + base64.b64encode(datos.getvalue()).decode('ascii'))
 
 
 def cargar_fotos(registro, momentos=fotos.OBLIGATORIAS):

@@ -1,9 +1,11 @@
 import io
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render, resolve_url
 from django.template.loader import get_template
@@ -17,8 +19,9 @@ from operations.views import link_callback
 from users.models import Rol
 
 from . import documentos, services
+from .cierre import CLAVE_CIERRE
 from .middleware import CLAVE
-from .models import Aceptacion, FirmaDibujada, Metodo
+from .models import Aceptacion, FirmaDibujada, Metodo, Papel
 from .pdf import disposicion
 
 MAX_INFORMES = 50
@@ -149,6 +152,60 @@ def mi_firma(request):
         'firma': FirmaDibujada.objects.filter(usuario=user, activa=True).defer('imagen').first(),
         'ejecuta': ejecuta,
         'pendientes': _pendientes(user) if ejecuta else [],
+    })
+
+
+def _informe_del_cierre(request):
+    """(registro, destino) anotados al finalizar, o None si no hay nada válido que firmar."""
+    datos = request.session.get(CLAVE_CIERRE)
+    if not datos:
+        return None
+    tipo, _, pk = datos['informe'].partition(':')
+    registro = services.TIPOS[tipo][0].objects.filter(pk=pk).first()
+    if (registro is None or not services.cerrado(registro)
+            or services.papel_de(request.user, registro) != Papel.EJECUTA):
+        return None
+    return registro, datos['destino']
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def registrar(request):
+    """Tras finalizar un informe sin firma registrada: registrarla y firmar ese informe."""
+    user = request.user
+    informe = _informe_del_cierre(request)
+    if informe is None:
+        request.session.pop(CLAVE_CIERRE, None)
+        return redirect('firmas:mi_firma')
+    registro, destino = informe
+    if registro.firmas.filter(papel=Papel.EJECUTA).exists():
+        request.session.pop(CLAVE_CIERRE, None)
+        return redirect(destino)
+    if not services.ha_aceptado(user):
+        return redirect(f"{reverse('firmas:aceptar')}?{urlencode({'next': reverse('firmas:registrar')})}")
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion not in ('guardar', 'firmar'):
+            return redirect('firmas:registrar')
+        try:
+            with transaction.atomic():  # con un dibujo inválido tampoco queda la autorización
+                if accion == 'guardar':
+                    if not services.autoriza_dibujo(user):
+                        if not request.POST.get('acepto_dibujo'):
+                            raise ValidationError('Marca la casilla para autorizar tu firma dibujada.')
+                        services.aceptar(user, [documentos.DIBUJO])
+                    services.guardar_dibujo(user, request.POST.get('dibujo', ''))
+                services.firmar(registro, user, Metodo.SESION)
+        except ValidationError as e:
+            messages.error(request, ' '.join(e.messages))
+            return redirect('firmas:registrar')
+        request.session.pop(CLAVE_CIERRE, None)
+        messages.success(request, 'Informe firmado.')
+        return redirect(destino)
+    return render(request, 'firmas/registrar.html', {
+        'firma': services.dibujo_vigente(user),
+        'autoriza': services.autoriza_dibujo(user),
+        'doc_dibujo': documentos.DOCUMENTOS[documentos.DIBUJO],
     })
 
 

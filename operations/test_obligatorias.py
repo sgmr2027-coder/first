@@ -12,7 +12,7 @@ from planning.models import EstadoOrden, OrdenPreventiva
 
 from . import fotos, services as campo, views
 from .models import MomentoFoto, RegistroActividad, TipoActividad, VisitaAires
-from .pruebas import cargar_fotos
+from .pruebas import cargar_fotos, registrar_firma
 from .test_aires import Base as BaseAires
 from .test_fotos import FotosBase
 
@@ -47,6 +47,7 @@ class FotosObligatoriasTest(FotosBase):
         self.rack.save(update_fields=['tipo_actividad'])
         programacion.vincular_inicio_rack(self.rack)
         programacion.vincular_inicio_planta(self.planta)
+        registrar_firma(self.tecnico)
 
     def cerrar_rack(self):
         return self.client.post(reverse('operations:checkout', args=[self.rack.pk]),

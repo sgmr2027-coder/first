@@ -41,6 +41,7 @@ from .forms import (
 )
 from planning import services as programacion
 from planning.models import EstadoOrden
+from firmas.cierre import pedir_firma
 from firmas.pdf import disposicion
 from firmas.services import cajas_pdf, firmar_cierre
  
@@ -262,6 +263,12 @@ class CheckOutView(TecnicoRequiredMixin, View):
                 firmar_cierre(registro, request.user)
             minutos = duracion_minutos(registro.hora_inicio, registro.hora_fin)
             alerta_corto = es_duracion_sospechosa(minutos)
+            pedir = pedir_firma(request, registro, reverse('operations:pdf_rack', args=[registro.pk]))
+            if pedir:
+                if alerta_corto:  # esta pantalla no se verá: el aviso viaja como mensaje
+                    messages.warning(request, f'La duración fue muy corta ({minutos} min). '
+                                              'Revisa si el registro es correcto.')
+                return pedir
             return render(request, 'operations/actividad_cerrada.html', {
                 'registro': registro,
                 'minutos': minutos,
@@ -466,8 +473,9 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
             registro.marcar_cerrado()
             programacion.vincular_cierre_planta(registro)
             firmar_cierre(registro, request.user)
- 
-        return redirect('operations:pdf_planta', registro_id=registro.pk)
+
+        destino = reverse('operations:pdf_planta', args=[registro.pk])
+        return pedir_firma(request, registro, destino) or redirect(destino)
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -552,7 +560,8 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
             visita = get_object_or_404(VisitaAires.objects.select_for_update().order_by('pk'),
                                        pk=registro_id, tecnico=request.user)
             if visita.cerrado:
-                return redirect('operations:pdf_aires', registro_id=visita.pk)
+                destino = reverse('operations:pdf_aires', args=[visita.pk])
+                return pedir_firma(request, visita, destino) or redirect(destino)
             revisiones = self._revisiones(visita)
             formas = [RevisionAireForm(request.POST, revision=r) for r in revisiones]
             for forma in formas:
@@ -573,7 +582,8 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
                 programacion.vincular_cierre_aires(visita, revisiones)
                 firmar_cierre(visita, request.user)
         if visita.cerrado:
-            return redirect('operations:pdf_aires', registro_id=visita.pk)
+            destino = reverse('operations:pdf_aires', args=[visita.pk])
+            return pedir_firma(request, visita, destino) or redirect(destino)
         if valido and not aviso:
             messages.success(request, 'Avance guardado. La visita sigue abierta.')
             return redirect('operations:visita_aires', registro_id=visita.pk)

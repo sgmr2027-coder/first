@@ -11,12 +11,14 @@ from django.db.models import Count, F, Q
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import get_template
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from xhtml2pdf import pisa
 
+from firmas.cierre import pedir_firma
 from firmas.pdf import disposicion
-from firmas.services import cajas_pdf, firmar_cierre
+from firmas.services import cajas_pdf, cerrado, firmar_cierre
 from inventory.models import Tienda, Zona
 from operations import fotos
 from operations.views import link_callback
@@ -391,7 +393,9 @@ class InformeView(EjecutorMixin, View):
             orden = get_object_or_404(
                 permisos.ordenes_ejecutables(request.user).select_for_update().order_by('pk'), pk=orden_id)
             if orden.estado != EstadoOrden.EN_EJECUCION:
-                return redirect('servicios:orden', orden_id=orden.pk)
+                destino = reverse('servicios:orden', args=[orden.pk])
+                terminada = finalizar and cerrado(orden)
+                return (terminada and pedir_firma(request, orden, destino)) or redirect(destino)
             items = items_de(orden)
             bloques = [Bloque(i, request.POST) for i in items]
             general = general_de(orden, request.user, data=request.POST)
@@ -423,7 +427,8 @@ class InformeView(EjecutorMixin, View):
                 messages.success(request, f'{orden.ticket} completado. Lo pendiente quedó en {nueva.ticket}.')
             else:
                 messages.success(request, f'{orden.ticket} completado.')
-            return redirect('servicios:orden', orden_id=orden.pk)
+            destino = reverse('servicios:orden', args=[orden.pk])
+            return (algo_hecho and pedir_firma(request, orden, destino)) or redirect(destino)
         if valido and not finalizar:
             messages.success(request, 'Avance guardado. El trabajo sigue en ejecución.')
             return redirect('servicios:informe', orden_id=orden.pk)

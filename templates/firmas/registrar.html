@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Registra tu firma | SIGMA{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 46rem;">
+  <h1 class="mb-3">Registra tu firma</h1>
+  <div class="alert alert-success">Tu informe ya quedó guardado. Falta firmarlo.</div>
+
+  <section class="card mb-4">
+    <div class="card-body">
+      {% if firma %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="firmar">
+        <button type="submit" class="btn btn-primary">Firmar informe</button>
+      </form>
+      {% else %}
+      <p>La registras una sola vez: los próximos informes saldrán con ella.</p>
+      <form method="post" id="form-dibujo">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="guardar">
+        <input type="hidden" name="dibujo" id="dibujo">
+        {% if not autoriza %}
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="acepto_dibujo" value="1" id="acepto_dibujo" required>
+          <label class="form-check-label" for="acepto_dibujo">{{ doc_dibujo.casilla }}</label>
+        </div>
+        <details class="mb-3">
+          <summary>Leer la autorización</summary>
+          {% include 'firmas/_documento.html' with doc=doc_dibujo %}
+        </details>
+        {% endif %}
+        <label class="form-label" for="lienzo">Firma dentro del recuadro</label>
+        <canvas id="lienzo" class="border rounded bg-white d-block w-100" style="height: 12rem; max-width: 36rem; touch-action: none; cursor: crosshair;"></canvas>
+        <div class="text-danger small mt-1" id="sin-trazo" role="alert" hidden>Primero firma en el recuadro.</div>
+        <div class="d-flex gap-2 mt-2">
+          <button type="button" class="btn btn-outline-secondary" id="borrar">Borrar</button>
+          <button type="submit" class="btn btn-primary">Guardar y firmar</button>
+        </div>
+      </form>
+      <form method="post" class="border-top pt-3 mt-3">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="firmar">
+        <button type="submit" class="btn btn-outline-secondary">Firmar solo con mi nombre</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/firma.js' %}"></script>
+{% endblock %}

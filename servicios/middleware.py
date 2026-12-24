@@ -27,6 +27,7 @@ PERMITIDAS = frozenset({
     'firmas:mi_firma',
     'firmas:imagen',
     'firmas:firmar',
+    'firmas:registrar',
 })
 
 

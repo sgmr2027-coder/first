@@ -20,7 +20,7 @@ from inventory.models import (
 )
 from operations import fotos, services as campo
 from operations.models import FotoIntervencion, RevisionAire, VisitaAires
-from operations.pruebas import cargar_fotos
+from operations.pruebas import cargar_fotos, registrar_firma
 from operations.test_fotos import imagen
 from planning import services
 from planning.forms import OrdenPuntualForm, ProgramacionMasivaForm
@@ -293,6 +293,7 @@ class ProgramacionTest(Base):
 class VisitaTest(Base):
     def setUp(self):
         self.programar()
+        registrar_firma(self.tec)
 
     def ordenes(self):
         return OrdenPreventiva.objects.filter(aire__tienda=self.ta, fecha_programada=HOY).order_by('aire_id')
