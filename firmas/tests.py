@@ -2,7 +2,9 @@
 import base64
 import io
 import re
+from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
@@ -677,3 +679,50 @@ class PdfTest(Base):
         orden = self.reg_servicio(contratista=True)
         texto = texto_pdf(self.client.get(reverse('servicios:pdf', args=[orden.pk])).content)
         self.assertIn('Contratista responsable', texto)
+
+
+class InformesAnterioresTest(Base):
+    """Lo finalizado antes de FIRMAS_DESDE ni pide firma ni la acepta."""
+
+    def setUp(self):
+        self.aceptar(self.tecnico, self.coordinador, self.jefe)
+        self.antes = timezone.make_aware(datetime.combine(settings.FIRMAS_DESDE, time.min)) - timedelta(minutes=1)
+        self.registros = [r for _, r in self.todos_los_tipos()]
+
+    def _envejecer(self, momento):
+        for r in self.registros:
+            campo = 'completada_en' if isinstance(r, OrdenServicio) else 'hora_fin'
+            type(r).objects.filter(pk=r.pk).update(**{campo: momento})
+            r.refresh_from_db()
+
+    def _pendientes(self, usuario):
+        return sum(qs.count() for qs in services.pendientes_de(usuario).values())
+
+    def test_no_se_piden_ni_se_aceptan(self):
+        self._envejecer(self.antes)
+        for usuario in (self.tecnico, self.coordinador, self.jefe):
+            self.assertEqual(self._pendientes(usuario), 0)
+            for fila in services.marcar_firmas(self.registros, usuario):
+                self.assertFalse(fila.puedo_firmar)
+                self.assertEqual(fila.firmas_estado, [])
+        for r in self.registros:
+            with self.assertRaises(ValidationError):
+                services.firmar(r, self.jefe, Metodo.CONTRASENA)
+        self.assertFalse(FirmaInforme.objects.exists())
+
+    def test_el_primer_minuto_del_dia_ya_cuenta(self):
+        self._envejecer(self.antes + timedelta(minutes=1))
+        for usuario in (self.tecnico, self.coordinador, self.jefe):
+            self.assertEqual(self._pendientes(usuario), 4)
+
+    def test_pdf_sin_pendientes_y_conserva_lo_ya_firmado(self):
+        services.firmar(self.registros[0], self.jefe, Metodo.CONTRASENA)
+        self._envejecer(self.antes)
+        self.client.force_login(self.jefe)
+        rutas = ('operations:pdf_rack', 'operations:pdf_planta', 'operations:pdf_aires', 'servicios:pdf')
+        for ruta, r in zip(rutas, self.registros):
+            texto = texto_pdf(self.client.get(reverse(ruta, args=[r.pk])).content)
+            self.assertNotIn('Pendiente de firma', texto)
+            self.assertIn('Coordinador de Mantenimiento', texto)
+        fila = services.marcar_firmas(self.registros[:1], self.jefe)[0]
+        self.assertEqual([m['papel'] for m in fila.firmas_estado], ['jefe'])

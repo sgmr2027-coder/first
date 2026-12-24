@@ -1,7 +1,8 @@
 """Historial de Reportes: icono del informe, selección, firmas y filtro «Pendientes de mi firma»."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -11,6 +12,9 @@ from inventory.models import Zona
 from users.models import Rol, Tecnico
 
 from .tests import Base
+
+# Los informes de estas pruebas tienen fechas anteriores a las firmas.
+DESDE_SIEMPRE = override_settings(FIRMAS_DESDE=date(2020, 1, 1))
 
 
 class BaseListado(Base):
@@ -29,6 +33,7 @@ class BaseListado(Base):
         return [(type(f).__name__, f.pk) for f in respuesta.context['historial']]
 
 
+@DESDE_SIEMPRE
 class IconoYSeleccionTest(BaseListado):
 
     def test_icono_con_datos_y_sin_javascript_abre_el_pdf(self):
@@ -75,6 +80,7 @@ class IconoYSeleccionTest(BaseListado):
         self.assertContains(r, 'Coordinador: pendiente')
 
 
+@DESDE_SIEMPRE
 class PendientesTest(BaseListado):
 
     def pendientes(self, usuario, **params):

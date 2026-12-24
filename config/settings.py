@@ -92,6 +92,8 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
 # Antes de usar SIGMA hay que aceptar el aviso de datos y las condiciones de firma.
 EXIGIR_ACEPTACION = True
+# Los informes finalizados antes de esta fecha se hicieron sin firma electrónica: no se pide ni se pone.
+FIRMAS_DESDE = date(2026, 12, 24)
 
 USE_I18N = True
 USE_TZ = True

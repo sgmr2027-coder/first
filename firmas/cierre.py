@@ -14,6 +14,7 @@ def pedir_firma(request, registro, destino):
 
     El informe queda anotado en la sesión: nunca se toma de la URL ni del formulario."""
     if (services.papel_de(request.user, registro) != Papel.EJECUTA
+            or not services.lleva_firma(registro)
             or registro.firmas.filter(papel=Papel.EJECUTA).exists()):
         return None
     request.session[CLAVE_CIERRE] = {'informe': f'{services.tipo_de(registro)}:{registro.pk}', 'destino': destino}

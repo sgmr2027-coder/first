@@ -3,9 +3,10 @@ import base64
 import hashlib
 import io
 import json
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, time, timezone as dt_timezone
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -221,6 +222,16 @@ def cerrado(registro):
     return registro.cerrado
 
 
+def _desde():
+    return timezone.make_aware(datetime.combine(settings.FIRMAS_DESDE, time.min))
+
+
+def lleva_firma(registro):
+    """Si se finalizó cuando ya había firma electrónica. En los anteriores no se pide ni se pone."""
+    fin = registro.completada_en if isinstance(registro, OrdenServicio) else registro.hora_fin
+    return bool(fin and fin >= _desde())
+
+
 def tienda_de(registro):
     if isinstance(registro, RegistroActividad):
         return registro.rack.tienda
@@ -292,6 +303,8 @@ def firmar(registro, usuario, metodo):
             raise ValidationError('El informe no existe.')
         if not cerrado(bloqueado):
             raise ValidationError('El informe todavía no está cerrado.')
+        if not lleva_firma(bloqueado):
+            raise ValidationError('Es anterior a las firmas electrónicas: no necesita firma.')
         if not ha_aceptado(usuario):
             raise ValidationError('Primero acepta el aviso de datos y las condiciones de firma.')
         papel = papel_de(usuario, bloqueado)
@@ -343,8 +356,11 @@ def cajas_pdf(registro):
     firmas = {f.papel: f for f in registro.firmas.select_related('dibujo')}
     actual = huella(registro) if firmas else None
     es_servicio = isinstance(registro, OrdenServicio)
+    pide_firma = lleva_firma(registro)
 
     def esperado(papel):
+        if not pide_firma and papel != Papel.EJECUTA:
+            return ''  # informe anterior: la línea queda en blanco, como siempre salió
         if papel == Papel.EJECUTA:
             if not es_servicio:
                 return registro.tecnico.nombre_visible
@@ -366,7 +382,7 @@ def cajas_pdf(registro):
             rotulo = 'Contratista responsable' if contratista else 'Técnico responsable'
         else:
             rotulo = 'Coordinador de Mantenimiento' if papel == Papel.COORDINADOR else 'Jefe de Mantenimiento'
-        caja = {'rotulo': rotulo, 'firmada': bool(firma), 'nombre': firma.nombre if firma else esperado(papel)}
+        caja = {'rotulo': rotulo, 'firmada': bool(firma), 'pendiente': pide_firma and not firma, 'nombre': firma.nombre if firma else esperado(papel)}
         if firma:
             caja.update(fecha=firma.firmada_en, codigo=firma.huella[:12],
                         alterado=firma.esquema == ESQUEMA and firma.huella != actual)
@@ -380,10 +396,10 @@ def cajas_pdf(registro):
 
 # Lo mínimo para saber en qué estado está cada fila del listado.
 _DATOS_FILA = {
-    'rack': ('cerrado', 'tecnico_id', 'rack__tienda__zona_id'),
-    'planta': ('cerrado', 'tecnico_id', 'planta__tienda__zona_id'),
-    'aires': ('cerrado', 'tecnico_id', 'tienda__zona_id'),
-    'servicio': ('estado', 'fecha_realizada', 'ejecutado_usuario_id', 'tienda__zona_id', 'empresa_id'),
+    'rack': ('cerrado', 'hora_fin', 'tecnico_id', 'rack__tienda__zona_id'),
+    'planta': ('cerrado', 'hora_fin', 'tecnico_id', 'planta__tienda__zona_id'),
+    'aires': ('cerrado', 'hora_fin', 'tecnico_id', 'tienda__zona_id'),
+    'servicio': ('estado', 'fecha_realizada', 'completada_en', 'ejecutado_usuario_id', 'tienda__zona_id', 'empresa_id'),
 }
 
 
@@ -419,6 +435,7 @@ def marcar_firmas(filas, usuario):
         return coordinadores[zona_id]
 
     el_jefe = jefe() if filas else None
+    desde = _desde()
 
     for fila in filas:
         d = datos[fila.tipo_informe].get(fila.pk)
@@ -434,6 +451,8 @@ def marcar_firmas(filas, usuario):
             ejecutor_id = d['tecnico_id']
         zona_id = next(v for k, v in d.items() if k.endswith('zona_id'))
         hechas = firmas.get((fila.tipo_informe, fila.pk), {})
+        fin = d['completada_en'] if fila.tipo_informe == 'servicio' else d['hora_fin']
+        pide_firma = bool(fin and fin >= desde)
         ejecutor = ejecutores.get(ejecutor_id)
         encargado = coordinador(zona_id)
         esperados = {
@@ -444,21 +463,25 @@ def marcar_firmas(filas, usuario):
         }
         for papel, (etiqueta, nombre) in esperados.items():
             f = hechas.get(papel)
+            if not f and not pide_firma:
+                continue
             fila.firmas_estado.append({
                 'papel': papel, 'etiqueta': etiqueta, 'nombre': f['nombre'] if f else nombre,
                 'firmada': bool(f), 'fecha': f['firmada_en'] if f else None})
         papel = _papel(usuario, ejecutor_id, zona_id, lambda: encargado)
-        fila.puedo_firmar = bool(papel) and papel not in hechas
+        fila.puedo_firmar = pide_firma and bool(papel) and papel not in hechas
     return filas
 
 
 def pendientes_de(usuario):
-    """Informes cerrados a los que les falta la firma de `usuario`."""
+    """Informes cerrados, desde que hay firma electrónica, a los que les falta la de `usuario`."""
+    desde = _desde()
     bases = {
-        'racks': (RegistroActividad.objects.filter(cerrado=True), 'tecnico', 'rack__tienda__zona_id'),
-        'plantas': (RegistroPlanta.objects.filter(cerrado=True), 'tecnico', 'planta__tienda__zona_id'),
-        'aires': (VisitaAires.objects.filter(cerrado=True), 'tecnico', 'tienda__zona_id'),
-        'servicios': (OrdenServicio.objects.filter(estado=EstadoOrden.COMPLETADA, fecha_realizada=None),
+        'racks': (RegistroActividad.objects.filter(cerrado=True, hora_fin__gte=desde), 'tecnico', 'rack__tienda__zona_id'),
+        'plantas': (RegistroPlanta.objects.filter(cerrado=True, hora_fin__gte=desde), 'tecnico', 'planta__tienda__zona_id'),
+        'aires': (VisitaAires.objects.filter(cerrado=True, hora_fin__gte=desde), 'tecnico', 'tienda__zona_id'),
+        'servicios': (OrdenServicio.objects.filter(estado=EstadoOrden.COMPLETADA, fecha_realizada=None,
+                                                  completada_en__gte=desde),
                       'ejecutado_usuario', 'tienda__zona_id'),
     }
     zonas = None
