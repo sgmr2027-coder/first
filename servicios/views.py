@@ -15,6 +15,8 @@ from django.utils import timezone
 from django.views import View
 from xhtml2pdf import pisa
 
+from firmas.pdf import disposicion
+from firmas.services import cajas_pdf, firmar_cierre
 from inventory.models import Tienda, Zona
 from operations import fotos
 from operations.views import link_callback
@@ -412,6 +414,8 @@ class InformeView(EjecutorMixin, View):
             cerrada = finalizar and valido
             if cerrada:
                 nueva = services.cerrar(orden, items, request.user)
+                if algo_hecho:
+                    firmar_cierre(orden, request.user)
         if cerrada:
             if not algo_hecho:
                 messages.warning(request, f'{orden.ticket} quedó programado otra vez: no se realizó ningún equipo.')
@@ -445,13 +449,14 @@ class PDFView(VerOrdenMixin, View):
             'certificado': orden.datos.get('certificado') or '—',
             'fotos_pdf': fotos.secciones_pdf(orden),
             'titulo_anexo': f'{orden.tienda.nombre} · {orden.get_tipo_display()} · {orden.ticket}',
+            'cajas': cajas_pdf(orden),
         })
         salida = io.BytesIO()
         pdf = pisa.pisaDocument(io.BytesIO(html.encode('UTF-8')), salida, link_callback=link_callback)
         if pdf.err:
             return HttpResponse('Error al generar PDF', status=500)
         response = HttpResponse(salida.getvalue(), content_type='application/pdf')
-        response['Content-Disposition'] = f'inline; filename="{orden.ticket}_{fecha:%Y%m%d}.pdf"'
+        response['Content-Disposition'] = disposicion(request, f'{orden.ticket}_{fecha:%Y%m%d}.pdf')
         return response
 
 

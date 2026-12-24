@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load l10n %}
+{% load l10n static %}
 {% block title %}Dashboard — SIGMA{% endblock %}
 
 {% block extra_css %}
@@ -549,6 +549,54 @@
   .cov-card .cov-pct { font-weight: 640; }
   .tipo-pill { text-transform: none; }
   .dash-titulo { font-stretch: 118%; font-weight: 660; font-size: clamp(1.35rem, 1.1rem + .8vw, 1.7rem); margin: 0; color: var(--ink); }
+
+  /* ── Informes: selección, firmas y vista previa ── */
+  #historial { scroll-margin-top: 130px; }  /* que el encabezado fijo no tape el aviso */
+  .btn-informe { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+  .casilla { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 40px; min-height: 40px; margin: 0; cursor: pointer; }
+  .casilla .form-check-input { width: 1.35rem; height: 1.35rem; margin: 0; cursor: pointer; }
+  .casilla-texto { display: none; }
+  .tabla-informes .c-sel { padding-left: 8px; padding-right: 0; width: 48px; }
+  .firmas-marcas { display: inline-flex; gap: .4rem; white-space: nowrap; }
+  .firma-marca { display: inline-flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--gray-500); line-height: 1.2; }
+  .firma-marca .bi { font-size: 15px; }
+  .firma-marca.ok { color: var(--verde); }
+  .filtro-firma { min-height: 40px; display: inline-flex; align-items: center; gap: .35rem; }
+
+  .barra-seleccion { position: sticky; bottom: 0; z-index: 1025; background: var(--white); border: 1px solid var(--gray-200); border-radius: 12px; box-shadow: 0 -4px 16px rgba(0, 0, 0, .12); padding: .6rem .9rem; margin: -.5rem 0 1.25rem; }
+  .barra-seleccion .btn { min-height: 40px; }
+
+  #visor-cuerpo { background: var(--gray-100); min-height: 50vh; }
+  .visor-pagina { background: #fff; margin: 0 auto .75rem; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
+  .visor-pagina canvas { display: block; width: 100%; height: auto; }
+
+  @media (max-width: 991.98px) {
+    .barra-seleccion { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; border-radius: 0; padding-bottom: calc(.6rem + env(safe-area-inset-bottom)); }
+    .con-tabbar .barra-seleccion { bottom: calc(57px + env(safe-area-inset-bottom)); padding-bottom: .6rem; }
+    body.con-seleccion #historial-caja { padding-bottom: 9rem; }
+  }
+
+  /* En celular cada visita es una ficha: nada se sale por el lado. */
+  @media (max-width: 767.98px) {
+    .tabla-informes, .tabla-informes tbody, .tabla-informes thead, .tabla-informes thead tr, .tabla-informes tbody td { display: block; }
+    .tabla-informes thead th { display: none; }
+    .tabla-informes thead th.c-sel { display: block; width: auto; white-space: normal; }
+    .casilla-texto { display: inline; }
+    .tabla-informes tbody tr.fila-informe {
+      display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: .5rem; padding: .6rem .5rem;
+      grid-template-areas: "sel inicio informe" "sel resp informe" "sel tipo informe" "sel equipo informe" "sel actividad informe" "sel firmas firmas";
+      border-bottom: 1px solid var(--gray-100);
+    }
+    .tabla-informes tbody tr.fila-informe td { padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+    .tabla-informes .fila-informe .c-sel { grid-area: sel; }
+    .tabla-informes .c-inicio { grid-area: inicio; }
+    .tabla-informes .c-resp { grid-area: resp; }
+    .tabla-informes .c-tipo { grid-area: tipo; }
+    .tabla-informes .c-equipo { grid-area: equipo; }
+    .tabla-informes .c-actividad { grid-area: actividad; }
+    .tabla-informes .c-firmas { grid-area: firmas; }
+    .tabla-informes .c-informe { grid-area: informe; align-self: center; }
+  }
 </style>
 {% endblock %}
 
@@ -826,6 +874,7 @@
   <div class="charcoal-accent-line"></div>
   <div class="filter-body">
     <form method="get" action="{% url 'analytics:dashboard' %}" id="filtros-reportes" data-opciones="{% url 'analytics:opciones' %}">
+      {% if firma_seleccionada %}<input type="hidden" name="firma" value="{{ firma_seleccionada }}">{% endif %}
       <div class="row g-2 align-items-end">
         <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
           <label for="select-zona" class="form-label">Zona</label>
@@ -915,6 +964,7 @@
 </div>
 {% endif %}
 
+<div id="historial-caja">
 <div class="section-card" id="historial">
   <div class="section-header-bar">
     <div class="d-flex align-items-center gap-2">
@@ -928,30 +978,61 @@
   </div>
   <div class="gold-accent-line"></div>
 
+  <form method="get" action="{% url 'analytics:dashboard' %}#historial" class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom">
+    {% for nombre, valor in otros_filtros %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
+    {% if firma_seleccionada %}
+    <span class="badge text-bg-primary fs-6 fw-semibold">Pendientes de mi firma ({{ pendientes_mios }})</span>
+    <button type="submit" class="btn btn-sm btn-outline-secondary filtro-firma">
+      <i class="bi bi-x-lg" aria-hidden="true"></i> Quitar filtro de firma
+    </button>
+    {% elif pendientes_mios %}
+    <button type="submit" name="firma" value="pendiente" class="btn btn-sm btn-outline-primary filtro-firma">
+      <i class="bi bi-pen" aria-hidden="true"></i> Pendientes de mi firma ({{ pendientes_mios }})
+    </button>
+    {% else %}
+    <span class="text-muted small">Pendientes de mi firma (0)</span>
+    {% endif %}
+  </form>
+
   <div class="table-responsive">
-    <table class="hist-table">
+    <table class="hist-table tabla-informes">
       <thead>
         <tr>
+          <th class="c-sel">
+            <label class="casilla">
+              <input type="checkbox" class="form-check-input" id="sel-todos" aria-label="Seleccionar todos los de la lista">
+              <span class="casilla-texto">Seleccionar todos los de la lista</span>
+            </label>
+          </th>
           <th>Inicio</th>
           <th>Responsable</th>
           <th>Tipo</th>
           <th>Equipo / Tienda</th>
           <th>Actividad / Estado</th>
+          <th>Firmas</th>
           <th class="text-end">Informe</th>
         </tr>
       </thead>
       <tbody>
         {% for r in historial %}
-        <tr>
-          <td>
+        <tr class="fila-informe">
+          <td class="c-sel">
+            {% if r.url_pdf %}
+            <label class="casilla">
+              <input type="checkbox" class="form-check-input sel-informe" value="{{ r.tipo_informe }}:{{ r.pk }}"
+                     data-firmable="{{ r.puedo_firmar|yesno:'1,0' }}" aria-label="Seleccionar informe de {{ r.descripcion }}">
+            </label>
+            {% endif %}
+          </td>
+          <td class="c-inicio">
             <span style="font-weight:600;color:var(--gray-800);">{{ r.hora_inicio|date:"d/m/Y" }}</span>
             {% if not r.solo_fecha %}<span style="font-size:12px;color:var(--gray-500);margin-left:4px;">{{ r.hora_inicio|date:"H:i" }}</span>{% endif %}
           </td>
-          <td>
+          <td class="c-resp">
             <i class="bi {% if r.es_servicio and r.empresa_id %}bi-building{% else %}bi-person-circle{% endif %} me-1" style="color:var(--gray-500);"></i>
             {{ r.responsable }}
           </td>
-          <td>
+          <td class="c-tipo">
             {% if r.es_servicio %}
               <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-2"><i class="bi {{ r.icono }} me-1"></i>{{ r.tipo_equipo|upper }}</span>
             {% elif r.es_aire %}
@@ -962,7 +1043,7 @@
               <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2">PLANTA</span>
             {% endif %}
           </td>
-          <td>
+          <td class="c-equipo">
             {% if r.es_servicio %}
               <span class="codigo-equipo">{{ r.n_items }} equipo{{ r.n_items|pluralize }}</span><br>
               <small class="text-muted">{{ r.tienda.nombre }}</small>
@@ -977,7 +1058,7 @@
               <small class="text-muted">{{ r.planta.tienda.nombre }}</small>
             {% endif %}
           </td>
-          <td>
+          <td class="c-actividad">
             <div class="d-flex align-items-center gap-2">
               {% if r.cerrado %}
               <span class="status-dot cerrado" title="Cerrado"></span>
@@ -1002,39 +1083,39 @@
               {% endif %}
             </div>
           </td>
-          <td class="text-end">
-            {% if r.es_servicio %}
-              {% if r.hay_pdf %}
-                <a href="{% url 'servicios:pdf' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
-                  <i class="bi bi-file-earmark-pdf"></i> PDF
-                </a>
-              {% else %}
-                <a href="{% url 'servicios:orden' r.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;">
-                  <i class="bi bi-card-text"></i> Ficha
-                </a>
-              {% endif %}
-            {% elif r.cerrado %}
-              {% if r.es_aire %}
-                <a href="{% url 'operations:pdf_aires' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
-                  <i class="bi bi-file-earmark-pdf"></i> PDF
-                </a>
-              {% elif not r.es_planta %}
-                <a href="{% url 'operations:pdf_rack' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
-                  <i class="bi bi-file-earmark-pdf"></i> PDF
-                </a>
-              {% else %}
-                <a href="{% url 'operations:pdf_planta' r.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;" target="_blank">
-                  <i class="bi bi-file-earmark-pdf"></i> PDF
-                </a>
-              {% endif %}
+          <td class="c-firmas">
+            {% if r.url_pdf and r.firmas_estado %}
+            <span class="firmas-marcas">
+              {% for m in r.firmas_estado %}
+              <span class="firma-marca {% if m.firmada %}ok{% endif %}" title="{{ m.etiqueta }}: {% if m.firmada %}{{ m.nombre }} firmó el {{ m.fecha|date:'d/m/Y' }}{% else %}pendiente{% endif %}">
+                <i class="bi {% if m.firmada %}bi-check-circle-fill{% else %}bi-circle{% endif %}" aria-hidden="true"></i>
+                <span aria-hidden="true">{% if m.papel == 'coordinador' %}Coord{% elif m.papel == 'jefe' %}Jefe{% elif m.etiqueta == 'Contratista' %}Contr{% else %}Téc{% endif %}</span>
+                <span class="visually-hidden">{{ m.etiqueta }}: {% if m.firmada %}{{ m.nombre }} firmó el {{ m.fecha|date:'d/m/Y' }}{% else %}pendiente{% endif %}.</span>
+              </span>
+              {% endfor %}
+            </span>
+            {% else %}<span class="text-muted small">—</span>{% endif %}
+          </td>
+          <td class="c-informe text-end">
+            {% if r.url_pdf %}
+              <a href="{{ r.url_pdf }}" class="btn btn-outline-danger btn-informe" target="_blank" rel="noopener"
+                 data-informe="{{ r.url_pdf }}" data-titulo="{{ r.descripcion }}" data-valor="{{ r.tipo_informe }}:{{ r.pk }}"
+                 data-firmable="{{ r.puedo_firmar|yesno:'1,0' }}"
+                 aria-label="Ver informe de {{ r.descripcion }}" title="Ver informe de {{ r.descripcion }}">
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+              </a>
+            {% elif r.es_servicio %}
+              <a href="{% url 'servicios:orden' r.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 11px; font-weight: 600;">
+                <i class="bi bi-card-text"></i> Ficha
+              </a>
             {% else %}
-            <span class="text-muted small">En curso</span>
+              <span class="text-muted small">En curso</span>
             {% endif %}
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="6">
+          <td colspan="8">
             <div class="empty-state">
               <i class="bi bi-inbox"></i>
               <p>No hay visitas registradas para los filtros seleccionados.</p>
@@ -1044,6 +1125,70 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+  {% if hay_mas %}<p class="text-muted small px-3 py-2 mb-0 border-top">Se muestran los 100 más recientes; usa los filtros para ver otros.</p>{% endif %}
+</div>
+
+<div class="barra-seleccion" id="barra-seleccion" role="region" aria-label="Informes seleccionados" hidden>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <strong id="sel-conteo" class="me-auto"></strong>
+    <button type="button" class="btn btn-danger" id="sel-descargar"><i class="bi bi-download" aria-hidden="true"></i> Descargar</button>
+    <button type="button" class="btn btn-primary" id="sel-firmar"><i class="bi bi-pen" aria-hidden="true"></i> Firmar</button>
+    <button type="button" class="btn btn-outline-secondary" id="sel-cancelar" hidden>Cancelar descarga</button>
+    <button type="button" class="btn btn-link" id="sel-quitar">Quitar selección</button>
+  </div>
+  <div class="small" id="sel-aviso" role="status" aria-live="polite"></div>
+</div>
+</div>
+
+<div class="modal fade" id="modal-informe" tabindex="-1" aria-labelledby="modal-informe-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold" id="modal-informe-titulo">Informe</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body" id="visor-cuerpo">
+        <div class="text-center py-5" id="visor-cargando" role="status">
+          <div class="spinner-border text-danger" aria-hidden="true"></div>
+          <p class="mt-2 mb-0">Cargando informe…</p>
+        </div>
+        <div class="text-center py-5" id="visor-error" role="alert" hidden>
+          <p>No se pudo cargar el informe.</p>
+          <a class="btn btn-outline-danger" id="visor-abrir" href="#" target="_blank" rel="noopener">Abrir el informe</a>
+          <button type="button" class="btn btn-outline-secondary" id="visor-reintentar">Reintentar</button>
+        </div>
+        <div id="visor-paginas"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="visor-firmar" hidden><i class="bi bi-pen" aria-hidden="true"></i> Firmar</button>
+        <a class="btn btn-danger" id="visor-descargar" href="#"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modal-firmar" tabindex="-1" aria-labelledby="modal-firmar-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{% url 'firmas:firmar' %}" id="form-firmar">
+      {% csrf_token %}
+      <input type="hidden" name="next" id="firmar-next" value="{% url 'analytics:dashboard' %}#historial">
+      <div id="firmar-ocultos"></div>
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold" id="modal-firmar-titulo">Firmar informes</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fw-semibold">Vas a firmar <span id="firmar-cuantos"></span> como {{ user.nombre_visible }}.</p>
+        <p>Declaro que revisé estos informes y los apruebo.</p>
+        <label for="firmar-clave" class="form-label">Contraseña</label>
+        <input type="password" class="form-control" name="password" id="firmar-clave" autocomplete="current-password" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="firmar-enviar">Firmar</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -1101,3 +1246,5 @@
   })();
 </script>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/informes.js' %}"></script>{% endblock %}

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load firmas_tags %}
 {% load static %}
 {% block title %}Cierre de actividad — SIGMA{% endblock %}
 
@@ -657,6 +658,7 @@
         {% include 'operations/_fotos.html' with tipo='rack' %}
       </div>
 
+      {% aviso_firma %}
       <!-- FOOTER -->
       <div class="form-footer">
         <div class="footer-icontec-note">

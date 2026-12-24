@@ -41,6 +41,8 @@ from .forms import (
 )
 from planning import services as programacion
 from planning.models import EstadoOrden
+from firmas.pdf import disposicion
+from firmas.services import cajas_pdf, firmar_cierre
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -253,9 +255,11 @@ class CheckOutView(TecnicoRequiredMixin, View):
             if aviso:  # lo escrito se guarda; el registro sigue abierto
                 registro.save(update_fields=['datos_salida', 'observaciones'])
                 return _render_checkout(request, registro, form_salida, form_cierre, aviso)
-            registro.hora_fin = timezone.now()
-            registro.marcar_cerrado()
-            programacion.vincular_cierre_rack(registro)
+            with transaction.atomic():
+                registro.hora_fin = timezone.now()
+                registro.marcar_cerrado()
+                programacion.vincular_cierre_rack(registro)
+                firmar_cierre(registro, request.user)
             minutos = duracion_minutos(registro.hora_inicio, registro.hora_fin)
             alerta_corto = es_duracion_sospechosa(minutos)
             return render(request, 'operations/actividad_cerrada.html', {
@@ -457,9 +461,11 @@ class RevisionPlantaView(TecnicoRequiredMixin, View):
             registro.save(update_fields=CAMPOS_REVISION)
             registro.refresh_from_db()  # los valores tal como quedaron guardados
             return _render_revision(request, registro, aviso)
-        registro.hora_fin = timezone.now()
-        registro.marcar_cerrado()
-        programacion.vincular_cierre_planta(registro)
+        with transaction.atomic():
+            registro.hora_fin = timezone.now()
+            registro.marcar_cerrado()
+            programacion.vincular_cierre_planta(registro)
+            firmar_cierre(registro, request.user)
  
         return redirect('operations:pdf_planta', registro_id=registro.pk)
  
@@ -565,6 +571,7 @@ class VisitaAiresView(TecnicoRequiredMixin, View):
             visita.save(update_fields=['observaciones', 'hora_fin', 'cerrado'])
             if visita.cerrado:
                 programacion.vincular_cierre_aires(visita, revisiones)
+                firmar_cierre(visita, request.user)
         if visita.cerrado:
             return redirect('operations:pdf_aires', registro_id=visita.pk)
         if valido and not aviso:
@@ -610,6 +617,7 @@ class AiresPDFView(LoginRequiredMixin, View):
             'fecha': visita.hora_fin or visita.hora_inicio,
             'fotos_pdf': fotos.secciones_pdf(visita),
             'titulo_anexo': f'{visita.tienda.nombre} · Aires acondicionados',
+            'cajas': cajas_pdf(visita),
         }
         html = get_template('operations/reporte_pdf_aires.html').render(context)
         result = io.BytesIO()
@@ -617,7 +625,7 @@ class AiresPDFView(LoginRequiredMixin, View):
         if not pdf.err:
             response = HttpResponse(result.getvalue(), content_type='application/pdf')
             filename = f"Aires_{visita.tienda.codigo or visita.tienda_id}_{timezone.localtime(context['fecha']):%Y%m%d}.pdf"
-            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            response['Content-Disposition'] = disposicion(request, filename)
             return response
         return HttpResponse('Error al generar PDF', status=500)
 
@@ -754,6 +762,7 @@ class IntervencionPDFView(LoginRequiredMixin, View):
             'fecha': registro.hora_fin or registro.hora_inicio,
             'fotos_pdf': fotos.secciones_pdf(registro),
             'titulo_anexo': f'{rack.tienda.nombre} · {rack.nombre_tipo} {rack.id_qr}',
+            'cajas': cajas_pdf(registro),
         }
  
         template = get_template('operations/reporte_pdf.html')
@@ -764,7 +773,7 @@ class IntervencionPDFView(LoginRequiredMixin, View):
         if not pdf.err:
             response = HttpResponse(result.getvalue(), content_type='application/pdf')
             filename = f"Reporte_{rack.id_qr}_{context['fecha'].strftime('%Y%m%d')}.pdf"
-            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            response['Content-Disposition'] = disposicion(request, filename)
             return response
         return HttpResponse('Error al generar PDF', status=500)
  
@@ -798,6 +807,7 @@ class PlantaPDFView(LoginRequiredMixin, View):
             'prueba_transferencia':   lbl(registro.prueba_transferencia_carga),
             'fotos_pdf': fotos.secciones_pdf(registro),
             'titulo_anexo': f'{planta.tienda.nombre} · Planta {planta.id_qr}',
+            'cajas': cajas_pdf(registro),
         }
  
         template = get_template('operations/reporte_pdf_planta.html')
@@ -808,7 +818,7 @@ class PlantaPDFView(LoginRequiredMixin, View):
         if not pdf.err:
             response = HttpResponse(result.getvalue(), content_type='application/pdf')
             filename = f"Planta_{planta.id_qr}_{registro.fecha}.pdf"
-            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            response['Content-Disposition'] = disposicion(request, filename)
             return response
         return HttpResponse('Error al generar PDF', status=500)
 

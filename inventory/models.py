@@ -78,6 +78,12 @@ class Zona(models.Model):
         default=False, verbose_name='Preventivo de aires acondicionados',
         help_text='Permite registrar, programar y ejecutar aires en las tiendas de esta zona.'
     )
+    encargado = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='zonas_a_cargo', verbose_name='Coordinador encargado',
+        limit_choices_to={'activo': True, 'rol__in': ('coordinador', 'coordinador_transversal')},
+        help_text='Firma como coordinador los informes de las tiendas de esta zona.'
+    )
 
     class Meta:
         verbose_name = 'Zona'

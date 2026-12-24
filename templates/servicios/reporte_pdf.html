@@ -18,15 +18,13 @@
         .lista th { background: #1E2A45; color: #FFF; font-size: 6.5pt; padding: 3px 3px; text-align: left; }
         .lista td { border: 1px solid #D8E0EE; padding: 2px 3px; font-size: 7pt; }
         .obs-box { border: 1px solid #D8E0EE; padding: 8px; margin-top: 4px; }
-        .footer-table { width: 100%; margin-top: 18px; }
-        .sig-box { border-top: 1px solid #1E2A45; width: 80%; padding-top: 4px; text-align: center; font-size: 7.5pt; }
     </style>
 </head>
 <body>
 {% load static %}
 <table class="header-table">
     <tr>
-        <td style="width: 18%;"><img src="{% static 'image/logo_sostenibilidad.png' %}" width="110"></td>
+        <td style="width: 18%;"><img src="{% static 'image/logo_sostenibilidad_pdf.jpg' %}" width="110"></td>
         <td style="width: 60%;">
             <div class="doc-title">{% if es_aceite %}Cambio de aceite de compresores{% else %}Mantenimiento de trampas de grasa{% endif %}</div>
             <div class="doc-subtitle">SIGMA · Mantenimiento Olímpica S.A.</div>
@@ -116,13 +114,7 @@
 <div class="section-bar">Observaciones</div>
 <div class="obs-box">{{ registro.observaciones|default:"Sin observaciones adicionales registradas."|linebreaksbr }}</div>
 
-<table class="footer-table">
-    <tr>
-        <td><div class="sig-box">{{ registro.ejecutado_por|default:"—" }}<br><b>Quien ejecuta</b></div></td>
-        <td><div class="sig-box">&nbsp;<br><b>Coordinador de Mantenimiento</b></div></td>
-        <td><div class="sig-box">&nbsp;<br><b>Jefe de Mantenimiento</b></div></td>
-    </tr>
-</table>
+{% include 'firmas/_firmas_pdf.html' %}
 
 <div style="text-align: center; margin-top: 12px; font-size: 6pt; color: #6B7DA0;">
     Generado automáticamente por SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos) · Documento técnico oficial

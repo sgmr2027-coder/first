@@ -1,0 +1,4 @@
+{% for titulo, parrafos in doc.secciones %}
+<h3 class="h6 mt-3 mb-2">{{ titulo }}</h3>
+{% for p in parrafos %}<p class="mb-2 text-break">{{ p }}</p>{% endfor %}
+{% endfor %}

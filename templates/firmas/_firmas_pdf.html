@@ -1,0 +1,25 @@
+{# Tres cajas de firma. La tabla exterior de una sola celda impide que se parta entre páginas. #}
+<table style="width: 100%; margin-top: 6px;"><tr><td>
+<table style="width: 100%; text-align: center; font-size: 7.5pt;">
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td style="width: 3%;">&nbsp;</td>{% endif %}<td style="width: 31%; height: 1.15cm; text-align: center; vertical-align: bottom;">{% if c.imagen %}<img src="{{ c.imagen }}" style="width: {{ c.ancho_cm }}cm; height: {{ c.alto_cm }}cm;">{% else %}&nbsp;{% endif %}</td>{% endfor %}
+    </tr>
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td>&nbsp;</td>{% endif %}<td style="border-top: 1px solid #1E2A45; padding-top: 2px; text-align: center;">{{ c.nombre }}</td>{% endfor %}
+    </tr>
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td>&nbsp;</td>{% endif %}<td style="text-align: center;">{% if c.firmada %}Firmado electrónicamente el {{ c.fecha|date:"d/m/Y H:i" }}{% else %}<span style="color: #8A93A3;">Pendiente de firma</span>{% endif %}</td>{% endfor %}
+    </tr>
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td>&nbsp;</td>{% endif %}<td style="text-align: center;"><b>{{ c.rotulo }}</b></td>{% endfor %}
+    </tr>
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td>&nbsp;</td>{% endif %}<td style="text-align: center; font-size: 6pt; color: #6B7DA0;">{% if c.firmada %}Código {{ c.codigo }}{% else %}&nbsp;{% endif %}</td>{% endfor %}
+    </tr>
+    {% if cajas.0.alterado or cajas.1.alterado or cajas.2.alterado %}
+    <tr>
+        {% for c in cajas %}{% if not forloop.first %}<td>&nbsp;</td>{% endif %}<td style="text-align: center; font-size: 6.5pt; color: #C30110;">{% if c.alterado %}<b>El informe cambió después de esta firma</b>{% else %}&nbsp;{% endif %}</td>{% endfor %}
+    </tr>
+    {% endif %}
+</table>
+</td></tr></table>

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Tratamiento de datos personales | SIGMA{% endblock %}
+{% block content %}{% include 'firmas/_documentos_lista.html' %}{% endblock %}
+{% block content_publico %}
+<div class="container py-4">
+  <p><a href="{% url 'users:login' %}">Volver al ingreso</a></p>
+  {% include 'firmas/_documentos_lista.html' %}
+</div>
+{% endblock %}

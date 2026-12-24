@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Aceptación de datos y firma | SIGMA{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 46rem;">
+  <h1 class="mb-2">Antes de continuar</h1>
+  <p class="text-muted">Lee cada documento y marca su casilla. SIGMA aplica la
+    <a href="{{ politica }}" target="_blank" rel="noopener">política de datos de Olímpica</a>.</p>
+
+  {% if faltan %}<div class="alert alert-danger" role="alert">Falta marcar: {{ faltan|join:"; " }}.</div>{% endif %}
+  <form method="post" action="{% url 'firmas:aceptar' %}" id="form-aceptar" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% for t in tarjetas %}
+    <section class="card mb-3">
+      <div class="card-body">
+        <h2 class="h5 mb-1">{{ t.doc.titulo }}</h2>
+        <p class="small text-muted mb-0">Versión {{ t.doc.version }}{% if t.opcional %} · <strong>Opcional: puedes continuar sin marcarla</strong>{% endif %}</p>
+        {% include 'firmas/_documento.html' with doc=t.doc %}
+        <div class="form-check border-top pt-3 mt-3">
+          <input class="form-check-input{% if t.falta %} is-invalid{% endif %}" type="checkbox" value="1"
+                 name="acepto_{{ t.doc.tipo }}" id="acepto_{{ t.doc.tipo }}"{% if t.marcado %} checked{% endif %}{% if t.falta %} autofocus{% endif %}>
+          <label class="form-check-label fw-semibold" for="acepto_{{ t.doc.tipo }}">{{ t.doc.casilla }}{% if t.opcional %} (opcional){% endif %}</label>
+          {% if t.falta %}<div class="invalid-feedback d-block">Debes marcar esta casilla para continuar.</div>{% endif %}
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+  </form>
+  <div class="d-grid gap-2 mb-4">
+    <button type="submit" form="form-aceptar" class="btn btn-primary btn-lg">Aceptar y continuar</button>
+    <form method="post" action="{% url 'users:logout' %}" class="d-grid">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-secondary">Cerrar sesión</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -6,7 +6,7 @@
   <div class="col-12 col-xl-10">
     <h1 class="h4 fw-bold mb-1">Zonas</h1>
     <p class="text-muted small">El coordinador ve y programa las tiendas de sus zonas; sin zona, ve todas. La zona del técnico
-      solo ordena las listas: puede trabajar en cualquiera.</p>
+      solo ordena las listas: puede trabajar en cualquiera. El encargado firma como coordinador los informes de su zona.</p>
 
     {% if sin_zona_propia %}
     <div class="alert alert-info small">No tienes zona asignada: ves todas. Las zonas las asignan el jefe o el coordinador transversal.</div>
@@ -65,6 +65,23 @@
             </div>
             <div><span class="text-muted">Coordinadores:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
             <div><span class="text-muted">Técnicos:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+            {% if z.encargado_activo %}
+            <div><span class="text-muted">Encargado:</span> {{ z.encargado_activo }}</div>
+            {% elif z.coordinador_unico %}
+            <div><span class="text-muted">Sin encargado:</span> firma {{ z.coordinador_unico }}, único coordinador de la zona.</div>
+            {% else %}
+            <div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Sin encargado: nadie puede firmar como coordinador</div>
+            {% endif %}
+            {% if es_admin %}
+            <form method="post" class="d-flex gap-2 mt-2">
+              {% csrf_token %}<input type="hidden" name="accion" value="encargado"><input type="hidden" name="zona" value="{{ z.pk }}">
+              <select class="form-select form-select-sm" name="usuario" aria-label="Encargado de {{ z.nombre }}">
+                <option value="">Sin encargado</option>
+                {% for u in posibles_encargados %}<option value="{{ u.pk }}" {% if u.pk == z.encargado_id %}selected{% endif %}>{{ u }}</option>{% endfor %}
+              </select>
+              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+            </form>
+            {% endif %}
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
               <span><i class="bi bi-thermometer-snow me-1"></i>Aires acondicionados:
                 <strong>{% if z.aires_activo %}activos{% else %}inactivos{% endif %}</strong></span>
@@ -113,7 +130,7 @@
                 {% for z in opciones_zona %}
                 <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.nombre }}</label>
                 {% endfor %}
-                <button class="btn btn-sm btn-outline-primary ms-auto">Guardar</button>
+                <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary ms-auto">Guardar</button>
               </div>
             </form>
           </li>
@@ -141,7 +158,7 @@
                   {% for z in opciones_zona %}<option value="{{ z.pk }}" {% if z in t.zonas.all %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
                 </select>
               </div>
-              <div class="col-4 col-md-2 d-grid"><button class="btn btn-sm btn-outline-primary">Guardar</button></div>
+              <div class="col-4 col-md-2 d-grid"><button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button></div>
             </form>
           </li>
           {% endfor %}

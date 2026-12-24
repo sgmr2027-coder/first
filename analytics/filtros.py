@@ -12,6 +12,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.http import urlencode
 
+from firmas.services import pendientes_de
 from inventory.models import Rack, RegistroPlanta, Tienda, Zona
 from operations.models import RegistroActividad, VisitaAires
 from planning.models import EstadoOrden
@@ -39,6 +40,7 @@ class Filtros:
     responsable: str = ''  # 't:ID' (técnico) o 'e:ID' (empresa), como en servicios
     fecha_inicio: date | None = None
     fecha_fin: date | None = None
+    firma: str = ''  # 'pendiente' = solo los informes que al usuario le falta firmar
 
     def query(self):
         """Parámetros para los enlaces de exportar."""
@@ -46,7 +48,7 @@ class Filtros:
             'tienda': self.tienda, 'tipo_activo': self.tipo_activo,
             'fecha_inicio': self.fecha_inicio.isoformat() if self.fecha_inicio else '',
             'fecha_fin': self.fecha_fin.isoformat() if self.fecha_fin else '',
-            'zona': self.zona, 'responsable': self.responsable,
+            'zona': self.zona, 'responsable': self.responsable, 'firma': self.firma,
         })
 
 
@@ -115,6 +117,13 @@ def registros(usuario, f):
         racks, plantas, aires = racks.none(), plantas.none(), aires.none()
         internas, externas = internas.filter(tipo=f.tipo_activo), externas.filter(tipo=f.tipo_activo)
 
+    if f.firma:
+        pendientes = pendientes_de(usuario)
+        racks, plantas, aires = (qs.filter(pk__in=pendientes[clave].order_by().values('pk'))
+                                 for qs, clave in ((racks, 'racks'), (plantas, 'plantas'), (aires, 'aires')))
+        internas = internas.filter(pk__in=pendientes['servicios'].order_by().values('pk'))
+        externas = externas.none()  # sin informe de SIGMA: no hay nada que firmar
+
     if f.responsable:
         clase, _, pk = f.responsable.partition(':')
         if clase == 't':
@@ -150,7 +159,7 @@ def leer_filtros(request):
     """(Filtros, Opciones) de la petición."""
     usuario = request.user
     pedido = {k: request.GET.get(k, '').strip()
-              for k in ('zona', 'tienda', 'tipo_activo', 'responsable', 'fecha_inicio', 'fecha_fin')}
+              for k in ('zona', 'tienda', 'tipo_activo', 'responsable', 'fecha_inicio', 'fecha_fin', 'firma')}
 
     zonas = list(limitar_a_zonas(Zona.objects.filter(activo=True), usuario, 'pk').order_by('nombre'))
     zona = pedido['zona'] if pedido['zona'] in {str(z.pk) for z in zonas} else ''
@@ -166,6 +175,7 @@ def leer_filtros(request):
         tipo_activo=pedido['tipo_activo'] if pedido['tipo_activo'] in TIPOS else 'todos',
         fecha_inicio=_fecha(pedido['fecha_inicio']),
         fecha_fin=_fecha(pedido['fecha_fin']),
+        firma='pendiente' if pedido['firma'] == 'pendiente' else '',
     )
 
     # Responsables: solo quienes tienen filas con los demás filtros.

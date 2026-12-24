@@ -3,12 +3,15 @@ import csv
 import heapq
 from datetime import date, datetime, time, timedelta
 from itertools import islice
+from urllib.parse import parse_qsl
 
 from django.db.models import F, ExpressionWrapper, DurationField, Count, Sum
 from django.http import JsonResponse, StreamingHttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import TemplateView, View
 
+from firmas.services import marcar_firmas, pendientes_de
 from users.mixins import GestionRequiredMixin
 from users.zonas import limitar_a_zonas
 from planning.models import EstadoOrden, OrdenPreventiva
@@ -82,6 +85,22 @@ def _marcar_servicio(orden, externa):
     orden.actividad = 'Cambio de aceite' if orden.tipo == TipoServicio.ACEITE else 'Mantenimiento'
     orden.responsable = orden.asignado
     orden.hay_pdf = _hay_pdf(orden)
+
+
+def _marcar_informe(fila):
+    """Dirección del PDF de la fila ('' si no tiene informe) y texto que la identifica."""
+    if fila.es_servicio:
+        ruta = 'servicios:pdf' if fila.hay_pdf else None
+        equipo, tienda = fila.tipo_equipo, fila.tienda.nombre
+    elif fila.es_aire:
+        ruta = 'operations:pdf_aires' if fila.cerrado else None
+        equipo, tienda = 'aires acondicionados', fila.tienda.nombre
+    else:
+        ruta = ('operations:pdf_planta' if fila.es_planta else 'operations:pdf_rack') if fila.cerrado else None
+        eq = fila.planta if fila.es_planta else fila.rack
+        equipo, tienda = eq.id_qr, eq.tienda.nombre
+    fila.url_pdf = reverse(ruta, args=[fila.pk]) if ruta else ''
+    fila.descripcion = f'{equipo}, {tienda}, {timezone.localtime(fila.hora_inicio):%d/%m/%Y}'
 
 
 def _pct(hechos, total):
@@ -214,7 +233,13 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['mttr_minutos'] = round(total.total_seconds() / 60 / cerrados, 1) if cerrados else None
 
         # Historial unificado (las 100 visitas más recientes)
-        context['historial'] = _historial(regs, limite=100)
+        historial = _historial(regs, limite=100)
+        marcar_firmas(historial, request.user)
+        for fila in historial:
+            _marcar_informe(fila)
+        context['historial'] = historial
+        context['hay_mas'] = context['visitas_conteo'] > len(historial)
+        context['pendientes_mios'] = sum(qs.count() for qs in pendientes_de(request.user).values())
 
         # Cobertura de preventivos (% PDVs con preventivo — Racks / Plantas)
         cobertura = _calcular_cobertura_preventivos(
@@ -249,6 +274,9 @@ class DashboardView(GestionRequiredMixin, TemplateView):
         context['fecha_fin_seleccionada'] = filtros.fecha_fin.isoformat() if filtros.fecha_fin else ''
         context['tipo_activo_seleccionado'] = filtros.tipo_activo
         context['query_filtros'] = filtros.query()
+        context['firma_seleccionada'] = filtros.firma
+        # El filtro de firma conserva los demás: van como campos ocultos de su propio formulario.
+        context['otros_filtros'] = [(k, v) for k, v in parse_qsl(filtros.query()) if k != 'firma']
         return context
 
 

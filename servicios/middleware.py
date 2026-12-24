@@ -20,6 +20,13 @@ PERMITIDAS = frozenset({
     'operations:subir_foto',
     'operations:foto',
     'operations:eliminar_foto',
+    # Sus aceptaciones y la firma de sus propios informes.
+    'firmas:aceptar',
+    'firmas:documentos',
+    'firmas:constancia',
+    'firmas:mi_firma',
+    'firmas:imagen',
+    'firmas:firmar',
 })
 
 

@@ -21,4 +21,5 @@ urlpatterns = [
     path('', include('planning.urls')),
     path('', include('transportes.urls')),
     path('', include('servicios.urls')),
+    path('', include('firmas.urls')),
 ]

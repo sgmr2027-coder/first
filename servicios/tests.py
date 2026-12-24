@@ -461,7 +461,8 @@ class RecorridoContratistaTest(Base):
     """Recorre TODO el urlconf: cualquier URL nueva queda cerrada para el contratista."""
     PERMITIDAS = {'favicon', 'users:login', 'users:logout', 'servicios:mis', 'servicios:orden', 'servicios:iniciar',
                   'servicios:informe', 'servicios:pdf', 'operations:subir_foto', 'operations:foto',
-                  'operations:eliminar_foto'}
+                  'operations:eliminar_foto', 'firmas:aceptar', 'firmas:documentos', 'firmas:constancia',
+                  'firmas:mi_firma', 'firmas:imagen', 'firmas:firmar'}
 
     def todas(self, patrones=None, base='/', espacio=''):
         for p in patrones if patrones is not None else get_resolver().url_patterns:

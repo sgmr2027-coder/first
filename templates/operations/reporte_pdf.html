@@ -216,20 +216,6 @@
             line-height: 1.3;
         }
 
-        .footer-table {
-            width: 100%;
-            margin-top: 25px;
-        }
-
-        .sig-box {
-            border-top: 1px solid #1E2A45;
-            width: 80%;
-            margin: 0 auto;
-            padding-top: 4px;
-            text-align: center;
-            font-size: 7.5pt;
-        }
-
         .status-badge {
             padding: 1px 4px;
             border-radius: 3px;
@@ -255,7 +241,7 @@
     <table class="header-table">
         <tr>
             <td class="header-logo">
-                <img src="{% static 'image/logo_sostenibilidad.png' %}" width="110" style="display: block;">
+                <img src="{% static 'image/logo_sostenibilidad_pdf.jpg' %}" width="110" style="display: block;">
             </td>
             <td class="doc-title-box">
                 <div class="doc-title">Check List de Mantenimiento</div>
@@ -507,29 +493,7 @@
         {{ registro.observaciones|default:"Sin observaciones adicionales registradas." }}
     </div>
 
-    <!-- FIRMAS -->
-    <table class="footer-table">
-        <tr>
-            <td>
-                <div class="sig-box">
-                    {{ registro.tecnico.nombre_visible }}<br>
-                    <b>Responsable Técnico</b>
-                </div>
-            </td>
-            <td>
-                <div class="sig-box">
-                    <br>
-                    <b>Coordinador de Mantenimiento</b>
-                </div>
-            </td>
-            <td>
-                <div class="sig-box">
-                    <br>
-                    <b>Jefe de Mantenimiento</b>
-                </div>
-            </td>
-        </tr>
-    </table>
+    {% include 'firmas/_firmas_pdf.html' %}
 
     <div style="text-align: center; margin-top: 15px; font-size: 6pt; color: #6B7DA0;">
         Generado automáticamente por SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos) · Sello ORO ICONTEC · CER-88-25-047 · Documento técnico oficial

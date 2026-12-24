@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'planning',
     'transportes',
     'servicios',
+    'firmas',
 ]
 
 MIDDLEWARE = [
@@ -50,6 +51,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'firmas.middleware.AceptacionMiddleware',
     'servicios.middleware.ContratistaMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'users.middleware.PrecargaIngresoMiddleware',
@@ -88,6 +90,9 @@ TRANSPORTES_DIAS_ATRAS = 3
 # grandes en una sola visita se superan los 1000 campos que Django admite por defecto.
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
+# Antes de usar SIGMA hay que aceptar el aviso de datos y las condiciones de firma.
+EXIGIR_ACEPTACION = True
+
 USE_I18N = True
 USE_TZ = True
 

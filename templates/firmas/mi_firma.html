@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Mi firma | SIGMA{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 46rem;">
+  <h1 class="mb-3">Mi firma</h1>
+
+  <section class="card mb-3">
+    <div class="card-body">
+      <h2 class="h5">Aceptación</h2>
+      {% if aceptado %}
+      <p class="mb-2">Aceptaste el aviso de datos y las condiciones de firma vigentes.</p>
+      <a href="{% url 'firmas:constancia' %}" target="_blank" rel="noopener">Ver constancia (PDF)</a>
+      {% else %}
+      <p class="mb-2">Te falta aceptar los documentos vigentes. Sin eso no se registra tu firma.</p>
+      <a class="btn btn-primary" href="{% url 'firmas:aceptar' %}?next={% url 'firmas:mi_firma' %}">Revisar y aceptar</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card mb-3">
+    <div class="card-body">
+      <h2 class="h5">Firma dibujada (opcional)</h2>
+      {% if not autoriza %}
+      {% include 'firmas/_documento.html' with doc=doc_dibujo %}
+      <form method="post" class="border-top pt-3 mt-3">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="autorizar">
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="acepto_dibujo" value="1" id="acepto_dibujo" required>
+          <label class="form-check-label" for="acepto_dibujo">{{ doc_dibujo.casilla }}</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Autorizar</button>
+      </form>
+      {% else %}
+      {% if firma %}
+      <p class="small text-muted mb-1">Firma actual</p>
+      <img src="{% url 'firmas:imagen' %}" alt="Tu firma actual" class="border rounded bg-white mb-3" style="max-width: 100%; max-height: 7rem;">
+      {% endif %}
+      <form method="post" id="form-dibujo">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="guardar">
+        <input type="hidden" name="dibujo" id="dibujo">
+        <label class="form-label" for="lienzo">{% if firma %}Firma de nuevo para reemplazarla{% else %}Firma dentro del recuadro{% endif %}</label>
+        <canvas id="lienzo" class="border rounded bg-white d-block w-100" style="height: 12rem; max-width: 36rem; touch-action: none; cursor: crosshair;"></canvas>
+        <div class="text-danger small mt-1" id="sin-trazo" role="alert" hidden>Primero firma en el recuadro.</div>
+        <div class="d-flex gap-2 mt-2">
+          <button type="button" class="btn btn-outline-secondary" id="borrar">Borrar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+      <form method="post" class="border-top pt-3 mt-3" onsubmit="return confirm('¿Quitar tu firma dibujada y retirar la autorización?');">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="quitar">
+        <button type="submit" class="btn btn-outline-danger btn-sm">Quitar mi firma dibujada</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if ejecuta %}
+  <section class="card mb-4">
+    <div class="card-body">
+      <h2 class="h5">Informes tuyos sin firmar</h2>
+      {% if pendientes %}
+      <form method="post" action="{% url 'firmas:firmar' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'firmas:mi_firma' %}">
+        <p class="small text-muted">Revisa cada PDF antes de firmar. Puedes firmar hasta 50 a la vez.</p>
+        <ul class="list-group mb-3">
+          {% for p in pendientes %}
+          <li class="list-group-item d-flex align-items-center gap-3">
+            <input class="form-check-input flex-shrink-0 m-0" type="checkbox" name="informe" value="{{ p.valor }}" id="inf-{{ forloop.counter }}">
+            <label class="flex-grow-1" for="inf-{{ forloop.counter }}">
+              <span class="d-block fw-semibold">{{ p.titulo }}</span>
+              <span class="d-block small text-muted">{{ p.detalle }} · {{ p.momento|date:"d/m/Y" }}</span>
+            </label>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ p.pdf }}" target="_blank" rel="noopener" aria-label="Ver PDF de {{ p.titulo }}"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>
+          </li>
+          {% endfor %}
+        </ul>
+        <label class="form-label" for="password">Tu contraseña</label>
+        <input type="password" class="form-control mb-3" id="password" name="password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary">Firmar seleccionados</button>
+      </form>
+      {% else %}
+      <p class="mb-0">No tienes informes pendientes de firma.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const lienzo = document.getElementById('lienzo');
+  if (!lienzo) return;
+  const ctx = lienzo.getContext('2d');
+  const aviso = document.getElementById('sin-trazo');
+  let trazos = [], actual = null, ancho = 0, alto = 0;
+
+  function medio(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+  // Curvas por los puntos medios: el trazo queda suave.
+  function dibujar() {
+    ctx.clearRect(0, 0, ancho, alto);
+    ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = ctx.fillStyle = '#18202c';
+    for (const t of trazos) {
+      ctx.beginPath();
+      if (t.length === 1) { ctx.arc(t[0][0], t[0][1], 1.2, 0, 2 * Math.PI); ctx.fill(); continue; }
+      ctx.moveTo(t[0][0], t[0][1]);
+      for (let i = 1; i < t.length - 1; i++) {
+        const m = medio(t[i], t[i + 1]);
+        ctx.quadraticCurveTo(t[i][0], t[i][1], m[0], m[1]);
+      }
+      ctx.lineTo(t[t.length - 1][0], t[t.length - 1][1]);
+      ctx.stroke();
+    }
+  }
+  function ajustar() {
+    const nuevoAncho = lienzo.clientWidth, nuevoAlto = lienzo.clientHeight;
+    if (!nuevoAncho || (nuevoAncho === ancho && nuevoAlto === alto)) return;
+    ancho = nuevoAncho; alto = nuevoAlto;
+    // El servidor admite hasta 2000 x 1200 px.
+    const escala = Math.min(window.devicePixelRatio || 1, 2000 / ancho, 1200 / alto);
+    lienzo.width = Math.floor(ancho * escala); lienzo.height = Math.floor(alto * escala);
+    ctx.setTransform(escala, 0, 0, escala, 0, 0);
+    dibujar();
+  }
+  function punto(e) {
+    const r = lienzo.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+  lienzo.addEventListener('pointerdown', function (e) {
+    if (e.button) return;
+    e.preventDefault();
+    lienzo.setPointerCapture(e.pointerId);
+    actual = [punto(e)]; trazos.push(actual); aviso.hidden = true; dibujar();
+  });
+  lienzo.addEventListener('pointermove', function (e) {
+    if (!actual) return;
+    actual.push(punto(e)); dibujar();
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) {
+    lienzo.addEventListener(n, function () { actual = null; });
+  });
+  document.getElementById('borrar').addEventListener('click', function () { trazos = []; actual = null; dibujar(); });
+  document.getElementById('form-dibujo').addEventListener('submit', function (e) {
+    if (!trazos.length) { e.preventDefault(); aviso.hidden = false; return; }
+    document.getElementById('dibujo').value = lienzo.toDataURL('image/png');
+  });
+  window.addEventListener('resize', ajustar);
+  ajustar();
+})();
+</script>
+{% endblock %}

@@ -17,7 +17,8 @@ class MarcaAdmin(admin.ModelAdmin):
 
 @admin.register(Zona)
 class ZonaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'descripcion', 'total_tiendas', 'aires_activo', 'activo')
+    list_display = ('nombre', 'descripcion', 'encargado', 'total_tiendas', 'aires_activo', 'activo')
+    list_select_related = ('encargado',)
     search_fields = ('nombre',)
     list_editable = ('aires_activo', 'activo')
 

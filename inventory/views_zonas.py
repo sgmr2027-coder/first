@@ -1,7 +1,7 @@
 """
 Pantalla «Zonas»: quién atiende qué.
 
-- Jefe y coordinador transversal: crean zonas, asignan coordinadores, técnicos y tiendas.
+- Jefe y coordinador transversal: crean zonas, asignan coordinadores, encargados, técnicos y tiendas.
 - Coordinador con zonas: ve las suyas y solo mueve técnicos entre «sin zona» y sus zonas.
 - Coordinador sin zonas: solo consulta.
 """
@@ -22,6 +22,7 @@ from . import normalizacion as norm
 from .models import Tienda, Zona
 
 ROLES_ADMINISTRAN = (Rol.COORDINADOR_TRANSVERSAL, Rol.JEFE)
+ROLES_ENCARGADO = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
 MAX_LINEAS = 1000
 
 
@@ -91,10 +92,14 @@ class ZonasView(GestionRequiredMixin, View):
         es_admin = administra(usuario)
         coordinadores, tecnicos = _personas(Rol.COORDINADOR), _personas(Rol.TECNICO)
         zonas = list(limitar_a_zonas(Zona.objects.annotate(n_tiendas=Count('tiendas')), usuario, 'pk')
-                     .order_by('nombre'))
+                     .select_related('encargado').order_by('nombre'))
         for zona in zonas:
             zona.coordinadores = [u for u in coordinadores if zona in u.zonas.all()]
             zona.tecnicos = [u for u in tecnicos if zona in u.zonas.all()]
+            encargado = zona.encargado
+            zona.encargado_activo = encargado if encargado and encargado.activo and encargado.is_active else None
+            unicos = [u for u in zona.coordinadores if u.is_active]
+            zona.coordinador_unico = unicos[0] if len(unicos) == 1 else None
         ctx = {
             'es_admin': es_admin,
             'zonas': zonas,
@@ -105,6 +110,9 @@ class ZonasView(GestionRequiredMixin, View):
         }
         if es_admin:
             ctx['coordinadores'] = coordinadores
+            ctx['posibles_encargados'] = sorted(
+                (u for u in coordinadores + _personas(Rol.COORDINADOR_TRANSVERSAL) if u.is_active),
+                key=lambda u: u.nombre_visible.lower())
             ctx['tiendas_sin_zona'] = Tienda.objects.filter(zona__isnull=True).order_by('nombre')
         return render(request, 'inventory/zonas.html', ctx)
 
@@ -120,6 +128,8 @@ class ZonasView(GestionRequiredMixin, View):
             return self._aires(request)
         if accion == 'coordinador':
             return self._coordinador(request)
+        if accion == 'encargado':
+            return self._encargado(request)
         if accion in ('tiendas_previa', 'tiendas_guardar'):
             return self._tiendas(request, guardar=accion == 'tiendas_guardar')
         return redirect('inventory:zonas')
@@ -155,6 +165,28 @@ class ZonasView(GestionRequiredMixin, View):
         coordinador.zonas.set(zonas)
         detalle = ', '.join(z.nombre for z in zonas) or 'sin zona: ve todas'
         messages.success(request, f'{coordinador}: {detalle}.')
+        return redirect('inventory:zonas')
+
+    def _encargado(self, request):
+        zona = _zona(request.POST.get('zona'))
+        pk = request.POST.get('usuario', '')
+        if pk and not pk.isdigit():
+            raise Http404
+        encargado = get_object_or_404(get_user_model(), pk=pk, rol__in=ROLES_ENCARGADO,
+                                      activo=True, is_active=True) if pk else None
+        detalle = ''
+        with transaction.atomic():
+            zona.encargado = encargado
+            zona.save(update_fields=['encargado'])
+            # Un coordinador limitado a otras zonas no vería los informes que debe firmar.
+            # Sin ninguna zona ya ve todas: agregarle una lo limitaría.
+            if encargado and encargado.rol == Rol.COORDINADOR:
+                suyas = set(encargado.zonas.values_list('pk', flat=True))
+                if suyas and zona.pk not in suyas:
+                    encargado.zonas.add(zona)
+                    detalle = ' También se le asignó la zona para que pueda ver sus informes.'
+        nombre = f'encargado {encargado}' if encargado else 'sin encargado'
+        messages.success(request, f'{zona.nombre}: {nombre}.{detalle}')
         return redirect('inventory:zonas')
 
     def _tecnico(self, request):

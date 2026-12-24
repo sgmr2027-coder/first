@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load firmas_tags %}
 {% load static %}
 {% block title %}Revisión Planta — {{ registro.planta.id_qr }}{% endblock %}
 {% block content %}
@@ -231,6 +232,7 @@
         {% include 'operations/_fotos.html' with tipo='planta' %}
       </div>
 
+      {% aviso_firma %}
       <div class="d-grid gap-2 mb-5">
         <button type="submit" class="btn btn-success btn-lg fw-bold">
           <i class="bi bi-check-circle-fill me-2"></i> Finalizar y Generar PDF

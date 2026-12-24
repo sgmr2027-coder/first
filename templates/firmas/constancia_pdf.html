@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Constancia de aceptación - SIGMA</title>
+    <style>
+        @page { size: letter portrait; margin: 1.6cm; }
+        body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 9pt; color: #1E2A45; }
+        h1 { font-size: 14pt; color: #0047BB; }
+        h2 { font-size: 11pt; margin-top: 14px; -pdf-keep-with-next: true; }
+        .datos { width: 100%; }
+        .datos td { border: 1px solid #D8E0EE; padding: 3px 5px; }
+    </style>
+</head>
+<body>
+<h1>Constancia de aceptaciones en SIGMA</h1>
+<p>Persona: <b>{{ persona.nombre_visible }}</b> (usuario {{ persona.username }}). Generada el {{ ahora|date:"d/m/Y H:i" }}.</p>
+{% for f in filas %}
+<h2>{{ f.titulo }}</h2>
+<table class="datos">
+    <tr><td style="width: 22%;">Nombre</td><td style="width: 78%;">{{ f.a.nombre }}</td></tr>
+    <tr><td>Versión</td><td>{{ f.a.documento.version }}</td></tr>
+    <tr><td>Aceptada</td><td>{{ f.a.aceptada_en|date:"d/m/Y H:i:s" }}</td></tr>
+    <tr><td>Retirada</td><td>{% if f.a.retirada_en %}{{ f.a.retirada_en|date:"d/m/Y H:i:s" }}{% else %}—{% endif %}</td></tr>
+    <tr><td>Huella</td><td style="font-size: 7.5pt;">{{ f.a.documento.huella }}</td></tr>
+</table>
+<p><b>Texto aceptado</b></p>
+{{ f.a.documento.texto|linebreaks }}
+{% empty %}
+<p>No hay aceptaciones registradas.</p>
+{% endfor %}
+</body>
+</html>

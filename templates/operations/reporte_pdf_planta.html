@@ -54,7 +54,7 @@
             border-collapse: collapse;
             margin-bottom: 6px;
         }
-        .info-table td { border: 1px solid #D8E0EE; padding: 4px 8px; }
+        .info-table td { border: 1px solid #D8E0EE; padding: 3px 8px; }
         .lbl {
             background-color: #F7F9FC;
             font-weight: bold;
@@ -69,7 +69,7 @@
         .section-bar {
             background: #2E3A4E;
             color: #FFFFFF;
-            padding: 4px 10px;
+            padding: 3px 10px;
             font-weight: bold;
             font-size: 8.5pt;
             text-transform: uppercase;
@@ -129,15 +129,6 @@
             font-size: 8pt;
             line-height: 1.4;
         }
-        .footer-table { width: 100%; margin-top: 20px; }
-        .sig-box {
-            border-top: 1px solid #1E2A45;
-            width: 80%;
-            margin: 0 auto;
-            padding-top: 4px;
-            text-align: center;
-            font-size: 7.5pt;
-        }
     </style>
 </head>
 <body>
@@ -148,7 +139,7 @@
 <table class="header-table">
     <tr>
         <td class="header-logo">
-            <img src="{% static 'image/logo_sostenibilidad.png' %}" width="110" style="display:block;">
+            <img src="{% static 'image/logo_sostenibilidad_pdf.jpg' %}" width="110" style="display:block;">
         </td>
         <td class="doc-title-box">
             <div class="doc-title">Formato de Revisión Mensual de Plantas Eléctricas</div>
@@ -312,31 +303,9 @@
     {{ registro.observaciones|default:"Sin observaciones adicionales registradas." }}
 </div>
  
-<!-- ══ FIRMAS ══ -->
-<table class="footer-table">
-    <tr>
-        <td>
-            <div class="sig-box">
-                {% if registro.tecnico %}
-                    {{ registro.tecnico.nombre_visible }}
-                {% endif %}<br>
-                <b>Responsable Técnico</b>
-            </div>
-        </td>
-        <td>
-            <div class="sig-box">
-                <br><b>Coordinador de Mantenimiento</b>
-            </div>
-        </td>
-        <td>
-            <div class="sig-box">
-                <br><b>Jefe de Mantenimiento</b>
-            </div>
-        </td>
-    </tr>
-</table>
+{% include 'firmas/_firmas_pdf.html' %}
  
-<div style="text-align:center; margin-top:12px; font-size:6pt; color:#6B7DA0;">
+<div style="text-align:center; margin-top:4px; font-size:6pt; color:#6B7DA0;">
     Generado automáticamente por SIGMA (Sistema Integral de Gestión de Mantenimiento de Activos) · Sello ORO ICONTEC · CER-88-25-047 · Documento técnico oficial
 </div>
 

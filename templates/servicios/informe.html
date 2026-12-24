@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load firmas_tags %}
 {% load static %}
 {% block title %}Informe {{ orden.ticket }} — SIGMA{% endblock %}
 
@@ -99,6 +100,7 @@
 
       <div class="d-grid gap-2 mb-4">
         <button class="btn btn-outline-primary btn-lg" name="accion" value="guardar">Guardar avance</button>
+        {% aviso_firma %}
         <button class="btn btn-primary btn-lg" name="accion" value="finalizar">Finalizar</button>
       </div>
     </form>
