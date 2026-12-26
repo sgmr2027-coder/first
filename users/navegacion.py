@@ -76,7 +76,7 @@ def _areas(user):
         ] + _transportes(user)
     return [
         ('Mi trabajo', 'bi-tools', [
-            _item('Escanear equipo', 'bi-qr-code-scan', 'operations:scanner',
+            _item('Iniciar trabajo', 'bi-play-circle', 'operations:scanner',
                   ('operations:ficha', 'operations:ficha_planta', 'operations:checkin', 'operations:checkout',
                    'operations:revision_planta', 'operations:ficha_aires', 'operations:visita_aires')),
             _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda', ('servicios:orden', 'servicios:informe')),
@@ -112,7 +112,7 @@ def menu(request):
     # Barra inferior del celular para técnicos: sus cuatro accesos directos, con texto.
     inferior = []
     if user.rol == Rol.TECNICO:
-        cortos = {'operations:scanner': 'Escanear', 'planning:mi_agenda': 'Agenda',
+        cortos = {'operations:scanner': 'Iniciar', 'planning:mi_agenda': 'Agenda',
                   'operations:mis_intervenciones': 'Tiendas', 'transportes:mis': 'Ruta'}
         for a in areas:
             for it in a['items']:

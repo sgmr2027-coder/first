@@ -49,7 +49,7 @@ class NavegacionTest(TestCase):
         r = self.client.get(reverse('operations:scanner'))
         self.assertEqual(self._areas(r), ['Mi trabajo', 'Equipos', 'Transportes'])
         self.assertEqual([i['etiqueta'] for i in r.context['menu_inferior']],
-                         ['Escanear', 'Agenda', 'Tiendas', 'Ruta'])
+                         ['Iniciar', 'Agenda', 'Tiendas', 'Ruta'])
         # Los técnicos consultan el inventario, pero no registran equipos.
         etiquetas = [i['etiqueta'] for a in r.context['menu_areas'] for i in a['items']]
         self.assertIn('Inventario', etiquetas)

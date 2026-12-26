@@ -352,7 +352,7 @@ class CampoUnidadTest(Base):
         resp = self.client.post(url, {'corriente1_compresor_1': '14.2', f'presion_succion_{temperatura}': '33',
                                       'presion_descarga': '250', 'condensador_limpio': 'limpio'})
         self.assertContains(resp, 'Unidad 1 a 1:')
-        self.assertContains(resp, 'Escanear otro equipo')
+        self.assertContains(resp, 'Elegir otro equipo')
         self.assertEqual(OrdenPreventiva.objects.get(rack=und).estado, EstadoOrden.COMPLETADA)
 
         pdf = self.client.get(reverse('operations:pdf_rack', args=[registro.pk]))
@@ -384,7 +384,7 @@ class CampoUnidadTest(Base):
         und = self.unidad()
         bloqueo = self.client.get(reverse('operations:ficha', args=[und.pk]))
         self.assertContains(bloqueo, 'Rack con tarea abierta')
-        self.assertContains(bloqueo, 'Unidad 1 a 1 que intentaste escanear')
+        self.assertContains(bloqueo, 'Unidad 1 a 1 que intentaste abrir')
 
 
 class ReportesUnidadTest(Base):

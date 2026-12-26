@@ -265,7 +265,7 @@
         <tr>
             <td class="lbl">Tienda</td>
             <td class="val">{{ rack.tienda.nombre }}</td>
-            <td class="lbl">{% if rack.es_unidad %}Unidad 1 a 1 / QR{% else %}Rack / QR{% endif %}</td>
+            <td class="lbl">{% if rack.es_unidad %}Unidad 1 a 1{% else %}Rack{% endif %}</td>
             <td class="val">{{ rack.id_qr }}</td>
             <td class="lbl">Actividad</td>
             <td class="val">{{ registro.get_tipo_actividad_display|upper }}</td>

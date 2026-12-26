@@ -69,7 +69,7 @@ class EquipoBaseForm(forms.ModelForm):
         self.fields['marca'].choices = [('', '— Seleccionar marca —')] + [
             (m.nombre, m.nombre) for m in Marca.para(self.tipo)
         ]
-        self.fields['id_qr'].label = 'Código QR / ID del equipo'
+        self.fields['id_qr'].label = 'Código del equipo'
         self.fields['id_qr'].help_text = 'Tal como aparece en la etiqueta. Se guarda en MAYÚSCULAS.'
         self.fields['modelo'].required = True
         self.fields['ubicacion'].widget.attrs.update({'class': 'form-control'})

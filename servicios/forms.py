@@ -33,7 +33,7 @@ class TrampaForm(forms.ModelForm):
     class Meta:
         model = TrampaGrasa
         fields = ['tienda', 'id_qr', 'ubicacion', 'capacidad_litros']
-        labels = {'id_qr': 'Código QR / ID del equipo', 'ubicacion': 'Ubicación',
+        labels = {'id_qr': 'Código del equipo', 'ubicacion': 'Ubicación',
                   'capacidad_litros': 'Capacidad en litros (opcional)'}
         widgets = {
             'id_qr': forms.TextInput(attrs={'class': 'form-control text-uppercase', 'autocomplete': 'off',
