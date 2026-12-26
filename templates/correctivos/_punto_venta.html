@@ -11,6 +11,6 @@
     <span class="input-group-text">MC</span>
     {{ form.ticket }}
   </div>
-  {% if form.ticket.errors %}<div class="invalid-feedback d-block">{{ form.ticket.errors.0 }}</div>{% endif %}
-  <div class="form-text" id="ayuda-digito">{% if datos.digito %}En esta zona el número empieza por {{ datos.digito }}.{% endif %}</div>
+  <div class="invalid-feedback d-block" id="error-ticket" role="alert">{{ form.ticket.errors.0 }}</div>
+  <div class="form-text" id="ayuda-digito" data-digito="{{ datos.digito }}">{% if datos.digito %}En esta zona el número empieza por {{ datos.digito }}.{% endif %}</div>
 </div>

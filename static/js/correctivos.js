@@ -9,6 +9,32 @@
 
   const tienda = porId('id_tienda');
   const caja = porId('datos-tienda');
+
+  // El primer número del ticket es el de la zona: si no coincide, se marca en rojo al escribir.
+  const ticket = porId('id_ticket');
+  const errorTicket = porId('error-ticket');
+  const ayudaDigito = porId('ayuda-digito');
+
+  function marcarTicket(mensaje) {
+    errorTicket.textContent = mensaje;
+    ticket.classList.toggle('is-invalid', !!mensaje);
+    ticket.setAttribute('aria-invalid', mensaje ? 'true' : 'false');
+  }
+
+  function revisarTicket() {
+    const digito = ayudaDigito.dataset.digito;
+    const numero = ticket.value.replace(/\s+/g, '').replace(/^MC/i, '');
+    const mal = !!digito && !!numero && numero[0] !== digito;
+    const zona = caja.querySelector('[data-dato="zona"]').textContent;
+    marcarTicket(mal ? 'Este ticket no corresponde a ' + zona + ': debe empezar por ' + digito + '.' : '');
+  }
+
+  if (ticket && errorTicket) {
+    ticket.setAttribute('aria-describedby', 'error-ticket ayuda-digito');
+    ticket.addEventListener('input', revisarTicket);
+    if (errorTicket.textContent.trim()) marcarTicket(errorTicket.textContent.trim());  // lo que dijo el servidor
+    else revisarTicket();
+  }
   if (tienda && caja) {
     const buscar = porId('buscar-tienda');
     const opciones = Array.from(tienda.options);
@@ -31,6 +57,9 @@
     let pedido = null;
     tienda.addEventListener('change', async () => {
       if (pedido) pedido.abort();
+      ayudaDigito.dataset.digito = '';  // hasta saber la zona de la nueva tienda
+      ayudaDigito.textContent = '';
+      revisarTicket();
       if (!tienda.value) { caja.hidden = true; return; }
       pedido = new AbortController();
       try {
@@ -39,11 +68,10 @@
         if (!r.ok || r.redirected) throw new Error('sin datos');
         const datos = await r.json();
         caja.querySelectorAll('[data-dato]').forEach((el) => { el.textContent = datos[el.dataset.dato] || '—'; });
-        const digito = porId('ayuda-digito');
-        if (digito) {
-          digito.textContent = datos.digito ? 'En esta zona el número empieza por ' + datos.digito + '.'
-            : 'Esta zona no tiene número de ticket: pide que lo pongan en Zonas.';
-        }
+        ayudaDigito.dataset.digito = datos.digito;
+        ayudaDigito.textContent = datos.digito ? 'En esta zona el número empieza por ' + datos.digito + '.'
+          : 'Esta zona no tiene número de ticket: pide que lo pongan en Zonas.';
+        revisarTicket();
         caja.hidden = false;
         if (equipo) {
           const actual = equipo.value;
