@@ -26,11 +26,11 @@
         {% include 'verificaciones/_datos.html' with lineas=lineas_actuales %}
         <p class="small mt-2 mb-0">Al aprobar, el equipo queda inactivo y conserva su historial.</p>
       {% elif v.estado == 'aprobada' %}
-        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Aprobado' %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Aprobado' solo_datos=nuevo %}
       {% elif cambio %}
-        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Actual' titulo_despues='Propuesto' %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Actual' titulo_despues='Propuesto' solo_datos=nuevo %}
       {% else %}
-        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Propuesto' %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Propuesto' solo_datos=nuevo %}
       {% endif %}
     </div></div>
 

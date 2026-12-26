@@ -1,4 +1,13 @@
 {# Antes y después, lado a lado (apilados en el celular). Lo distinto lleva fondo y la palabra «Cambió». #}
+{# En un equipo nuevo (solo_datos) no hay un antes: solo se listan los datos. #}
+{% if solo_datos %}
+{% for f in filas %}
+<div class="row g-0 small border-bottom py-2">
+  <div class="col-5 col-md-4 text-muted text-break pe-2">{{ f.etiqueta }}</div>
+  <div class="col text-break fw-semibold">{{ f.despues }}</div>
+</div>
+{% endfor %}
+{% else %}
 <div class="row g-0 small fw-semibold text-muted d-none d-md-flex border-bottom pb-1">
   <div class="col-md-3">Dato</div><div class="col-md">{{ titulo_antes }}</div><div class="col-md">{{ titulo_despues }}</div>
 </div>
@@ -9,3 +18,4 @@
   <div class="col-12 col-md text-break{% if f.cambio %} fw-bold{% endif %}"><span class="d-md-none text-muted fw-normal">{{ titulo_despues }}: </span>{{ f.despues }}</div>
 </div>
 {% endfor %}
+{% endif %}

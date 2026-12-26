@@ -6,7 +6,7 @@
   <div class="col-12 col-md-9 col-lg-7">
     <h1 class="h4 fw-bold mb-1 text-break">{{ tienda.nombre }}</h1>
     <p class="text-muted small mb-2">
-      {% if tanda %}Tanda {{ tanda.tanda.nombre }}: inicia el {{ tanda.tanda.inicio|date:"d/m/Y" }}; envía antes del {{ tanda.tanda.limite_tecnicos|date:"d/m/Y" }}.
+      {% if tanda %}{{ tanda.tanda.nombre }}: inicia el {{ tanda.tanda.inicio|date:"d/m/Y" }}; envía antes del {{ tanda.tanda.limite_tecnicos|date:"d/m/Y" }}.
       {% else %}Esta tienda todavía no tiene fecha de verificación. Puedes adelantarla.{% endif %}
     </p>
     <p class="fw-semibold">{{ hechos }} de {{ equipos|length }} equipo{{ equipos|length|pluralize }} enviado{{ equipos|length|pluralize }}</p>

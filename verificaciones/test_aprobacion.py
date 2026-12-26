@@ -437,6 +437,11 @@ class PermisosGestionTest(Aprobacion):
                 self.assertContains(r, 'id="form-equipo"')
                 self.assertEqual('Placa ilegible o sin placa: revisa' in r.content.decode(), equipo is self.planta)
 
+    def test_equipo_nuevo_se_muestra_sin_antes(self):
+        r = self.pantalla(self.proponer())
+        for texto in ('Cambió', 'Antes', '{#'):
+            self.assertNotContains(r, texto)
+
     def test_no_esta_pausa_planes_y_cancela_preventivos(self):
         plan = PlanMantenimiento.objects.create(planta=self.planta, fecha_inicio=timezone.localdate())
         orden = OrdenPreventiva.objects.create(plan=plan, planta=self.planta, tienda=self.planta.tienda,
