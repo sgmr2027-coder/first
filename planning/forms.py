@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from inventory.models import SIN_AIRES, AireAcondicionado, PlantaElectrica, Rack, Tienda, Zona
 from users.models import Rol
-from users.zonas import limitar_a_zonas, zonas_visibles
+from users.zonas import limitar_a_zonas, zonas_para_filtro, zonas_visibles
 
 from . import services
 from .models import Frecuencia, PlanMantenimiento, PoliticaFrecuencia
@@ -259,7 +259,9 @@ class ProgramacionMasivaForm(forms.Form):
     def __init__(self, *args, usuario, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['fecha_inicio'].initial = timezone.localdate()
-        self.fields['zona'].queryset = limitar_a_zonas(self.fields['zona'].queryset, usuario, 'pk')
+        zonas = zonas_para_filtro(usuario)
+        self.fields['zona'].queryset = Zona.objects.filter(pk__in=[z.pk for z in zonas])
+        self.fields['zona'].choices = [('', 'Todas las zonas')] + [(z.pk, z.etiqueta) for z in zonas]
         self.fields['tienda'].queryset = limitar_a_zonas(self.fields['tienda'].queryset, usuario, 'zona_id')
         self.fields['tecnico'].agrupar(usuario)
 

@@ -22,7 +22,7 @@
   <div class="col-6 col-md-2">
     <select class="form-select form-select-sm" name="zona" aria-label="Zona">
       <option value="">Todas las zonas</option>
-      {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:"s" %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+      {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:"s" %}selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}
     </select>
   </div>
   <div class="col-6 col-md-3">

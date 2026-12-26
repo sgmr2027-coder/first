@@ -23,7 +23,7 @@
     {% endif %}
     <div class="col-6 col-md-3"><label class="form-label small fw-semibold" for="f-zona">Zona</label>
       <select class="form-select" id="f-zona" name="zona"><option value="">Todas</option>
-        {% for z in zonas %}<option value="{{ z.pk }}" {% if z.pk|stringformat:"s" == f_zona %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}</select></div>
+        {% for z in zonas %}<option value="{{ z.pk }}" {% if z.pk|stringformat:"s" == f_zona %}selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}</select></div>
     <div class="col-12 col-md-3"><label class="form-label small fw-semibold" for="f-usuario">Persona</label>
       <select class="form-select" id="f-usuario" name="usuario"><option value="">Todas</option>
         {% for u in usuarios %}<option value="{{ u.pk }}" {% if u.pk|stringformat:"s" == f_usuario %}selected{% endif %}>{{ u.nombre_visible }}</option>{% endfor %}</select></div>

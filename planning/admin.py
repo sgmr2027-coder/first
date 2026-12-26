@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib import admin, messages
 from django.utils import timezone
 
+from inventory.admin import ZonaFilter
 from users.models import Rol
 
 from . import services
@@ -21,7 +22,8 @@ class _SinContratistas(admin.ModelAdmin):
 @admin.register(PlanMantenimiento)
 class PlanMantenimientoAdmin(_SinContratistas):
     list_display = ('equipo_txt', 'tienda_txt', 'frecuencia', 'fecha_inicio', 'tecnico', 'tolerancia_dias', 'activo')
-    list_filter = ('frecuencia', 'activo', 'rack__tienda__zona', 'planta__tienda__zona', 'aire__tienda__zona')
+    list_filter = ('frecuencia', 'activo', ('rack__tienda__zona', ZonaFilter),
+                   ('planta__tienda__zona', ZonaFilter), ('aire__tienda__zona', ZonaFilter))
     search_fields = ('rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'rack__tienda__nombre', 'planta__tienda__nombre',
                      'aire__tienda__nombre')
     autocomplete_fields = ('rack', 'planta', 'aire')
@@ -64,7 +66,7 @@ class PlanMantenimientoAdmin(_SinContratistas):
 @admin.register(OrdenPreventiva)
 class OrdenPreventivaAdmin(_SinContratistas):
     list_display = ('ticket', 'fecha_programada', 'equipo_txt', 'tienda', 'tecnico', 'estado', 'fecha_limite', 'completada_en')
-    list_filter = ('estado', 'tienda__zona', 'tecnico', 'fecha_programada')
+    list_filter = ('estado', ('tienda__zona', ZonaFilter), 'tecnico', 'fecha_programada')
     search_fields = ('ticket', 'rack__id_qr', 'planta__id_qr', 'aire__id_qr', 'tienda__nombre')
     date_hierarchy = 'fecha_programada'
     raw_id_fields = ('plan', 'rack', 'planta', 'aire', 'registro_rack', 'registro_planta', 'visita_aires')

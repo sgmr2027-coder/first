@@ -26,7 +26,7 @@ from users.mixins import (
     TecnicoRequiredMixin,
 )
 from users.models import Rol
-from users.zonas import limitar_a_zonas, zona_pedida, zonas_visibles
+from users.zonas import ids_de_zona, limitar_a_zonas, zona_pedida, zonas_para_filtro, zonas_visibles
 
 from . import services
 from .forms import (
@@ -86,7 +86,7 @@ def _planes(usuario):
 
 
 def _zonas(usuario):
-    return limitar_a_zonas(Zona.objects.filter(activo=True), usuario, 'pk')
+    return zonas_para_filtro(usuario)
 
 
 def _avisar_carga(request, pares):
@@ -114,7 +114,7 @@ def _filtrar(qs, params):
     elif tecnico.isdigit():
         qs = qs.filter(tecnico_id=tecnico)
     if zona.isdigit():
-        qs = qs.filter(tienda__zona_id=zona)
+        qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona))
     if tipo in TIPOS_FILTRO:
         qs = qs.filter(**filtro_tipo(TIPOS_FILTRO[tipo]))
     return qs
@@ -130,7 +130,7 @@ def _servicios(usuario, params):
     if tecnico.isdigit():
         qs = qs.filter(tecnico_id=tecnico)
     if zona.isdigit():
-        qs = qs.filter(tienda__zona_id=zona)
+        qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona))
     return qs.select_related('tienda', 'empresa', 'tecnico').order_by('fecha_programada', 'pk')
 
 
@@ -383,8 +383,9 @@ class PlanesView(GestionRequiredMixin, View):
             planes = planes.filter(activo=False)
         zona = request.GET.get('zona', '')
         if zona.isdigit():
-            planes = planes.filter(Q(rack__tienda__zona_id=zona) | Q(planta__tienda__zona_id=zona)
-                                   | Q(aire__tienda__zona_id=zona))
+            zonas = ids_de_zona(zona)
+            planes = planes.filter(Q(rack__tienda__zona_id__in=zonas) | Q(planta__tienda__zona_id__in=zonas)
+                                   | Q(aire__tienda__zona_id__in=zonas))
         tipo = request.GET.get('tipo', '')
         if tipo in TIPOS_FILTRO:
             planes = planes.filter(**filtro_tipo(TIPOS_FILTRO[tipo]))
@@ -709,7 +710,7 @@ class LineaTiempoView(GestionRequiredMixin, View):
         f['zona'] = zona_pedida(request)
         if f['zona']:
             # Las reglas de frecuencia no son de ninguna zona: con una elegida no salen.
-            qs = qs.filter(_eventos_de_zonas([f['zona']])).exclude(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
+            qs = qs.filter(_eventos_de_zonas(ids_de_zona(f['zona']))).exclude(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
         if f['tipo'] in TipoEvento.values:
             qs = qs.filter(tipo=f['tipo'])
         if f['usuario'].isdigit():

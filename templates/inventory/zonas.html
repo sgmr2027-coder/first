@@ -57,71 +57,72 @@
 
     <div class="row g-3 mb-3">
       {% for z in zonas %}
-      <div class="col-12 col-md-6">
-        <div class="card border-0 shadow-sm h-100">
+      {% if z.tiene_subzonas %}
+      <div class="col-12">
+        <div class="card border-0 shadow-sm">
           <div class="card-body small text-break">
-            <div class="d-flex justify-content-between gap-2">
-              <h2 class="h6 fw-bold mb-1">{{ z.nombre }}{% if not z.activo %} <span class="badge text-bg-secondary">inactiva</span>{% endif %}</h2>
-              <span class="badge text-bg-light border align-self-start">{{ z.n_tiendas }} tienda{{ z.n_tiendas|pluralize }}</span>
+            {% include 'inventory/_zona_cabecera.html' %}
+            {% if z.coordinadores %}<div><span class="text-muted">Coordinadores de toda la zona:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+            {% if z.tecnicos %}<div><span class="text-muted">Técnicos sin subzona:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+            {% if z.propias %}
+            <div class="text-warning-emphasis mt-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ z.propias|length }} tienda{{ z.propias|length|pluralize }} sin subzona</div>
+            {% include 'inventory/_zona_tiendas.html' with tiendas=z.propias titulo='Ver tiendas sin subzona' %}
+            {% endif %}
+            <div class="row g-3 mt-0">
+              {% for h in z.hijas %}
+              <div class="col-12 col-md-6">
+                <div class="border rounded p-3 h-100">
+                  {% include 'inventory/_zona_tarjeta.html' with z=h %}
+                </div>
+              </div>
+              {% empty %}
+              <div class="col-12 text-muted">Todavía no tiene subzonas.</div>
+              {% endfor %}
             </div>
-            <div><span class="text-muted">Distrito:</span> {{ z.distrito|default:"—" }}</div>
-            {% if z.grupo %}<div>Subzona de {{ z.grupo }}</div>{% endif %}
             {% if es_admin %}
-            <form method="post" class="d-flex gap-2 mt-1 mb-2">
-              {% csrf_token %}<input type="hidden" name="accion" value="distrito_zona"><input type="hidden" name="zona" value="{{ z.pk }}">
-              <select class="form-select form-select-sm" name="distrito" aria-label="Distrito de {{ z.nombre }}">
-                <option value="">Sin distrito</option>
-                {% for d in distritos %}<option value="{{ d.pk }}" {% if d.pk == z.distrito_id %}selected{% endif %}>{{ d }}</option>{% endfor %}
-              </select>
-              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+            <form method="post" class="row g-2 align-items-end mt-2">
+              {% csrf_token %}<input type="hidden" name="accion" value="crear_zona"><input type="hidden" name="principal" value="{{ z.pk }}">
+              <div class="col-12 col-md-6"><label class="form-label small mb-0" for="sub-{{ z.pk }}">Crear subzona de {{ z.nombre }}</label>
+                <input class="form-control form-control-sm" id="sub-{{ z.pk }}" name="nombre" maxlength="100" required></div>
+              <div class="col-12 col-md-auto d-grid"><button class="btn btn-sm btn-primary">Crear subzona</button></div>
             </form>
             {% endif %}
-            <div><span class="text-muted">Coordinadores:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
-            <div><span class="text-muted">Técnicos:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
-            {% if z.encargado_activo %}
-            <div><span class="text-muted">Encargado:</span> {{ z.encargado_activo }}</div>
-            {% elif z.coordinador_unico %}
-            <div><span class="text-muted">Sin encargado:</span> firma {{ z.coordinador_unico }}, único coordinador de la zona.</div>
-            {% else %}
-            <div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Sin encargado: nadie puede firmar como coordinador</div>
-            {% endif %}
-            {% if es_admin %}
-            <form method="post" class="d-flex gap-2 mt-2">
-              {% csrf_token %}<input type="hidden" name="accion" value="encargado"><input type="hidden" name="zona" value="{{ z.pk }}">
-              <select class="form-select form-select-sm" name="usuario" aria-label="Encargado de {{ z.nombre }}">
-                <option value="">Sin encargado</option>
-                {% for u in posibles_encargados %}<option value="{{ u.pk }}" {% if u.pk == z.encargado_id %}selected{% endif %}>{{ u }}</option>{% endfor %}
-              </select>
-              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
-            </form>
-            {% endif %}
-            <div class="mt-2"><span class="text-muted">Primer número del ticket MC:</span>
-              {% if z.digito_ticket %}<strong>{{ z.digito_ticket }}</strong>{% else %}<span class="text-warning-emphasis">sin definir</span>{% endif %}</div>
-            {% if es_admin %}
-            <form method="post" class="d-flex gap-2 mt-1">
-              {% csrf_token %}<input type="hidden" name="accion" value="digito_ticket"><input type="hidden" name="zona" value="{{ z.pk }}">
-              <input class="form-control form-control-sm" name="digito" value="{{ z.digito_ticket }}" maxlength="1" inputmode="numeric" pattern="[1-9]" aria-label="Primer número del ticket MC de {{ z.nombre }}">
-              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
-            </form>
-            {% endif %}
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-              <span><i class="bi bi-thermometer-snow me-1"></i>Aires acondicionados:
-                <strong>{% if z.aires_activo %}activos{% else %}inactivos{% endif %}</strong></span>
-              {% if es_admin %}
-              <form method="post">
-                {% csrf_token %}<input type="hidden" name="accion" value="aires"><input type="hidden" name="zona" value="{{ z.pk }}">
-                <input type="hidden" name="activar" value="{% if z.aires_activo %}0{% else %}1{% endif %}">
-                <button class="btn btn-sm btn-outline-{% if z.aires_activo %}secondary{% else %}primary{% endif %}">{% if z.aires_activo %}Desactivar{% else %}Activar{% endif %} aires</button>
-              </form>
-              {% endif %}
-            </div>
           </div>
         </div>
       </div>
+      {% else %}
+      <div class="col-12 col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body small text-break">
+            {% include 'inventory/_zona_tarjeta.html' %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
       {% empty %}
       <div class="col-12 text-muted small">Todavía no hay zonas.</div>
       {% endfor %}
     </div>
+
+    {% if es_admin %}
+    <div class="card border-0 shadow-sm mb-3" id="repetidas">
+      <div class="card-body small text-break">
+        <h2 class="h6 fw-bold">Tiendas repetidas</h2>
+        <p class="text-muted mb-2">Cada tienda solo puede estar en una zona. Aquí salen las que parecen ser la misma registrada dos veces.</p>
+        {% if repetidas %}
+        <ul class="list-group list-group-flush">
+          {% for g in repetidas %}
+          <li class="list-group-item px-0">Mismo {{ g.coinciden|join:" y " }}:
+            <ul class="mb-0">{% for t in g.tiendas %}<li>{{ t.codigo|default:"sin código" }} · {{ t.nombre }} — {{ t.zona.nombre|default:"sin zona" }}</li>{% endfor %}</ul>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div>No hay tiendas repetidas</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
 
     {% if es_admin %}
     <form method="post" class="card border-0 shadow-sm mb-3">
@@ -147,11 +148,14 @@
             {% if distritos|length != 1 %}<option value="">Sin distrito</option>{% endif %}
             {% for d in distritos %}<option value="{{ d.pk }}">{{ d }}</option>{% endfor %}
           </select></div>
-        <div class="col-12 col-md-4"><label class="form-label small" for="zona-grupo">Subzona de (opcional)</label>
-          <input class="form-control" id="zona-grupo" name="grupo" maxlength="50" list="grupos-zona" autocomplete="off">
-          <datalist id="grupos-zona">{% for g in grupos %}<option value="{{ g }}">{% endfor %}</datalist></div>
-        <div class="col-12 col-md-4"><label class="form-label small" for="zona-subzona">Nombre de la subzona (opcional)</label>
-          <input class="form-control" id="zona-subzona" name="subzona" maxlength="50"></div>
+        <div class="col-12 col-md-4"><label class="form-label small" for="zona-principal">Es subzona de (opcional)</label>
+          <select class="form-select" id="zona-principal" name="principal">
+            <option value="">No es subzona</option>
+            {% for p in principales %}<option value="{{ p.pk }}">{{ p.nombre }}</option>{% endfor %}
+          </select></div>
+        <div class="col-12 col-md-4"><div class="form-check">
+          <input class="form-check-input" type="checkbox" id="zona-con-subzonas" name="tiene_subzonas" value="1">
+          <label class="form-check-label small" for="zona-con-subzonas">Tiene subzonas</label></div></div>
         <div class="col-12 col-md-2 d-grid"><button class="btn btn-primary">Crear</button></div>
       </div>
     </form>
@@ -180,17 +184,20 @@
               </div>
               {% endif %}
               <div class="d-flex flex-wrap align-items-start gap-3 small">
-                {% for o in opciones_agrupadas %}
-                <div data-distrito="{{ o.distrito|default_if_none:'' }}">
-                  {% if o.grupo %}
-                  <label class="fw-semibold"><input class="form-check-input me-1 casilla-grupo" type="checkbox" hidden>{{ o.grupo }}</label>
+                {% for o in zonas %}
+                <div data-distrito="{{ o.distrito_id|default_if_none:'' }}">
+                  {% if o.hijas %}
+                  <label class="fw-semibold"><input class="form-check-input me-1 casilla-grupo" type="checkbox" hidden>{{ o.nombre }}</label>
                   <div class="subzonas ps-4">
-                    {% for z in o.zonas %}
-                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.subzona }}</label>
+                    {% if o in c.zonas.all %}
+                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ o.pk }}" checked> Toda la zona</label>
+                    {% endif %}
+                    {% for z in o.hijas %}
+                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.nombre }}</label>
                     {% endfor %}
                   </div>
                   {% else %}
-                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ o.zona.pk }}" {% if o.zona in c.zonas.all %}checked{% endif %}> {{ o.zona.nombre }}</label>
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ o.pk }}" {% if o in c.zonas.all %}checked{% endif %}> {{ o.nombre }}</label>
                   {% endif %}
                 </div>
                 {% endfor %}
@@ -219,7 +226,12 @@
               <div class="col-8 col-md-5">
                 <select class="form-select form-select-sm" name="zona" id="tec-{{ t.pk }}">
                   <option value="">Sin zona</option>
-                  {% for z in opciones_zona %}<option value="{{ z.pk }}" {% if z in t.zonas.all %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+                  {% for p in t.zonas.all %}{% if p.tiene_subzonas %}<option value="{{ p.pk }}" selected>{{ p.nombre }} (elige una subzona)</option>{% endif %}{% endfor %}
+                  {% for etiqueta, lista in opciones_zona %}
+                  {% if etiqueta %}<optgroup label="{{ etiqueta }}">{% endif %}
+                  {% for z in lista %}<option value="{{ z.pk }}" {% if z in t.zonas.all %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+                  {% if etiqueta %}</optgroup>{% endif %}
+                  {% endfor %}
                 </select>
               </div>
               <div class="col-4 col-md-2 d-grid"><button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button></div>
@@ -239,7 +251,11 @@
         <label class="form-label small" for="zona-tiendas">Zona</label>
         <select class="form-select mb-2" id="zona-tiendas" name="zona" required>
           <option value="">— Seleccionar zona —</option>
-          {% for z in opciones_zona %}<option value="{{ z.pk }}">{{ z.nombre }}</option>{% endfor %}
+          {% for etiqueta, lista in opciones_zona %}
+          {% if etiqueta %}<optgroup label="{{ etiqueta }}">{% endif %}
+          {% for z in lista %}<option value="{{ z.pk }}">{{ z.nombre }}</option>{% endfor %}
+          {% if etiqueta %}</optgroup>{% endif %}
+          {% endfor %}
         </select>
         <label class="form-label small" for="lista-tiendas">Códigos o nombres, uno por línea</label>
         <textarea class="form-control mb-2" id="lista-tiendas" name="lista" rows="6" required></textarea>

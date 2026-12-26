@@ -23,7 +23,7 @@ from inventory.models import Rack, Tienda, Zona
 from operations import fotos
 from users.mixins import RolRequiredMixin, TecnicoRequiredMixin
 from users.models import ROLES_GESTION, Rol
-from users.zonas import limitar_a_zonas
+from users.zonas import ids_de_zona, zonas_para_filtro
 
 from . import pdf, permisos, services
 from .forms import InformeForm, NuevoForm
@@ -83,7 +83,7 @@ class ListaView(RolRequiredMixin, View):
                    for k in ('zona', 'tienda', 'tecnico', 'desde', 'hasta', 'ticket')}
         qs = base
         if _numero(filtros['zona']):
-            qs = qs.filter(tienda__zona_id=filtros['zona'])
+            qs = qs.filter(tienda__zona_id__in=ids_de_zona(filtros['zona']))
         if _numero(filtros['tienda']):
             qs = qs.filter(tienda_id=filtros['tienda'])
         if _numero(filtros['tecnico']) and not es_tecnico:
@@ -145,7 +145,7 @@ class ListaView(RolRequiredMixin, View):
             'consulta_pagina': consulta(),
             'filtros': filtros,
             'hay_filtros': any(filtros.values()),
-            'zonas': limitar_a_zonas(Zona.objects.filter(pk__in=tiendas.values('zona_id')), usuario, 'pk'),
+            'zonas': zonas_para_filtro(usuario, Zona.objects.filter(pk__in=tiendas.values('zona_id'))),
             'tiendas': tiendas,
             'tecnicos': [] if es_tecnico else sorted(
                 get_user_model().objects.filter(pk__in=base.values('tecnico_id')),

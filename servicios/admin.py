@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from inventory.admin import ZonaFilter
+
 from .models import EmpresaContratista, EventoServicio, ItemServicio, OrdenServicio, PlanServicio, TrampaGrasa
 
 
@@ -13,7 +15,7 @@ class EmpresaContratistaAdmin(admin.ModelAdmin):
 @admin.register(TrampaGrasa)
 class TrampaGrasaAdmin(admin.ModelAdmin):
     list_display = ('id_qr', 'tienda', 'ubicacion', 'capacidad_litros', 'activo')
-    list_filter = ('activo', 'tienda__zona')
+    list_filter = ('activo', ('tienda__zona', ZonaFilter))
     search_fields = ('id_qr', 'tienda__nombre', 'ubicacion')
     readonly_fields = ('registrado_por', 'registrado_en')
 

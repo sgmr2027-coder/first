@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.db.models import Count, Q
 
 from users.models import Rol
 from .models import (
@@ -21,24 +22,38 @@ class DistritoAdmin(admin.ModelAdmin):
     search_fields = ('nombre',)
 
 
+class ZonaFilter(admin.RelatedFieldListFilter):
+    """Filtro por zona del admin: elegir una con subzonas incluye las de ellas."""
+
+    def queryset(self, request, queryset):
+        if not self.lookup_val:
+            return super().queryset(request, queryset)
+        zonas = Zona.objects.filter(Q(pk__in=self.lookup_val) | Q(principal_id__in=self.lookup_val))
+        return queryset.filter(**{f'{self.field_path}__in': zonas.values('pk')})
+
+
 @admin.register(Zona)
 class ZonaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'distrito', 'grupo', 'subzona', 'descripcion', 'encargado', 'total_tiendas',
+    list_display = ('nombre', 'distrito', 'principal', 'tiene_subzonas', 'encargado', 'total_tiendas',
                     'aires_activo', 'activo')
-    list_select_related = ('distrito', 'encargado')
-    list_filter = ('distrito',)
+    list_select_related = ('distrito', 'principal', 'encargado')
+    list_filter = ('distrito', 'tiene_subzonas')
     search_fields = ('nombre',)
     list_editable = ('aires_activo', 'activo')
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            n_propias=Count('tiendas', distinct=True), n_subzonas=Count('subzonas__tiendas', distinct=True))
+
     @admin.display(description='Tiendas')
     def total_tiendas(self, obj):
-        return obj.tiendas.count()
+        return obj.n_propias + obj.n_subzonas
 
 
 @admin.register(Tienda)
 class TiendaAdmin(admin.ModelAdmin):
     list_display = ('nombre', 'codigo', 'zona', 'direccion')
-    list_filter = ('zona',)
+    list_filter = (('zona', ZonaFilter),)
     search_fields = ('nombre', 'codigo')
     list_editable = ('zona',)
 
@@ -46,7 +61,7 @@ class TiendaAdmin(admin.ModelAdmin):
 @admin.register(AsignacionTecnico)
 class AsignacionTecnicoAdmin(admin.ModelAdmin):
     list_display = ('tecnico', 'tienda', 'zona_tienda', 'especialidad', 'activo')
-    list_filter = ('especialidad', 'activo', 'tienda__zona', 'tecnico')
+    list_filter = ('especialidad', 'activo', ('tienda__zona', ZonaFilter), 'tecnico')
     search_fields = ('tecnico__username', 'tecnico__first_name', 'tecnico__last_name', 'tienda__nombre')
     list_editable = ('activo',)
     autocomplete_fields = ('tienda',)

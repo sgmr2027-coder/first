@@ -833,7 +833,7 @@
           <select name="zona" id="select-zona" class="form-select form-select-sm">
             <option value="">Todas las zonas</option>
             {% for z in zonas %}
-            <option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == zona_seleccionada %} selected{% endif %}>{{ z.nombre }}</option>
+            <option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == zona_seleccionada %} selected{% endif %}>{{ z.etiqueta }}</option>
             {% endfor %}
           </select>
         </div>

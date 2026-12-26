@@ -19,13 +19,13 @@ from xhtml2pdf import pisa
 from firmas.cierre import pedir_firma
 from firmas.pdf import disposicion
 from firmas.services import cajas_pdf, cerrado, firmar_cierre
-from inventory.models import Tienda, Zona
+from inventory.models import Tienda
 from operations import fotos
 from operations.views import link_callback
 from planning.models import ESTADOS_ABIERTOS, EstadoOrden
 from users.mixins import RolRequiredMixin
 from users.models import ROLES_GESTION, ROLES_PROGRAMAN_SERVICIOS, Rol
-from users.zonas import limitar_a_zonas
+from users.zonas import ids_de_zona, limitar_a_zonas, zonas_para_filtro
 
 from . import permisos, services
 from .forms import EmpresaForm, MarcarHechoForm, ProgramarForm, ReasignarForm, equipos_de, opciones_responsable
@@ -97,7 +97,7 @@ class ListaView(GestionMixin, View):
         if f['tipo'] in TipoServicio.values:
             qs = qs.filter(tipo=f['tipo'])
         if f['zona'].isdigit():
-            qs = qs.filter(tienda__zona_id=f['zona'])
+            qs = qs.filter(tienda__zona_id__in=ids_de_zona(f['zona']))
         qs = filtrar_responsable(qs, f['responsable'])
         abiertas_vencidas = qs.filter(estado__in=ESTADOS_ABIERTOS, fecha_limite__lt=hoy)
 
@@ -127,7 +127,7 @@ class ListaView(GestionMixin, View):
             'mes_valor': f'{mes[0]:%Y-%m}' if mes else '',
             'tipos': TipoServicio.choices,
             'estados': EstadoOrden.choices,
-            'zonas': limitar_a_zonas(Zona.objects.filter(activo=True), request.user, 'pk'),
+            'zonas': zonas_para_filtro(request.user),
             'responsables': opciones_responsable(),
             'query_filtros': filtros.urlencode(),
         })
@@ -548,7 +548,7 @@ def resumen_reportes(usuario, desde=None, hasta=None, tienda_id=None, zona_id=No
     if tienda_id:
         qs = qs.filter(tienda_id=tienda_id)
     if zona_id:
-        qs = qs.filter(tienda__zona_id=zona_id)
+        qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona_id))
     qs = filtrar_responsable(qs, responsable)
     filas = (qs.order_by().values('tipo').annotate(
         programados=Count('pk', filter=~Q(estado=EstadoOrden.CANCELADA)),
@@ -572,9 +572,10 @@ class ExportarView(GestionMixin, View):
 
     def get(self, request):
         qs = permisos.ordenes_visibles(request.user).filter(reemplazada=False)
-        for nombre, campo in (('tienda', 'tienda_id'), ('zona', 'tienda__zona_id')):
-            if _es_id(request.GET.get(nombre, '')):
-                qs = qs.filter(**{campo: request.GET[nombre]})
+        if _es_id(request.GET.get('tienda', '')):
+            qs = qs.filter(tienda_id=request.GET['tienda'])
+        if _es_id(request.GET.get('zona', '')):
+            qs = qs.filter(tienda__zona_id__in=ids_de_zona(request.GET['zona']))
         qs = filtrar_responsable(qs, request.GET.get('responsable'))
         for nombre, lookup in (('fecha_inicio', 'fecha_programada__gte'), ('fecha_fin', 'fecha_programada__lte')):
             try:

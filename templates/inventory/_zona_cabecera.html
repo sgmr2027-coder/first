@@ -1,0 +1,44 @@
+{# Nombre, total, distrito y administración de la zona `z`. #}
+<div class="d-flex justify-content-between gap-2">
+  <h2 class="h6 fw-bold mb-1">{{ z.nombre }}{% if not z.activo %} <span class="badge text-bg-secondary">inactiva</span>{% endif %}</h2>
+  {% if z.tiene_subzonas %}<span class="badge text-bg-light border align-self-start">{{ z.n_tiendas }} tienda{{ z.n_tiendas|pluralize }}</span>
+  {% else %}<span class="badge text-bg-light border align-self-start">{{ z.propias|length }} tienda{{ z.propias|length|pluralize }}</span>{% endif %}
+</div>
+<div><span class="text-muted">Distrito:</span> {{ z.distrito|default:"—" }}</div>
+{% if z.principal %}<div>Subzona de {{ z.principal.nombre }}</div>{% endif %}
+{% if es_admin %}
+{% if not z.principal %}
+<form method="post" class="d-flex gap-2 mt-1">
+  {% csrf_token %}<input type="hidden" name="accion" value="distrito_zona"><input type="hidden" name="zona" value="{{ z.pk }}">
+  <select class="form-select form-select-sm" name="distrito" aria-label="Distrito de {{ z.nombre }}">
+    <option value="">Sin distrito</option>
+    {% for d in distritos %}<option value="{{ d.pk }}" {% if d.pk == z.distrito_id %}selected{% endif %}>{{ d }}</option>{% endfor %}
+  </select>
+  <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+</form>
+{% endif %}
+<details class="mt-1 mb-2"><summary>Editar zona</summary>
+  <form method="post" class="d-flex gap-2 mt-1">
+    {% csrf_token %}<input type="hidden" name="accion" value="renombrar"><input type="hidden" name="zona" value="{{ z.pk }}">
+    <input class="form-control form-control-sm" name="nombre" value="{{ z.nombre }}" maxlength="100" required aria-label="Nombre de {{ z.nombre }}">
+    <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Renombrar</button>
+  </form>
+  {% if not z.tiene_subzonas %}
+  <form method="post" class="d-flex gap-2 mt-2">
+    {% csrf_token %}<input type="hidden" name="accion" value="principal"><input type="hidden" name="zona" value="{{ z.pk }}">
+    <select class="form-select form-select-sm" name="principal" aria-label="{{ z.nombre }} es subzona de">
+      <option value="">No es subzona</option>
+      {% for p in principales %}<option value="{{ p.pk }}" {% if p.pk == z.principal_id %}selected{% endif %}>Es subzona de {{ p.nombre }}</option>{% endfor %}
+    </select>
+    <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+  </form>
+  {% endif %}
+  {% if not z.principal %}
+  <form method="post" class="mt-2">
+    {% csrf_token %}<input type="hidden" name="accion" value="tiene_subzonas"><input type="hidden" name="zona" value="{{ z.pk }}">
+    <input type="hidden" name="activar" value="{% if z.tiene_subzonas %}0{% else %}1{% endif %}">
+    <button class="btn btn-sm btn-outline-secondary">{% if z.tiene_subzonas %}Quitar «tiene subzonas»{% else %}Esta zona tiene subzonas{% endif %}</button>
+  </form>
+  {% endif %}
+</details>
+{% endif %}

@@ -1,0 +1,3 @@
+<details class="mt-1"><summary>{{ titulo|default:"Ver tiendas" }} ({{ tiendas|length }})</summary>
+  <ul class="mb-0 mt-1">{% for t in tiendas %}<li>{{ t.codigo|default:"sin código" }} · {{ t.nombre }}</li>{% empty %}<li class="text-muted">Ninguna.</li>{% endfor %}</ul>
+</details>

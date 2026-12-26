@@ -157,8 +157,9 @@ uno por uno o en un ZIP con esas carpetas. Requisitos en `docs/prd-correctivos.m
 
 ## Zonas y correo
 
-En *Equipos → Zonas* cada zona pertenece a un distrito y puede ser subzona de otra (Sur: CEDI y Puntos de venta); lo que se
-asigna a cada persona sigue siendo la zona. Todos los usuarios menos los técnicos registran su correo corporativo en
+En *Equipos → Zonas* cada zona pertenece a un distrito y puede tener subzonas (COSTA 1 - SUR: Sur-CEDI y Sur-PDV), que
+heredan su distrito. Las tiendas van en zonas sin subzonas; al filtrar por la principal salen las de todas sus subzonas.
+Todos los usuarios menos los técnicos registran su correo corporativo en
 *Mi correo* antes de usar SIGMA (el contratista, el de su empresa).
 
 ## Pruebas

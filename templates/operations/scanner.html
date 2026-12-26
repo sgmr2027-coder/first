@@ -169,6 +169,8 @@
     const zona = selectZona.value;
     if (!zona) return true;
     if (zona === 'sin') return tienda.zona_id === null;
+    const elegida = zonasPorId.get(Number(zona));
+    if (elegida && elegida.incluye) return elegida.incluye.indexOf(tienda.zona_id) !== -1;
     return tienda.zona_id === Number(zona);
   }
 

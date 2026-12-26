@@ -34,7 +34,7 @@
         <option value="vencida" {% if f.estado == 'vencida' %}selected{% endif %}>Vencida</option></select></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-0" for="f-zona">Zona</label>
       <select class="form-select form-select-sm" name="zona" id="f-zona"><option value="">Todas</option>
-        {% for z in zonas %}<option value="{{ z.pk }}" {% if f.zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}</select></div>
+        {% for z in zonas %}<option value="{{ z.pk }}" {% if f.zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-0" for="f-resp">Contratista o técnico</label>
       <select class="form-select form-select-sm" name="responsable" id="f-resp"><option value="">Todos</option>
         {% for grupo, opciones in responsables %}<optgroup label="{{ grupo }}">

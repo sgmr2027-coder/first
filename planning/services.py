@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from inventory.models import SIN_AIRES, AireAcondicionado, AsignacionTecnico, Especialidad, PlantaElectrica, Rack
 from operations.models import TipoActividad
-from users.zonas import limitar_a_zonas, zonas_visibles
+from users.zonas import ids_de_zona, limitar_a_zonas, zonas_visibles
 
 from .models import (
     ESTADOS_ABIERTOS,
@@ -381,7 +381,7 @@ def equipos_sin_plan(tipo='todos', zona=None, tienda=None, usuario=None):
         if usuario is not None:
             qs = limitar_a_zonas(qs, usuario)
         if zona:
-            qs = qs.filter(tienda__zona=zona)
+            qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona.pk))
         if tienda:
             qs = qs.filter(tienda=tienda)
         return list(qs.order_by('tienda__nombre', 'id_qr'))

@@ -4,6 +4,8 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
+from inventory import normalizacion as norm
+
 from . import correo
 from .models import Tecnico
 
@@ -47,9 +49,11 @@ class TecnicoChangeForm(_CorreoValido, _NombreObligatorio, UserChangeForm):
 
 
 def _ruta_zona(zona):
-    """«Costa 1 / Sur / CEDI» o «Costa 1 / Norte»."""
-    partes = [zona.grupo, zona.subzona] if zona.grupo else [zona.nombre]
-    return ' / '.join(([zona.distrito.nombre] if zona.distrito else []) + partes)
+    """«Costa 1 / COSTA 1 - SUR / Sur-CEDI»; el distrito no se repite si el nombre ya empieza por él."""
+    partes = [zona.principal.nombre, zona.nombre] if zona.principal else [zona.nombre]
+    if zona.distrito and not norm.clave(zona.nombre).startswith(norm.clave(zona.distrito.nombre)):
+        partes.insert(0, zona.distrito.nombre)
+    return ' / '.join(partes)
 
 
 @admin.register(Tecnico)
@@ -72,7 +76,7 @@ class TecnicoAdmin(BaseUserAdmin):
     def formfield_for_manytomany(self, db_field, request, **kwargs):
         campo = super().formfield_for_manytomany(db_field, request, **kwargs)
         if db_field.name == 'zonas':
-            campo.queryset = campo.queryset.select_related('distrito')
+            campo.queryset = campo.queryset.select_related('distrito', 'principal')
             campo.label_from_instance = _ruta_zona
         return campo
 

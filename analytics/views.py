@@ -13,7 +13,7 @@ from django.views.generic import TemplateView, View
 
 from firmas.services import marcar_firmas, pendientes_de
 from users.mixins import GestionRequiredMixin
-from users.zonas import limitar_a_zonas
+from users.zonas import ids_de_zona, limitar_a_zonas
 from planning.models import EstadoOrden, OrdenPreventiva
 from servicios.models import TipoServicio
 from servicios.views import _celda, _hay_pdf, resumen_reportes
@@ -149,7 +149,7 @@ def _calcular_cobertura_preventivos(usuario, fecha_inicio, fecha_fin, tienda_id=
     if tienda_id:
         qs = qs.filter(tienda_id=tienda_id)
     if zona_id:
-        qs = qs.filter(tienda__zona_id=zona_id)
+        qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona_id))
     if responsable:
         # Los preventivos solo se asignan a técnicos: una empresa no tiene ninguno.
         clase, _, pk = responsable.partition(':')

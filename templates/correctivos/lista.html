@@ -23,7 +23,7 @@
   <div class="card-body row g-2 align-items-end">
     <div class="col-12 col-sm-6 col-lg-2"><label class="form-label small" for="f-zona">Zona</label>
       <select class="form-select form-select-sm" name="zona" id="f-zona"><option value="">Todas</option>
-        {% for z in zonas %}<option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == filtros.zona %} selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+        {% for z in zonas %}<option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == filtros.zona %} selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}
       </select></div>
     <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="f-tienda">Punto de venta</label>
       <select class="form-select form-select-sm" name="tienda" id="f-tienda"><option value="">Todos</option>

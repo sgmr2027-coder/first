@@ -39,7 +39,7 @@
   </select>
   <select name="zona" class="form-select form-select-sm w-auto">
     <option value="">Todas las zonas</option>
-    {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+    {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}
   </select>
   <select name="tipo" class="form-select form-select-sm w-auto">
     <option value="">Todos los equipos</option>

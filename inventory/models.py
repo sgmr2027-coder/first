@@ -88,13 +88,14 @@ class Zona(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
     descripcion = models.CharField(max_length=255, blank=True)
     distrito = models.ForeignKey(Distrito, on_delete=models.PROTECT, null=True, blank=True, related_name='zonas')
-    grupo = models.CharField(
-        max_length=50, blank=True, verbose_name='Subzona de',
-        help_text='Solo para subzonas: la zona principal a la que pertenece (p. ej. Sur).'
+    tiene_subzonas = models.BooleanField(
+        default=False, verbose_name='Tiene subzonas',
+        help_text='Sus tiendas van en las subzonas.'
     )
-    subzona = models.CharField(
-        max_length=50, blank=True, verbose_name='Nombre de la subzona',
-        help_text='Nombre corto dentro de la zona principal (p. ej. CEDI).'
+    principal = models.ForeignKey(
+        'self', on_delete=models.PROTECT, null=True, blank=True, related_name='subzonas',
+        limit_choices_to={'tiene_subzonas': True}, verbose_name='Subzona de',
+        help_text='Solo para subzonas: la zona a la que pertenece. Toma su distrito.'
     )
     activo = models.BooleanField(default=True)
     aires_activo = models.BooleanField(
@@ -122,9 +123,32 @@ class Zona(models.Model):
         return self.nombre
 
     def clean(self):
-        self.grupo, self.subzona = norm.frase(self.grupo), norm.frase(self.subzona)
-        if bool(self.grupo) != bool(self.subzona):
-            raise ValidationError('Para una subzona escribe «Subzona de» y el nombre de la subzona; si no, deja los dos vacíos.')
+        # Errores sin campo: el listado del admin valida con formularios que no traen estos campos.
+        tiene_hijas = bool(self.pk) and Zona.objects.filter(principal_id=self.pk).exists()
+        if tiene_hijas and not self.tiene_subzonas:
+            raise ValidationError(f'{self.nombre} todavía tiene subzonas: muévelas antes.')
+        if not self.principal_id:
+            return
+        if self.principal_id == self.pk:
+            raise ValidationError('Una zona no puede ser subzona de sí misma.')
+        if self.tiene_subzonas or tiene_hijas:
+            raise ValidationError('Una subzona no puede tener subzonas.')
+        if not self.principal.tiene_subzonas or self.principal.principal_id:
+            raise ValidationError(f'{self.principal.nombre} no está marcada como zona con subzonas.')
+        self.distrito = self.principal.distrito
+
+    def save(self, *args, **kwargs):
+        # El distrito de una subzona es siempre el de su principal.
+        if self.principal_id:
+            self.distrito_id = self.principal.distrito_id
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = {*kwargs['update_fields'], 'distrito'}
+        super().save(*args, **kwargs)
+        if self.tiene_subzonas:
+            self.subzonas.update(distrito=self.distrito_id)
+
+    def ids_con_subzonas(self):
+        return [self.pk, *self.subzonas.values_list('pk', flat=True)]
 
 
 class Tienda(models.Model):
@@ -145,6 +169,12 @@ class Tienda(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    def clean(self):
+        # Solo al ponerla en la zona: las que ya estaban cuando ganó subzonas se pueden seguir editando.
+        if self.zona_id and self.zona.tiene_subzonas and not (
+                self.pk and Tienda.objects.filter(pk=self.pk, zona_id=self.zona_id).exists()):
+            raise ValidationError(f'{self.zona.nombre} tiene subzonas: elige una de ellas.')
 
     @property
     def aires_activo(self):

@@ -3,7 +3,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from users.mixins import TecnicoRequiredMixin
 from users.models import Rol
-from users.zonas import zona_visible
+from users.zonas import zona_visible, zonas_para_filtro
 from django.views import View
 from django.utils import timezone
 from django.http import JsonResponse, HttpResponse
@@ -52,13 +52,24 @@ from firmas.services import cajas_pdf, firmar_cierre
 # SCANNER UNIFICADO
 # ─────────────────────────────────────────────────────────────────────────────
  
+def _zonas_del_escaner():
+    """Las zonas con puntos de venta; la principal va antes de sus subzonas y las incluye."""
+    zonas = {}
+    for zona in zonas_para_filtro(None, Zona.objects.filter(tiendas__isnull=False).distinct()):
+        zonas[zona.pk] = {'id': zona.pk, 'nombre': zona.etiqueta, 'aires_activo': zona.aires_activo}
+        principal = zonas.get(zona.principal_id)
+        if principal:
+            principal.setdefault('incluye', [principal['id']]).append(zona.pk)
+            principal['aires_activo'] = principal['aires_activo'] or zona.aires_activo
+    return list(zonas.values())
+
+
 class ScannerView(TecnicoRequiredMixin, View):
     """Pantalla principal: tipo de equipo y selectores encadenados zona → punto de venta → equipo
     (en aires no se elige equipo). La zona del técnico solo orienta: fija la elegida al entrar,
     pero se entregan todos los puntos de venta."""
     def get(self, request):
-        zonas = list(Zona.objects.filter(tiendas__isnull=False).distinct().order_by('nombre')
-                     .values('id', 'nombre', 'aires_activo'))
+        zonas = _zonas_del_escaner()
         tiendas = (Tienda.objects.order_by('nombre', 'pk')
                    .values('id', 'nombre', 'codigo', 'zona_id')
                    .annotate(n_aires=Count('aires', filter=Q(aires__activo=True))))

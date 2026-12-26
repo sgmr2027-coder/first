@@ -14,7 +14,7 @@
         {% for v, l in tipos %}<option value="{{ v }}" {% if f.tipo == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label mb-0" for="f-zona">Zona</label>
       <select name="zona" id="f-zona" class="form-select form-select-sm"><option value="">Todas</option>
-        {% for z in zonas %}<option value="{{ z.pk }}" {% if f.zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}</select></div>
+        {% for z in zonas %}<option value="{{ z.pk }}" {% if f.zona == z.pk|stringformat:'s' %}selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label mb-0">Usuario</label>
       <select name="usuario" class="form-select form-select-sm"><option value="">Todos</option>
         {% for u in usuarios %}<option value="{{ u.pk }}" {% if f.usuario == u.pk|stringformat:'s' %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></div>

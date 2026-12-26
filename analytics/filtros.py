@@ -13,12 +13,12 @@ from django.utils import timezone
 from django.utils.http import urlencode
 
 from firmas.services import pendientes_de
-from inventory.models import Rack, RegistroPlanta, Tienda, Zona
+from inventory.models import Rack, RegistroPlanta, Tienda
 from operations.models import RegistroActividad, VisitaAires
 from planning.models import EstadoOrden
 from servicios.models import EmpresaContratista, TipoServicio
 from servicios.permisos import ordenes_visibles
-from users.zonas import limitar_a_zonas
+from users.zonas import ids_de_zona, limitar_a_zonas, zonas_para_filtro
 
 # Tipo de equipo → título del contador de visitas.
 TIPOS = {
@@ -84,10 +84,11 @@ def registros(usuario, f):
     externas = servicios.filter(fecha_realizada__isnull=False)
 
     if f.zona:
-        racks = racks.filter(rack__tienda__zona_id=f.zona)
-        plantas = plantas.filter(planta__tienda__zona_id=f.zona)
-        aires = aires.filter(tienda__zona_id=f.zona)
-        internas, externas = internas.filter(tienda__zona_id=f.zona), externas.filter(tienda__zona_id=f.zona)
+        zonas = ids_de_zona(f.zona)
+        racks = racks.filter(rack__tienda__zona_id__in=zonas)
+        plantas = plantas.filter(planta__tienda__zona_id__in=zonas)
+        aires = aires.filter(tienda__zona_id__in=zonas)
+        internas, externas = internas.filter(tienda__zona_id__in=zonas), externas.filter(tienda__zona_id__in=zonas)
     if f.tienda:
         racks = racks.filter(rack__tienda_id=f.tienda)
         plantas = plantas.filter(planta__tienda_id=f.tienda)
@@ -161,12 +162,12 @@ def leer_filtros(request):
     pedido = {k: request.GET.get(k, '').strip()
               for k in ('zona', 'tienda', 'tipo_activo', 'responsable', 'fecha_inicio', 'fecha_fin', 'firma')}
 
-    zonas = list(limitar_a_zonas(Zona.objects.filter(activo=True), usuario, 'pk').order_by('nombre'))
+    zonas = zonas_para_filtro(usuario)
     zona = pedido['zona'] if pedido['zona'] in {str(z.pk) for z in zonas} else ''
 
     qs_tiendas = limitar_a_zonas(Tienda.objects.order_by('nombre'), usuario, 'zona_id')
     if zona:
-        qs_tiendas = qs_tiendas.filter(zona_id=zona)
+        qs_tiendas = qs_tiendas.filter(zona_id__in=ids_de_zona(zona))
     tiendas = list(qs_tiendas)
 
     filtros = Filtros(

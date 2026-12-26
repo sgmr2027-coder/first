@@ -7,9 +7,9 @@ Pantalla «Zonas»: quién atiende qué.
 """
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
@@ -88,19 +88,50 @@ def _distrito(valor):
     return get_object_or_404(Distrito, pk=valor)
 
 
-def _opciones_agrupadas(zonas):
-    """Las casillas de un coordinador: las subzonas de una misma zona principal van juntas."""
-    opciones, grupos = [], {}
+def _en_arbol(zonas):
+    """Las zonas de primer nivel, cada una con sus `hijas`. Una subzona cuya principal no se ve
+    queda en el primer nivel."""
+    visibles = {z.pk for z in zonas}
+    hijas = {}
     for zona in zonas:
-        if not zona.grupo:
-            opciones.append({'distrito': zona.distrito_id, 'grupo': '', 'zona': zona})
-            continue
-        llave = (zona.distrito_id, norm.clave(zona.grupo))
-        if llave not in grupos:
-            grupos[llave] = {'distrito': zona.distrito_id, 'grupo': zona.grupo, 'zonas': []}
-            opciones.append(grupos[llave])
-        grupos[llave]['zonas'].append(zona)
-    return opciones
+        if zona.principal_id in visibles:
+            hijas.setdefault(zona.principal_id, []).append(zona)
+    arbol = [z for z in zonas if z.principal_id not in visibles]
+    for zona in arbol:
+        zona.hijas = hijas.get(zona.pk, [])
+    return arbol
+
+
+def _opciones_para_elegir(arbol):
+    """Zonas sin subzonas para los selectores, como tramos (etiqueta del optgroup o '', zonas)."""
+    tramos = []
+    for zona in arbol:
+        if zona.hijas:
+            tramos.append((zona.nombre, zona.hijas))
+        elif not zona.tiene_subzonas:
+            if not tramos or tramos[-1][0]:
+                tramos.append(('', []))
+            tramos[-1][1].append(zona)
+    return tramos
+
+
+def _tiendas_repetidas():
+    """Grupos de tiendas distintas que coinciden en el código o en el nombre normalizados."""
+    por_clave = {}
+    for tienda in Tienda.objects.select_related('zona').order_by('nombre', 'pk'):
+        for tipo, valor in (('código', tienda.codigo), ('nombre', tienda.nombre)):
+            if norm.clave(valor):
+                por_clave.setdefault((tipo, norm.clave(valor)), []).append(tienda)
+    grupos = {}
+    for (tipo, _), tiendas in por_clave.items():
+        if len(tiendas) > 1:
+            llave = tuple(t.pk for t in tiendas)
+            grupos.setdefault(llave, {'tiendas': tiendas, 'coinciden': []})['coinciden'].append(tipo)
+    return list(grupos.values())
+
+
+def _nombre_repetido(nombre, propia=None):
+    return any(norm.clave(z.nombre) == norm.clave(nombre) for z in Zona.objects.exclude(pk=propia))
 
 
 def _distrito_elegido(coordinador, distritos):
@@ -121,8 +152,10 @@ class ZonasView(GestionRequiredMixin, View):
         usuario = request.user
         es_admin = administra(usuario)
         coordinadores, tecnicos = _personas(Rol.COORDINADOR), _personas(Rol.TECNICO)
-        zonas = list(limitar_a_zonas(Zona.objects.annotate(n_tiendas=Count('tiendas')), usuario, 'pk')
-                     .select_related('distrito', 'encargado').order_by('nombre'))
+        zonas = list(limitar_a_zonas(Zona.objects.all(), usuario, 'pk')
+                     .select_related('distrito', 'encargado', 'principal')
+                     .prefetch_related(Prefetch('tiendas', queryset=Tienda.objects.order_by('nombre', 'pk')))
+                     .order_by('nombre'))
         for zona in zonas:
             zona.coordinadores = [u for u in coordinadores if zona in u.zonas.all()]
             zona.tecnicos = [u for u in tecnicos if zona in u.zonas.all()]
@@ -130,12 +163,17 @@ class ZonasView(GestionRequiredMixin, View):
             zona.encargado_activo = encargado if encargado and encargado.activo and encargado.is_active else None
             unicos = [u for u in zona.coordinadores if u.is_active]
             zona.coordinador_unico = unicos[0] if len(unicos) == 1 else None
+        arbol = _en_arbol(zonas)
+        for zona in zonas:
+            zona.propias = list(zona.tiendas.all())
+        for zona in arbol:
+            zona.n_tiendas = len(zona.propias) + sum(len(h.propias) for h in zona.hijas)
         ctx = {
             'es_admin': es_admin,
-            'zonas': zonas,
+            'zonas': arbol,
             'sin_zona_propia': not es_admin and zonas_visibles(usuario) is None,
             'tecnicos_editables': _tecnicos_editables(usuario),
-            'opciones_zona': zonas,
+            'opciones_zona': _opciones_para_elegir(arbol),
             'previa': previa,
         }
         if es_admin:
@@ -143,8 +181,8 @@ class ZonasView(GestionRequiredMixin, View):
             for coordinador in coordinadores:
                 coordinador.distrito_elegido = _distrito_elegido(coordinador, distritos)
             ctx['distritos'] = distritos
-            ctx['grupos'] = sorted({z.grupo for z in zonas if z.grupo})
-            ctx['opciones_agrupadas'] = _opciones_agrupadas(zonas)
+            ctx['principales'] = [z for z in zonas if z.tiene_subzonas]
+            ctx['repetidas'] = _tiendas_repetidas()
             ctx['coordinadores'] = coordinadores
             ctx['posibles_encargados'] = sorted(
                 (u for u in coordinadores + _personas(Rol.COORDINADOR_TRANSVERSAL) if u.is_active),
@@ -162,6 +200,12 @@ class ZonasView(GestionRequiredMixin, View):
             return self._crear(request)
         if accion == 'crear_distrito':
             return self._crear_distrito(request)
+        if accion == 'renombrar':
+            return self._renombrar(request)
+        if accion == 'tiene_subzonas':
+            return self._tiene_subzonas(request)
+        if accion == 'principal':
+            return self._principal(request)
         if accion == 'distrito_zona':
             return self._distrito_zona(request)
         if accion == 'aires':
@@ -176,26 +220,65 @@ class ZonasView(GestionRequiredMixin, View):
             return self._tiendas(request, guardar=accion == 'tiendas_guardar')
         return redirect('inventory:zonas')
 
+    def _guardar(self, request, zona, exito):
+        """Guarda si las reglas de subzonas lo permiten; si no, avisa. True si guardó."""
+        try:
+            zona.clean()
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+            return False
+        zona.save()
+        messages.success(request, exito)
+        return True
+
     def _crear(self, request):
         nombre = norm.frase(request.POST.get('nombre'))[:100]
-        grupo = norm.frase(request.POST.get('grupo'))[:50]
-        subzona = norm.frase(request.POST.get('subzona'))[:50]
+        principal = request.POST.get('principal', '')
+        principal = _zona(principal) if principal else None
         pk = request.POST.get('distrito', '')
         distrito = _distrito(pk) if pk else None
         if not nombre:
             messages.error(request, 'Escribe el nombre de la zona.')
-        elif any(norm.clave(z.nombre) == norm.clave(nombre) for z in Zona.objects.all()):
+        elif _nombre_repetido(nombre):
             messages.error(request, f'Ya existe una zona llamada {nombre}.')
-        elif bool(grupo) != bool(subzona):
-            messages.error(request, 'Para una subzona escribe «Subzona de» y el nombre de la subzona; '
-                                    'si no, deja los dos vacíos.')
         else:
-            # «sur» y «Sur» son la misma zona principal: se conserva como ya estaba escrita.
-            grupo = next((g for g in Zona.objects.exclude(grupo='').values_list('grupo', flat=True)
-                          if norm.clave(g) == norm.clave(grupo)), grupo)
-            Zona.objects.create(nombre=nombre, descripcion=norm.frase(request.POST.get('descripcion'))[:255],
-                                distrito=distrito, grupo=grupo, subzona=subzona)
-            messages.success(request, f'Zona {nombre} creada.')
+            zona = Zona(nombre=nombre, descripcion=norm.frase(request.POST.get('descripcion'))[:255],
+                        distrito=distrito, principal=principal,
+                        tiene_subzonas=request.POST.get('tiene_subzonas') == '1')
+            self._guardar(request, zona, f'Zona {nombre} creada'
+                          + (f' como subzona de {principal.nombre}.' if principal else '.'))
+        return redirect('inventory:zonas')
+
+    def _renombrar(self, request):
+        zona = _zona(request.POST.get('zona'))
+        nombre = norm.frase(request.POST.get('nombre'))[:100]
+        if not nombre:
+            messages.error(request, 'Escribe el nombre de la zona.')
+        elif _nombre_repetido(nombre, zona.pk):
+            messages.error(request, f'Ya existe una zona llamada {nombre}.')
+        else:
+            anterior, zona.nombre = zona.nombre, nombre
+            zona.save(update_fields=['nombre'])
+            messages.success(request, f'{anterior} ahora se llama {nombre}.')
+        return redirect('inventory:zonas')
+
+    def _tiene_subzonas(self, request):
+        zona = _zona(request.POST.get('zona'))
+        zona.tiene_subzonas = request.POST.get('activar') == '1'
+        texto = 'ahora tiene subzonas' if zona.tiene_subzonas else 'ya no tiene subzonas'
+        if self._guardar(request, zona, f'{zona.nombre}: {texto}.') and zona.tiene_subzonas:
+            n = zona.tiendas.count()
+            if n:
+                messages.warning(request, f'{zona.nombre}: {n} tienda(s) sin subzona. Se conservan; '
+                                          'asígnalas a una subzona.')
+        return redirect('inventory:zonas')
+
+    def _principal(self, request):
+        zona = _zona(request.POST.get('zona'))
+        pk = request.POST.get('principal', '')
+        zona.principal = _zona(pk) if pk else None
+        texto = f'subzona de {zona.principal.nombre}' if zona.principal else 'ya no es subzona'
+        self._guardar(request, zona, f'{zona.nombre}: {texto}.')
         return redirect('inventory:zonas')
 
     def _crear_distrito(self, request):
@@ -211,6 +294,9 @@ class ZonasView(GestionRequiredMixin, View):
 
     def _distrito_zona(self, request):
         zona = _zona(request.POST.get('zona'))
+        if zona.principal:
+            messages.error(request, f'{zona.nombre} usa el distrito de {zona.principal.nombre}: cámbialo allí.')
+            return redirect('inventory:zonas')
         pk = request.POST.get('distrito', '')
         zona.distrito = _distrito(pk) if pk else None
         zona.save(update_fields=['distrito'])
@@ -260,7 +346,7 @@ class ZonasView(GestionRequiredMixin, View):
             # Un coordinador limitado a otras zonas no vería los informes que debe firmar.
             # Sin ninguna zona ya ve todas: agregarle una lo limitaría.
             if encargado and encargado.rol == Rol.COORDINADOR:
-                suyas = set(encargado.zonas.values_list('pk', flat=True))
+                suyas = zonas_visibles(encargado) or set()
                 if suyas and zona.pk not in suyas:
                     encargado.zonas.add(zona)
                     detalle = ' También se le asignó la zona para que pueda ver sus informes.'
@@ -286,6 +372,9 @@ class ZonasView(GestionRequiredMixin, View):
             raise PermissionDenied('No puedes cambiar la zona de este técnico.')
         valor = request.POST.get('zona', '')
         zona = _zona(valor) if valor else None
+        if zona and zona.tiene_subzonas and not tecnico.zonas.filter(pk=zona.pk).exists():
+            messages.error(request, f'{zona.nombre} tiene subzonas: elige una de ellas.')
+            return redirect('inventory:zonas')
         if zona and not administra(request.user) and zona.pk not in zonas_visibles(request.user):
             raise PermissionDenied('Solo puedes asignar tu zona.')
         tecnico.zonas.set([zona] if zona else [])
@@ -295,6 +384,9 @@ class ZonasView(GestionRequiredMixin, View):
     def _tiendas(self, request, guardar):
         zona = _zona(request.POST.get('zona'))
         texto = request.POST.get('lista', '')
+        if zona.tiene_subzonas:
+            messages.error(request, f'{zona.nombre} tiene subzonas: asigna las tiendas a una de ellas.')
+            return redirect('inventory:zonas')
         if not texto.strip() or len(texto.splitlines()) > MAX_LINEAS:
             messages.error(request, f'Pega entre 1 y {MAX_LINEAS} tiendas, una por línea.')
             return redirect('inventory:zonas')

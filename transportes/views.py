@@ -9,11 +9,10 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
-from inventory.models import Zona
 from planning.models import OrdenPreventiva
 from users.mixins import RolRequiredMixin
 from users.models import Rol
-from users.zonas import limitar_a_zonas, zona_pedida, zona_visible
+from users.zonas import ids_de_zona, limitar_a_zonas, zona_pedida, zona_visible, zonas_para_filtro
 
 from . import services
 from .acceso import disponible
@@ -139,7 +138,7 @@ class BandejaView(ModuloMixin, View):
             qs = qs.filter(tipo=tipo)
         zona = zona_pedida(request)
         if zona:
-            qs = qs.filter(tienda__zona_id=zona)
+            qs = qs.filter(tienda__zona_id__in=ids_de_zona(zona))
         desde, hasta = request.GET.get('desde', ''), request.GET.get('hasta', '')
         for valor, filtro in ((desde, 'fecha__gte'), (hasta, 'fecha__lte')):
             try:
@@ -159,7 +158,7 @@ class BandejaView(ModuloMixin, View):
             'estados': Estado.choices, 'f_estado': estado, 'f_tipo': tipo, 'f_desde': desde, 'f_hasta': hasta,
             'f_usuario': usuario, 'usuarios': usuarios, 'tipos': [(t, TipoRegistro(t).label) for t in tipos],
             'pendientes': pendientes, 'revisa': bool(revisa), 'f_zona': zona,
-            'zonas': limitar_a_zonas(Zona.objects.filter(activo=True), user, 'pk'),
+            'zonas': zonas_para_filtro(user),
         })
 
 
