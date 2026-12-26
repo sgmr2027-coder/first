@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Tandas — SIGMA{% endblock %}
+{% block extra_css %}<style>.tandas .btn, .tandas summary { min-height: 44px; }</style>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-10 col-xl-9 tandas">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+      <h1 class="h4 fw-bold mb-0">Tandas del inventario</h1>
+      {% if puede_editar %}<a class="btn btn-primary" href="{% url 'verificaciones:tanda_nueva' %}"><i class="bi bi-plus-circle me-1"></i>Nueva tanda</a>{% endif %}
+    </div>
+    <p class="text-muted small">Equipos activos de cada tienda: cuántos se enviaron y cuántos están aprobados y vigentes.</p>
+
+    {% for f in filas %}
+    <div class="card mb-3"><div class="card-body">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <h2 class="h6 fw-bold mb-1 text-break" style="min-width:0">{{ f.tanda.nombre }}</h2>
+        <span class="badge {{ f.color }}">{{ f.etiqueta }}</span>
+      </div>
+      <p class="small text-muted mb-1">Inicia {{ f.tanda.inicio|date:"d/m/Y" }} · técnicos hasta {{ f.tanda.limite_tecnicos|date:"d/m/Y" }} · aprobar hasta {{ f.tanda.limite_aprobacion|date:"d/m/Y" }}</p>
+      <p class="small fw-semibold mb-2">{{ f.tiendas|length }} tienda{{ f.tiendas|length|pluralize }} · {{ f.equipos }} equipo{{ f.equipos|pluralize }} · {{ f.enviados }} enviado{{ f.enviados|pluralize }} · {{ f.aprobados }} aprobado{{ f.aprobados|pluralize }}</p>
+      {% if f.tiendas %}
+      <details{% if f.abierta %} open{% endif %}>
+        <summary class="small py-2">Ver tiendas</summary>
+        <ul class="list-group list-group-flush">
+          {% for t in f.tiendas %}
+          <li class="list-group-item px-0 small text-break">
+            <a class="fw-semibold d-inline-block py-2" href="{% url 'inventory:equipos' %}?tienda={{ t.tienda.pk }}">{% if t.tienda.codigo %}{{ t.tienda.codigo }} · {% endif %}{{ t.tienda.nombre }}</a>
+            {% if t.equipos %}
+            <div>{{ t.equipos }} equipo{{ t.equipos|pluralize }} · {{ t.enviados }} enviado{{ t.enviados|pluralize }} · {{ t.aprobados }} aprobado{{ t.aprobados|pluralize }}{% if t.terminada %} <span class="badge text-bg-success">Terminada</span>{% endif %}</div>
+            {% else %}<div class="text-danger">Sin equipos registrados: hay que ir a registrarlos.</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+      {% if puede_editar %}<a class="btn btn-outline-secondary mt-2" href="{% url 'verificaciones:tanda_editar' f.tanda.pk %}">Cambiar fechas y tiendas</a>{% endif %}
+    </div></div>
+    {% empty %}
+    <p class="text-muted">Todavía no hay tandas.</p>
+    {% endfor %}
+
+    <details class="mb-4">
+      <summary class="h6 fw-bold py-2">Tiendas sin tanda ({{ sin_tanda|length }})</summary>
+      <ul class="list-group">
+        {% for t in sin_tanda %}
+        <li class="list-group-item small text-break">{% if t.codigo %}{{ t.codigo }} · {% endif %}{{ t.nombre }}{% if t.zona %} · {{ t.zona }}{% endif %}</li>
+        {% empty %}<li class="list-group-item small text-muted">Todas las tiendas tienen tanda.</li>{% endfor %}
+      </ul>
+    </details>
+  </div>
+</div>
+{% endblock %}

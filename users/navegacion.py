@@ -79,6 +79,8 @@ def _areas(user):
                 _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
                 _item('Por aprobar', 'bi-clipboard2-check', 'verificaciones:por_aprobar',
                       ('verificaciones:revisar', 'verificaciones:devolver'), pendientes=_por_aprobar(user)),
+                _item('Tandas', 'bi-calendar-range', 'verificaciones:tandas',
+                      ('verificaciones:tanda_nueva', 'verificaciones:tanda_editar')),
                 _item('Marcas', 'bi-tags', 'inventory:marcas', visible=user.puede_programar or user.is_superuser),
                 _item('Zonas', 'bi-geo-alt', 'inventory:zonas'),
             ]),

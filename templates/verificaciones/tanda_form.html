@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}{% if tanda.pk %}{{ tanda.nombre }}{% else %}Nueva tanda{% endif %} — SIGMA{% endblock %}
+{% block extra_css %}<style>.tanda-form .btn, .tanda-form .form-control { min-height: 44px; } .tanda-form .lista-tiendas { max-height: 50vh; overflow-y: auto; } .tanda-form .lista-tiendas label { min-height: 44px; } .tanda-form .lista-tiendas input { width: 1.4rem; height: 1.4rem; flex-shrink: 0; }</style>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7 tanda-form">
+    <h1 class="h4 fw-bold mb-3 text-break">{% if tanda.pk %}Cambiar tanda{% else %}Nueva tanda{% endif %}</h1>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.errors %}<div class="alert alert-danger small" role="alert">Revisa los campos marcados.{% for e in form.non_field_errors %} {{ e }}{% endfor %}</div>{% endif %}
+      <div class="row g-3 mb-3">
+        {% for f in form %}{% if f.name != 'tiendas' %}
+        <div class="col-12{% if f.name != 'nombre' %} col-md-4{% endif %}">
+          <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+          {{ f }}
+          {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+        </div>
+        {% endif %}{% endfor %}
+      </div>
+
+      <h2 class="h6 fw-bold">Tiendas de esta tanda</h2>
+      <p class="small text-muted mb-2">Cada tienda está en una sola tanda: si marcas una de otra, se mueve a esta. Al desmarcar queda sin tanda.</p>
+      <input type="search" class="form-control mb-2" id="buscar-tienda" placeholder="Buscar por código, nombre o zona" aria-label="Buscar tienda" autocomplete="off">
+      {% if form.tiendas.errors %}<div class="invalid-feedback d-block">{{ form.tiendas.errors.0 }}</div>{% endif %}
+      <div class="border rounded mb-3 lista-tiendas">
+        {% for casilla, otra in form.opciones %}
+        <label class="d-flex align-items-center gap-2 px-2 py-2 border-bottom small text-break">
+          {{ casilla.tag }}
+          <span style="min-width:0">{{ casilla.choice_label }}{% if otra %} <span class="badge text-bg-warning text-wrap">en {{ otra }}</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="d-grid d-sm-flex gap-2 mb-4">
+        <button class="btn btn-primary px-4">Guardar</button>
+        <a class="btn btn-outline-secondary px-4 d-flex align-items-center justify-content-center" href="{% url 'verificaciones:tandas' %}">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Oculta las tiendas que no coinciden; lo marcado se conserva y se envía igual.
+document.getElementById('buscar-tienda').addEventListener('input', function () {
+  var q = this.value.trim().toLowerCase();
+  document.querySelectorAll('.lista-tiendas label').forEach(function (l) {
+    l.classList.toggle('d-none', !!q && l.textContent.toLowerCase().indexOf(q) === -1);
+  });
+});
+</script>
+{% endblock %}
