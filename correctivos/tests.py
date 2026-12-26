@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from firmas import documentos, services as firmas
 from firmas.models import FirmaInforme, Metodo, Papel
-from inventory.models import AireAcondicionado, PlantaElectrica, Rack, Tienda, Zona
+from inventory.models import AireAcondicionado, CamaraFrigorifica, Nevera, PlantaElectrica, Rack, Tienda, Zona
 from operations.models import FotoIntervencion
 from operations.pruebas import cargar_fotos, registrar_firma
 from users.models import Rol
@@ -167,6 +167,40 @@ class FinalizarTest(Base):
         self.assertEqual(str(informe.horas_paro), '2.5')
         informe.paro_hasta = None
         self.assertIsNone(informe.horas_paro)
+
+
+class EquiposDeFrioTest(Base):
+
+    def setUp(self):
+        comun = {'tienda': self.tienda, 'conexion': 'rack', 'rack': self.rack, 'defrost': 'resistencia'}
+        self.nevera = Nevera.objects.create(id_qr='NEV-1', forma='mural', ubicacion='Carnes', **comun)
+        self.camara = CamaraFrigorifica.objects.create(id_qr='CAM-1', temperatura='congelacion', **comun)
+
+    def test_se_pueden_elegir(self):
+        equipos = dict(services.equipos_de(self.tienda))
+        self.assertEqual(equipos[f'nevera:{self.nevera.pk}'], 'Nevera NEV-1 · Carnes')
+        self.assertEqual(equipos[f'camara:{self.camara.pk}'], 'Cámara frigorífica · Congelación CAM-1')
+
+    def test_correctivo_con_nevera_y_con_camara(self):
+        informe = self.borrador(fotos=False)
+        self.entrar(self.tecnico)
+        for campo, equipo, otro in (('nevera', self.nevera, 'camara'), ('camara', self.camara, 'nevera')):
+            respuesta = self.enviar_form(informe, equipo=f'{campo}:{equipo.pk}')
+            self.assertEqual(respuesta.status_code, 302)
+            informe.refresh_from_db()
+            self.assertEqual(getattr(informe, campo), equipo)
+            self.assertIsNone(getattr(informe, otro))
+            self.assertIsNone(informe.rack)
+            self.assertIn(equipo.id_qr, informe.equipo)
+            pagina = self.ver('editar', informe.pk)
+            self.assertEqual(pagina.context['form'].initial['equipo'], f'{campo}:{equipo.pk}')
+
+    def test_no_de_otra_tienda(self):
+        informe = self.borrador(fotos=False)
+        Nevera.objects.filter(pk=self.nevera.pk).update(tienda=self.tienda_norte)
+        self.nevera.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, 'no es de este punto de venta'):
+            services.guardar(informe, {'nevera': self.nevera})
 
 
 class VistasTecnicoTest(Base):

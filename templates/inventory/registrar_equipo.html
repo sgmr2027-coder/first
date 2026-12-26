@@ -9,7 +9,7 @@
       El sistema no deja registrar un equipo que ya existe.</p>
 
     <div class="row g-2 mb-3">
-      <div class="col-6 col-sm-4 col-lg">
+      <div class="col-6 col-sm-4 col-lg-3">
         <a href="?tipo=rack" class="card text-decoration-none h-100 {% if tipo == 'rack' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-snow fs-3 {% if tipo == 'rack' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -17,7 +17,7 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-4 col-lg">
+      <div class="col-6 col-sm-4 col-lg-3">
         <a href="?tipo=unidad" class="card text-decoration-none h-100 {% if tipo == 'unidad' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-fan fs-3 {% if tipo == 'unidad' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -25,7 +25,7 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-4 col-lg">
+      <div class="col-6 col-sm-4 col-lg-3">
         <a href="?tipo=planta" class="card text-decoration-none h-100 {% if tipo == 'planta' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-lightning-charge fs-3 {% if tipo == 'planta' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -33,7 +33,7 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-4 col-lg">
+      <div class="col-6 col-sm-4 col-lg-3">
         <a href="?tipo=aire" class="card text-decoration-none h-100 {% if tipo == 'aire' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-thermometer-snow fs-3 {% if tipo == 'aire' %}text-primary{% else %}text-muted{% endif %}"></i>
@@ -41,11 +41,27 @@
           </div>
         </a>
       </div>
-      <div class="col-6 col-sm-4 col-lg">
+      <div class="col-6 col-sm-4 col-lg-3">
         <a href="?tipo=trampa" class="card text-decoration-none h-100 {% if tipo == 'trampa' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
           <div class="card-body text-center py-3 px-1">
             <i class="bi bi-funnel fs-3 {% if tipo == 'trampa' %}text-primary{% else %}text-muted{% endif %}"></i>
             <div class="fw-bold text-dark">Trampa</div><div class="small text-muted">De grasa</div>
+          </div>
+        </a>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-3">
+        <a href="?tipo=nevera" class="card text-decoration-none h-100 {% if tipo == 'nevera' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3 px-1">
+            <i class="bi bi-door-closed fs-3 {% if tipo == 'nevera' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Nevera</div><div class="small text-muted">Exhibición</div>
+          </div>
+        </a>
+      </div>
+      <div class="col-6 col-sm-4 col-lg-3">
+        <a href="?tipo=camara" class="card text-decoration-none h-100 {% if tipo == 'camara' %}border-primary border-2{% else %}border-0 shadow-sm{% endif %}">
+          <div class="card-body text-center py-3 px-1">
+            <i class="bi bi-box-seam fs-3 {% if tipo == 'camara' %}text-primary{% else %}text-muted{% endif %}"></i>
+            <div class="fw-bold text-dark">Cámara</div><div class="small text-muted">Frigorífica</div>
           </div>
         </a>
       </div>
@@ -79,7 +95,7 @@
         <h2 class="h6 fw-bold text-muted small">Datos técnicos</h2>
         <div class="row g-3">
           {% for f in form.campos_tecnicos %}
-          <div class="col-md-6">
+          <div class="col-md-6" data-campo="{{ f.name }}">
             <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="text-danger">*</span>{% endif %}</label>
             {{ f }}
             {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
@@ -89,7 +105,34 @@
           {% endfor %}
         </div>
 
-        {% if tipo == 'unidad' %}
+        {% if tipo == 'nevera' or tipo == 'camara' %}
+        {% if tipo == 'nevera' %}
+        <datalist id="formas-usadas">{% for forma in form.formas_usadas %}<option value="{{ forma }}">{% endfor %}</datalist>
+        <div id="sec-compresor">
+          <h2 class="h6 fw-bold text-muted small mt-4">Compresor de la nevera autocontenida</h2>
+          <div class="row g-3">
+            {% for f in form.campos_compresor %}
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }} <span class="text-danger">*</span></label>
+              {{ f }}
+              {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+              {% if f.name == 'compresor_lra' %}<div class="form-text text-danger" id="aviso-lra" hidden>Revisa: el LRA (arranque) normalmente es mayor que el RLA (trabajo).</div>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        <h2 class="h6 fw-bold text-muted small mt-4">{% if tipo == 'nevera' %}Módulos{% else %}Evaporadores{% endif %}</h2>
+        <div class="row g-3 mb-2">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="{{ form.cantidad.id_for_label }}">{{ form.cantidad.label }} <span class="text-danger">*</span></label>
+            {{ form.cantidad }}
+            {% if form.cantidad.errors %}<div class="invalid-feedback d-block">{{ form.cantidad.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+        <div class="form-text mb-2">Medida en metros. Si no tiene motores escribe 0; si tiene, el vatiaje y el voltaje son obligatorios.</div>
+        <div id="filas" data-prefijo="{{ form.prefijo_fila }}" data-nombre="{{ form.nombre_fila }}"></div>
+        {% elif tipo == 'unidad' %}
         <h2 class="h6 fw-bold text-muted small mt-4">Compresor</h2>
         <div class="row g-3">
           {% for f in form.campos_compresor %}
@@ -117,7 +160,7 @@
       </div>
       <div class="card-footer bg-white d-flex justify-content-between align-items-center">
         <span class="small text-muted"><span class="text-danger">*</span> obligatorio</span>
-        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% elif tipo == 'planta' %}planta{% elif tipo == 'trampa' %}trampa{% else %}aire{% endif %}</button>
+        <button class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Registrar {% if tipo == 'rack' %}rack{% elif tipo == 'unidad' %}unidad{% elif tipo == 'planta' %}planta{% elif tipo == 'trampa' %}trampa{% elif tipo == 'nevera' %}nevera{% elif tipo == 'camara' %}cámara{% else %}aire{% endif %}</button>
       </div>
     </form>
     {% endif %}
@@ -128,6 +171,96 @@
 {% block extra_js %}
 {% if tipo %}
 {{ compresores|json_script:"compresores-previos" }}
+{% if tipo == 'nevera' or tipo == 'camara' %}
+{{ form.filas_escritas|json_script:"filas-previas" }}
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function mostrar(nombre, si) {
+    var caja = document.querySelector('[data-campo="' + nombre + '"]');
+    if (caja) caja.hidden = !si;
+  }
+
+  // La lista de racks muestra solo los de la tienda y la clase elegidas.
+  var tienda = $('id_tienda'), conexion = $('id_conexion'), rack = $('id_rack'), forma = $('id_forma');
+  var opciones = Array.prototype.slice.call(rack.options);
+  function ajustar() {
+    var clase = conexion.value, elegido = rack.value;
+    rack.innerHTML = '';
+    opciones.forEach(function (o) {
+      if (!o.value || (o.dataset.clase === clase && (!tienda.value || o.dataset.tienda === tienda.value))) rack.appendChild(o);
+    });
+    rack.value = elegido;
+    if (rack.selectedIndex < 0) rack.selectedIndex = 0;
+    mostrar('rack', clase === 'rack' || clase === 'unidad');
+    if (forma) mostrar('forma_otra', forma.value === 'otra');
+    if ($('sec-compresor')) $('sec-compresor').hidden = clase !== 'autocontenida';
+  }
+  [tienda, conexion, forma].forEach(function (el) { if (el) el.addEventListener('change', ajustar); });
+  ajustar();
+
+  var rla = $('id_compresor_rla'), lra = $('id_compresor_lra');
+  function avisar() {
+    var a = parseFloat(rla.value), b = parseFloat(lra.value);
+    $('aviso-lra').hidden = !(b <= a);
+  }
+  if (rla) { rla.addEventListener('input', avisar); lra.addEventListener('input', avisar); avisar(); }
+
+  // Filas de módulos o evaporadores.
+  var cont = $('filas'), cantidad = $('id_cantidad'), prefijo = cont.dataset.prefijo, nombre = cont.dataset.nombre;
+  var campos = [['medida_m', 'Medida (m)', 'decimal'], ['motores', 'Motores', 'numeric'],
+                ['vatiaje', 'Vatiaje (W)', 'decimal'], ['voltaje', 'Voltaje (V)', 'text']];
+  var previos = {};
+  JSON.parse($('filas-previas').textContent).forEach(function (f) { previos[f.numero] = f; });
+  function recordar() {
+    cont.querySelectorAll('input').forEach(function (i) {
+      previos[i.dataset.n] = previos[i.dataset.n] || {};
+      previos[i.dataset.n][i.dataset.campo] = i.value;
+    });
+  }
+  function pintar() {
+    recordar();  // conserva lo escrito al cambiar la cantidad
+    var total = parseInt(cantidad.value, 10);
+    total = isNaN(total) || total < 0 ? 0 : Math.min(total, 30);
+    cont.innerHTML = '';
+    for (var n = 1; n <= total; n++) {
+      var caja = document.createElement('div');
+      caja.className = 'border rounded p-2 mb-2';
+      caja.innerHTML = '<div class="d-flex justify-content-between align-items-center mb-1">' +
+        '<span class="small fw-semibold">' + nombre + ' ' + n + '</span>' +
+        (n > 1 ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-copiar="' + n + '">Copiar del 1</button>' : '') +
+        '</div><div class="row g-2"></div>';
+      campos.forEach(function (c) {
+        var col = document.createElement('label'), entrada = document.createElement('input');
+        col.className = 'col-6 col-md-3 small';
+        col.textContent = c[1];
+        entrada.className = 'form-control';
+        entrada.name = prefijo + '-' + n + '-' + c[0];
+        entrada.inputMode = c[2];
+        entrada.autocomplete = 'off';
+        entrada.dataset.n = n;
+        entrada.dataset.campo = c[0];
+        entrada.value = (previos[n] || {})[c[0]] || '';
+        col.appendChild(entrada);
+        caja.lastChild.appendChild(col);
+      });
+      cont.appendChild(caja);
+    }
+    if (!total) cont.innerHTML = '<div class="small text-muted">Indica la cantidad para llenar cada uno.</div>';
+  }
+  cont.addEventListener('click', function (ev) {
+    var boton = ev.target.closest('[data-copiar]');
+    if (!boton) return;
+    campos.forEach(function (c) {
+      cont.querySelector('[name="' + prefijo + '-' + boton.dataset.copiar + '-' + c[0] + '"]').value =
+        cont.querySelector('[name="' + prefijo + '-1-' + c[0] + '"]').value;
+    });
+  });
+  cantidad.addEventListener('input', pintar);
+  pintar();
+})();
+</script>
+{% endif %}
 <script>
 (function () {
   // Mayúsculas mientras se escribe.

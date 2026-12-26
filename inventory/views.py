@@ -39,19 +39,23 @@ from users.zonas import ids_de_zona, limitar_a_zonas, zona_pedida, zona_visible,
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import (  # noqa: E402
-    EN_OTRA_ZONA, AireForm, MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo,
-    leer_compresores,
+    EN_OTRA_ZONA, AireForm, CamaraForm, MarcaForm, NeveraForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr,
+    describir_tipo, leer_compresores,
 )
-from .models import AireAcondicionado, Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
+from .models import (  # noqa: E402
+    AireAcondicionado, CamaraFrigorifica, Compresor, Marca, Nevera, PlantaElectrica, Tienda, TipoEquipoMarca,
+)
 
-FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm, 'trampa': TrampaForm}
+FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm, 'trampa': TrampaForm,
+         'nevera': NeveraForm, 'camara': CamaraForm}
 REGISTRADO = {'rack': 'Rack {} registrado', 'unidad': 'Unidad 1 a 1 {} registrada',
               'planta': 'Planta eléctrica {} registrada', 'aire': 'Aire acondicionado {} registrado',
-              'trampa': 'Trampa de grasa {} registrada'}
+              'trampa': 'Trampa de grasa {} registrada', 'nevera': 'Nevera {} registrada',
+              'camara': 'Cámara frigorífica {} registrada'}
 
 
 class EquiposView(LoginRequiredMixin, View):
-    """Listado de equipos registrados (racks, unidades 1 a 1, plantas, aires y trampas) con búsqueda."""
+    """Listado de equipos registrados (racks, unidades 1 a 1, plantas, aires trampas, neveras y cámaras) con búsqueda."""
 
     def get(self, request):
         q = norm.frase(request.GET.get('q'))
@@ -68,7 +72,10 @@ class EquiposView(LoginRequiredMixin, View):
                             ('unidad', Rack.objects.filter(clase=Rack.Clase.UNIDAD)),
                             ('planta', PlantaElectrica.objects.all()),
                             ('aire', AireAcondicionado.objects.all()),
-                            ('trampa', TrampaGrasa.objects.all())):
+                            ('trampa', TrampaGrasa.objects.all()),
+                            ('nevera', Nevera.objects.select_related('rack').prefetch_related('modulos')),
+                            ('camara', CamaraFrigorifica.objects.select_related('rack')
+                             .prefetch_related('evaporadores'))):
             if tipo and tipo != clave:
                 continue
             qs = limitar_a_zonas(base.filter(activo=True), request.user).select_related('tienda__zona', 'registrado_por')
@@ -144,7 +151,11 @@ class RegistrarEquipoView(GestionRequiredMixin, View):
             equipo.save()
             for c in compresores:
                 Compresor.objects.create(rack=equipo, **c)
+            if tipo in ('nevera', 'camara'):
+                form.guardar_filas(equipo)
         messages.success(request, f'{REGISTRADO[tipo].format(equipo.id_qr)} en {equipo.tienda.nombre}.')
+        if getattr(equipo, 'aviso_compresor', ''):
+            messages.warning(request, equipo.aviso_compresor)
         return redirect(f"{request.path}?tipo={tipo}&tienda={equipo.tienda_id}")
 
 
@@ -180,7 +191,7 @@ class MarcasView(ProgramadorRequiredMixin, View):
     def _render(self, request, form):
         marcas = Marca.objects.all()
         usos = {}
-        for modelo in (Rack, PlantaElectrica, AireAcondicionado):  # conteo agrupado en la base de datos
+        for modelo in (Rack, PlantaElectrica, AireAcondicionado, Nevera, CamaraFrigorifica):  # conteo agrupado en la base de datos
             visibles = limitar_a_zonas(modelo.objects.exclude(marca=''), request.user)
             for fila in visibles.values('marca').annotate(n=Count('id')).order_by():
                 usos[fila['marca']] = usos.get(fila['marca'], 0) + fila['n']

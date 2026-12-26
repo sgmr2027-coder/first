@@ -32,6 +32,12 @@ def frase(valor):
     return re.sub(r'\s+', ' ', str(valor or '')).strip()
 
 
+def oracion(valor):
+    """Sin espacios sobrantes, en minúscula y con la primera letra en mayúscula: '  mosTRador' → 'Mostrador'."""
+    t = frase(valor).lower()
+    return t[:1].upper() + t[1:]
+
+
 def clave(valor):
     """Clave de comparación: solo letras y números. 'AB-12 3' == 'ab123'."""
     return re.sub(r'[^0-9A-Z]', '', texto(valor).translate(str.maketrans('ÁÉÍÓÚÜÑ', 'AEIOUUN')))

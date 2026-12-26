@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 from . import normalizacion as norm
@@ -13,6 +13,7 @@ class TipoEquipoMarca(models.TextChoices):
     # AMBOS no incluye aires: eso lo marca aparte `Marca.para_aires`.
     AMBOS = 'ambos', 'Refrigeración y plantas'
     AIRE = 'aire', 'Aires acondicionados'
+    FRIO = 'frio', 'Neveras y cámaras frigoríficas'
 
 
 class Marca(models.Model):
@@ -53,9 +54,13 @@ class Marca(models.Model):
 
     @classmethod
     def para(cls, tipo):
-        """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack), 'planta' o 'aire'."""
+        """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack), 'planta', 'aire' o 'frio'
+        (neveras y cámaras: las propias y las de refrigeración, porque el nombre de la marca no se repite)."""
         if tipo == TipoEquipoMarca.AIRE:
             return cls.objects.filter(activo=True, para_aires=True)
+        if tipo == TipoEquipoMarca.FRIO:
+            return cls.objects.filter(activo=True, tipo_equipo__in=[
+                TipoEquipoMarca.FRIO, TipoEquipoMarca.RACK, TipoEquipoMarca.AMBOS])
         if tipo == 'unidad':
             tipo = TipoEquipoMarca.RACK
         return cls.objects.filter(activo=True, tipo_equipo__in=[tipo, TipoEquipoMarca.AMBOS])
@@ -506,6 +511,231 @@ class AireAcondicionado(models.Model):
         self.voltaje = norm.frase(self.voltaje)
         self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
         super().save(*args, **kwargs)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NEVERAS Y CÁMARAS FRIGORÍFICAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+MAX_FILAS = 30  # módulos de una nevera o evaporadores de una cámara
+
+
+class EquipoFrio(models.Model):
+    """
+    Base de neveras y cámaras frigoríficas. Se conectan a un rack, a una unidad 1 a 1
+    (las dos son un Rack) o, las neveras, traen su propio compresor. No tienen
+    preventivo propio: solo correctivos.
+    """
+    class Conexion(models.TextChoices):
+        RACK = 'rack', 'Rack'
+        UNIDAD = 'unidad', 'Unidad 1 a 1'
+        AUTOCONTENIDA = 'autocontenida', 'Autocontenida'
+
+    class Defrost(models.TextChoices):
+        GAS_CALIENTE = 'gas_caliente', 'Gas caliente'
+        RESISTENCIA = 'resistencia', 'Resistencia'
+        AIRE_FORZADO = 'aire_forzado', 'Aire forzado'
+
+    id_qr = models.CharField(max_length=100, unique=True, db_index=True, verbose_name='Código del equipo')
+    tienda = models.ForeignKey(Tienda, on_delete=models.PROTECT, related_name='%(class)ss')
+    marca = models.CharField(max_length=100, blank=True)
+    modelo = models.CharField(max_length=100, blank=True)
+    serie = models.CharField(max_length=100, blank=True, verbose_name='Número de serie')
+    ubicacion = models.CharField(max_length=200, blank=True, verbose_name='Ubicación')
+    conexion = models.CharField(max_length=15, choices=Conexion.choices, verbose_name='Conexión')
+    rack = models.ForeignKey(Rack, on_delete=models.PROTECT, null=True, blank=True, related_name='%(class)ss',
+                             verbose_name='Rack o unidad 1 a 1')
+    defrost = models.CharField(max_length=15, choices=Defrost.choices)
+    activo = models.BooleanField(default=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='%(class)ss_registradas')
+    clave_qr = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    clave_serie = models.CharField(max_length=100, blank=True, db_index=True, editable=False)
+    registrado_en = models.DateTimeField(auto_now_add=True, null=True)
+
+    class Meta:
+        abstract = True
+        ordering = ['tienda', 'id_qr']
+
+    def __str__(self):
+        return f'{self.id_qr} — {self.tienda.nombre}'
+
+    @property
+    def nombre_en_lista(self):
+        return self.nombre_tipo
+
+    def errores(self):
+        """{campo: mensaje} de las reglas propias. También vacía lo que no aplica."""
+        errores = {}
+        if self.conexion == self.Conexion.AUTOCONTENIDA:
+            self.rack = None
+        elif self.conexion in (self.Conexion.RACK, self.Conexion.UNIDAD):
+            unidad = self.conexion == self.Conexion.UNIDAD
+            cual = 'la unidad 1 a 1' if unidad else 'el rack'
+            if not self.rack_id:
+                errores['rack'] = f'Elige {cual} al que está conectada.'
+            elif self.rack.clase != self.conexion:
+                errores['rack'] = f'Elige {cual}: {self.rack.id_qr} es {self.rack.nombre_tipo.lower()}.'
+            elif self.tienda_id and self.rack.tienda_id != self.tienda_id:
+                errores['rack'] = f'{self.rack.nombre_tipo} {self.rack.id_qr} no es de esta tienda.'
+        return errores
+
+    def clean(self):
+        errores = self.errores()
+        try:
+            validar_marca(self.marca, TipoEquipoMarca.FRIO)
+        except ValidationError as e:
+            errores.update(e.message_dict)
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        if self.pk is None:
+            self.id_qr = norm.texto(self.id_qr)
+        self.marca, self.modelo, self.serie = norm.texto(self.marca), norm.texto(self.modelo), norm.texto(self.serie)
+        self.ubicacion = norm.frase(self.ubicacion)
+        self.clave_qr, self.clave_serie = norm.clave(self.id_qr), norm.clave(self.serie)
+        super().save(*args, **kwargs)
+
+
+class Nevera(EquipoFrio):
+    class Forma(models.TextChoices):
+        MURAL = 'mural', 'Mural'
+        SEMIMURAL = 'semimural', 'Semimural'
+        OTRA = 'otra', 'Otra'
+
+    nombre_tipo = 'Nevera'
+    icono = 'bi-door-closed'
+    CAMPOS_COMPRESOR = ('compresor_marca', 'compresor_modelo', 'compresor_rla', 'compresor_lra',
+                        'compresor_voltaje')
+
+    forma = models.CharField(max_length=10, choices=Forma.choices)
+    forma_otra = models.CharField(max_length=60, blank=True, verbose_name='¿Cuál forma?')
+    # Solo las autocontenidas.
+    compresor_marca = models.CharField(max_length=100, blank=True, verbose_name='Marca del compresor')
+    compresor_modelo = models.CharField(max_length=100, blank=True, verbose_name='Modelo del compresor')
+    compresor_rla = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
+                                        verbose_name='RLA del compresor (A)')
+    compresor_lra = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
+                                        verbose_name='LRA del compresor (A)')
+    compresor_voltaje = models.CharField(max_length=30, blank=True, verbose_name='Voltaje del compresor')
+
+    class Meta(EquipoFrio.Meta):
+        verbose_name = 'Nevera'
+        verbose_name_plural = 'Neveras'
+
+    @property
+    def aviso_compresor(self):
+        """Aviso (no error) cuando la corriente de arranque no supera a la de trabajo."""
+        rla, lra = self.compresor_rla, self.compresor_lra
+        if rla is not None and lra is not None and lra <= rla:
+            return 'Revisa el compresor: el LRA (arranque) normalmente es mayor que el RLA (trabajo).'
+        return ''
+
+    def errores(self):
+        errores = super().errores()
+        if self.forma != self.Forma.OTRA:
+            self.forma_otra = ''
+        elif not norm.oracion(self.forma_otra):
+            errores['forma_otra'] = 'Escribe cuál es la forma.'
+        if self.conexion == self.Conexion.AUTOCONTENIDA:
+            for campo in self.CAMPOS_COMPRESOR:
+                valor = getattr(self, campo)
+                if valor is None or not str(valor).strip():
+                    errores[campo] = 'Es obligatorio en las neveras autocontenidas.'
+                elif campo in ('compresor_rla', 'compresor_lra') and valor <= 0:
+                    errores[campo] = 'Debe ser mayor que 0.'
+        else:
+            for campo in self.CAMPOS_COMPRESOR:
+                setattr(self, campo, None if campo in ('compresor_rla', 'compresor_lra') else '')
+        return errores
+
+    def save(self, *args, **kwargs):
+        self.forma_otra = norm.oracion(self.forma_otra)
+        self.compresor_marca = norm.texto(self.compresor_marca)
+        self.compresor_modelo = norm.texto(self.compresor_modelo)
+        self.compresor_voltaje = norm.frase(self.compresor_voltaje)
+        super().save(*args, **kwargs)
+
+
+class CamaraFrigorifica(EquipoFrio):
+    """Cuarto frío de conservación o de congelación."""
+    class Temperatura(models.TextChoices):
+        CONSERVACION = 'conservacion', 'Conservación'
+        CONGELACION = 'congelacion', 'Congelación'
+
+    nombre_tipo = 'Cámara frigorífica'
+    icono = 'bi-box-seam'
+
+    temperatura = models.CharField(max_length=12, choices=Temperatura.choices)
+
+    class Meta(EquipoFrio.Meta):
+        verbose_name = 'Cámara frigorífica'
+        verbose_name_plural = 'Cámaras frigoríficas'
+
+    @property
+    def nombre_en_lista(self):
+        return f'{self.nombre_tipo} · {self.get_temperatura_display()}'
+
+    def errores(self):
+        errores = super().errores()
+        if self.conexion == self.Conexion.AUTOCONTENIDA:
+            errores['conexion'] = 'Una cámara frigorífica se conecta a un rack o a una unidad 1 a 1.'
+        return errores
+
+
+class FilaFrio(models.Model):
+    """Un módulo de nevera o un evaporador de cámara."""
+    numero = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(MAX_FILAS)])
+    medida_m = models.DecimalField(max_digits=6, decimal_places=2, verbose_name='Medida (metros lineales)')
+    motores = models.PositiveSmallIntegerField(verbose_name='Cantidad de motores')
+    vatiaje = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
+                                  verbose_name='Vatiaje de cada motor (W)')
+    voltaje = models.CharField(max_length=30, blank=True, verbose_name='Voltaje de los motores')
+
+    class Meta:
+        abstract = True
+        ordering = ['numero']
+
+    def clean(self):
+        errores = {}
+        if self.medida_m is not None and self.medida_m <= 0:
+            errores['medida_m'] = 'La medida debe ser mayor que 0.'
+        if self.motores:
+            if self.vatiaje is None or self.vatiaje <= 0:
+                errores['vatiaje'] = 'Escribe el vatiaje de los motores (mayor que 0).'
+            if not norm.frase(self.voltaje):
+                errores['voltaje'] = 'Escribe el voltaje de los motores.'
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        self.voltaje = norm.frase(self.voltaje)
+        super().save(*args, **kwargs)
+
+
+class ModuloNevera(FilaFrio):
+    nevera = models.ForeignKey(Nevera, on_delete=models.CASCADE, related_name='modulos')
+
+    class Meta(FilaFrio.Meta):
+        verbose_name = 'Módulo'
+        verbose_name_plural = 'Módulos'
+        constraints = [models.UniqueConstraint(fields=['nevera', 'numero'], name='modulo_numero_por_nevera')]
+
+    def __str__(self):
+        return f'Módulo {self.numero} — {self.nevera.id_qr}'
+
+
+class Evaporador(FilaFrio):
+    camara = models.ForeignKey(CamaraFrigorifica, on_delete=models.CASCADE, related_name='evaporadores')
+
+    class Meta(FilaFrio.Meta):
+        verbose_name = 'Evaporador'
+        verbose_name_plural = 'Evaporadores'
+        constraints = [models.UniqueConstraint(fields=['camara', 'numero'], name='evaporador_numero_por_camara')]
+
+    def __str__(self):
+        return f'Evaporador {self.numero} — {self.camara.id_qr}'
 
 
 # ─────────────────────────────────────────────────────────────────────────────

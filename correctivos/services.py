@@ -9,13 +9,15 @@ from django.utils import timezone
 
 from firmas import services as firmas
 from firmas.models import Metodo, Papel
-from inventory.models import AireAcondicionado, PlantaElectrica, Rack
+from inventory.models import AireAcondicionado, CamaraFrigorifica, Nevera, PlantaElectrica, Rack
 from operations import fotos
 
 from .models import LIMITES, MAX_MATERIALES, MAX_SALTOS, Carpeta, Estado, Evento, InformeCorrectivo, TipoServicio
 
 EDITABLES = (Estado.BORRADOR, Estado.DEVUELTO)
 MOTIVO_MINIMO = 10
+# Llaves foráneas del informe hacia un equipo (a lo sumo una).
+CAMPOS_EQUIPO = ('rack', 'planta', 'aire', 'nevera', 'camara')
 
 FORMATO_TICKET = 'El ticket son 6 números después de MC.'
 
@@ -58,7 +60,7 @@ def texto_rack(rack):
 
 
 def equipos_de(tienda):
-    """[(valor, texto)] de los racks, plantas y aires activos de la tienda."""
+    """[(valor, texto)] de los racks, plantas, aires, neveras y cámaras activos de la tienda."""
     if tienda is None:
         return []
     lista = [(f'rack:{r.pk}', texto_rack(r))
@@ -67,6 +69,9 @@ def equipos_de(tienda):
               for p in PlantaElectrica.objects.filter(tienda=tienda, activo=True).order_by('id_qr')]
     lista += [(f'aire:{a.pk}', f'Aire {a.id_qr} · {a.ubicacion}'[:120])
               for a in AireAcondicionado.objects.filter(tienda=tienda, activo=True).order_by('id_qr')]
+    for tipo, modelo in (('nevera', Nevera), ('camara', CamaraFrigorifica)):
+        lista += [(f'{tipo}:{e.pk}', f'{e.nombre_en_lista} {e.id_qr} · {e.ubicacion}'.rstrip(' ·')[:120])
+                  for e in modelo.objects.filter(tienda=tienda, activo=True).order_by('id_qr')]
     return lista
 
 
@@ -111,7 +116,7 @@ def guardar(informe, campos):
         campos = {**campos, 'ticket': validar_ticket(ticket, tienda, fila)}
     for nombre, valor in campos.items():
         setattr(fila, nombre, valor)
-    for equipo in (fila.rack, fila.planta, fila.aire):
+    for equipo in (getattr(fila, campo) for campo in CAMPOS_EQUIPO):
         if equipo is not None and equipo.tienda_id != fila.tienda_id:
             raise ValidationError('Ese equipo no es de este punto de venta.')
     try:

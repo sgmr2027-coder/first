@@ -42,8 +42,10 @@ class MigracionTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         executor.migrate([('inventory', destino)])
         executor.loader.build_graph()
-        otras = [n for n in executor.loader.graph.leaf_nodes() if n[0] != 'inventory']
-        return executor.loader.project_state([('inventory', destino), *otras]).apps
+        # Todo lo que no depende de lo posterior a `destino` (otras apps pueden depender de inventory nuevo).
+        grafo = executor.loader.graph
+        despues = set(grafo.backwards_plan(('inventory', destino))) - {('inventory', destino)}
+        return executor.loader.project_state([n for n in grafo.nodes if n not in despues]).apps
 
     def modelos(self):
         return (self.apps.get_model('inventory', 'Zona'), self.apps.get_model('inventory', 'Tienda'),

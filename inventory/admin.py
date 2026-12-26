@@ -4,7 +4,7 @@ from django.db.models import Count, Q
 from users.models import Rol
 from .models import (
     Marca, Distrito, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
-    AsignacionTecnico, AireAcondicionado,
+    AsignacionTecnico, AireAcondicionado, CamaraFrigorifica, Evaporador, ModuloNevera, Nevera, MAX_FILAS,
 )
 
 
@@ -110,6 +110,45 @@ class AireAcondicionadoAdmin(admin.ModelAdmin):
     readonly_fields = ('registrado_por', 'registrado_en')
     search_fields = ('id_qr', 'marca', 'modelo', 'serie', 'tienda__nombre')
     list_editable = ('activo',)
+
+
+class FilaFrioInline(admin.TabularInline):
+    extra = 0
+    min_num, max_num = 1, MAX_FILAS
+
+    def get_formset(self, request, obj=None, **kwargs):
+        return super().get_formset(request, obj, validate_min=True, validate_max=True, **kwargs)
+    fields = ('numero', 'medida_m', 'motores', 'vatiaje', 'voltaje')
+
+
+class ModuloNeveraInline(FilaFrioInline):
+    model = ModuloNevera
+
+
+class EvaporadorInline(FilaFrioInline):
+    model = Evaporador
+
+
+class EquipoFrioAdmin(admin.ModelAdmin):
+    list_display = ('id_qr', 'tienda', 'marca', 'modelo', 'serie', 'conexion', 'rack', 'defrost', 'activo',
+                    'registrado_por')
+    list_select_related = ('tienda', 'rack__tienda', 'registrado_por')
+    list_filter = ('conexion', 'defrost', 'marca', 'activo', 'tienda')
+    search_fields = ('id_qr', 'marca', 'modelo', 'serie', 'tienda__nombre')
+    readonly_fields = ('registrado_por', 'registrado_en')
+
+
+@admin.register(Nevera)
+class NeveraAdmin(EquipoFrioAdmin):
+    inlines = [ModuloNeveraInline]
+
+
+@admin.register(CamaraFrigorifica)
+class CamaraFrigorificaAdmin(EquipoFrioAdmin):
+    list_display = ('temperatura',) + EquipoFrioAdmin.list_display
+    list_display_links = ('id_qr',)
+    list_filter = ('temperatura',) + EquipoFrioAdmin.list_filter
+    inlines = [EvaporadorInline]
 
 
 @admin.register(RegistroPlanta)

@@ -1,4 +1,6 @@
 """Registro de equipos por cualquier usuario, con datos estandarizados y sin duplicados."""
+from decimal import Decimal, InvalidOperation
+
 from django import forms
 
 from servicios.models import TrampaGrasa
@@ -6,7 +8,8 @@ from users.zonas import limitar_a_zonas, zona_visible
 
 from . import normalizacion as norm
 from .models import (
-    SIN_AIRES, AireAcondicionado, Compresor, Marca, PlantaElectrica, Rack, Tienda, TipoEquipoMarca,
+    MAX_FILAS, SIN_AIRES, AireAcondicionado, CamaraFrigorifica, Compresor, Evaporador, Marca, ModuloNevera, Nevera,
+    PlantaElectrica, Rack, Tienda, TipoEquipoMarca,
 )
 
 MAX_COMPRESORES = 20
@@ -18,7 +21,7 @@ def buscar_por_qr(id_qr, excluir=None):
     k = norm.clave(id_qr)
     if not k:
         return None
-    for modelo in (Rack, PlantaElectrica, AireAcondicionado, TrampaGrasa):
+    for modelo in (Rack, PlantaElectrica, AireAcondicionado, TrampaGrasa, Nevera, CamaraFrigorifica):
         qs = modelo.objects.select_related('tienda').filter(clave_qr=k)  # búsqueda indexada (AB-1 == ab 1)
         if excluir is not None and isinstance(excluir, modelo):
             qs = qs.exclude(pk=excluir.pk)
@@ -29,7 +32,7 @@ def buscar_por_qr(id_qr, excluir=None):
 
 
 def describir_tipo(equipo):
-    """'Rack', 'Unidad 1 a 1', 'Planta', 'Aire acondicionado' o 'Trampa de grasa'."""
+    """'Rack', 'Unidad 1 a 1', 'Planta', 'Aire acondicionado', 'Trampa de grasa', 'Nevera' o 'Cámara frigorífica'."""
     return equipo.nombre_tipo
 
 
@@ -50,9 +53,10 @@ def _duplicado(usuario, equipo, asunto, detalle):
 
 
 class EquipoBaseForm(forms.ModelForm):
-    tipo = None  # 'rack' | 'unidad' | 'planta' | 'aire'
+    tipo = None  # 'rack' | 'unidad' | 'planta' | 'aire' | 'frio'
     CAMPOS_UBICACION = ('tienda', 'id_qr', 'ubicacion')
     CAMPOS_COMPRESOR = ()  # se muestran aparte, en la sección de compresores
+    CAMPOS_FILAS = ()  # cantidad de módulos o evaporadores: van con sus filas
 
     tienda = forms.ModelChoiceField(
         queryset=Tienda.objects.select_related('zona').order_by('nombre'),
@@ -78,7 +82,7 @@ class EquipoBaseForm(forms.ModelForm):
             self.fields[campo].widget.attrs.update(_MAYUS)
 
     def campos_tecnicos(self):
-        aparte = self.CAMPOS_UBICACION + self.CAMPOS_COMPRESOR
+        aparte = self.CAMPOS_UBICACION + self.CAMPOS_COMPRESOR + self.CAMPOS_FILAS
         return [self[nombre] for nombre in self.fields if nombre not in aparte]
 
     def campos_compresor(self):
@@ -316,6 +320,182 @@ def leer_compresores(data, media, baja, usuario):
                         f'{dueno} {otro.rack.id_qr} ({otro.rack.tienda.nombre}).'))
         filas.append({'numero': n, 'temperatura': temperatura, 'modelo': modelo, 'serie': serie})
     return filas, errores
+
+
+def _decimal(valor, maximo):
+    """Decimal positivo con máximo dos decimales (admite coma); None si no lo es."""
+    try:
+        numero = Decimal(valor.replace(',', '.'))
+    except InvalidOperation:
+        return None
+    if not numero.is_finite() or not 0 < numero < maximo or numero != round(numero, 2):
+        return None
+    return numero
+
+
+CAMPOS_FILA = ('medida_m', 'motores', 'vatiaje', 'voltaje')
+
+
+def leer_filas(data, cantidad, prefijo, nombre):
+    """Filas enviadas como <prefijo>-N-medida_m / motores / vatiaje / voltaje.
+    Devuelve (lista de dicts, errores)."""
+    filas, errores = [], []
+    for n in range(1, min(cantidad or 0, MAX_FILAS) + 1):
+        medida, motores, vatiaje, voltaje = (norm.frase(data.get(f'{prefijo}-{n}-{c}')) for c in CAMPOS_FILA)
+        donde = f'{nombre} {n}'
+        fila = {'numero': n, 'medida_m': _decimal(medida, 10000), 'motores': None, 'vatiaje': None, 'voltaje': ''}
+        if fila['medida_m'] is None:
+            errores.append(f'{donde}: escribe la medida en metros (mayor que 0, máximo dos decimales).')
+        if motores.isdecimal() and int(motores) <= 99:
+            fila['motores'] = int(motores)
+        else:
+            errores.append(f'{donde}: escribe cuántos motores tiene (0 si no tiene).')
+        if fila['motores']:
+            fila['vatiaje'], fila['voltaje'] = _decimal(vatiaje, 100000), voltaje
+            if fila['vatiaje'] is None:
+                errores.append(f'{donde}: escribe el vatiaje de los motores (mayor que 0).')
+            if not voltaje:
+                errores.append(f'{donde}: escribe el voltaje de los motores.')
+            elif len(voltaje) > 30:
+                errores.append(f'{donde}: el voltaje admite 30 caracteres.')
+        filas.append(fila)
+    return filas, errores
+
+
+class SelectRack(forms.Select):
+    """Cada opción lleva su tienda y su clase para filtrar la lista en el navegador."""
+
+    def create_option(self, *args, **kwargs):
+        opcion = super().create_option(*args, **kwargs)
+        rack = getattr(opcion['value'], 'instance', None)
+        if rack is not None:
+            opcion['attrs'].update({'data-tienda': rack.tienda_id, 'data-clase': rack.clase})
+        return opcion
+
+
+class CampoRack(forms.ModelChoiceField):
+    def label_from_instance(self, rack):
+        return f'{rack.id_qr} · {rack.nombre_tipo} · {rack.tienda.nombre}'
+
+
+class EquipoFrioForm(EquipoBaseForm):
+    """Base de neveras y cámaras: conexión, defrost y las filas de módulos o evaporadores."""
+    tipo = TipoEquipoMarca.FRIO
+    CAMPOS_FILAS = ('cantidad',)
+    modelo_fila = None
+    campo_padre = prefijo_fila = nombre_fila = ''
+
+    rack = CampoRack(
+        label='Rack o unidad 1 a 1', required=False, queryset=Rack.objects.none(),
+        empty_label='— Seleccionar —', widget=SelectRack(attrs={'class': 'form-select'}),
+        error_messages={'invalid_choice': 'Ese equipo no está disponible.'},
+    )
+    cantidad = forms.IntegerField(
+        min_value=1, max_value=MAX_FILAS,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': MAX_FILAS,
+                                        'inputmode': 'numeric'}),
+        error_messages={'required': 'Escribe la cantidad.'},
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['rack'].queryset = limitar_a_zonas(
+            Rack.objects.filter(activo=True).select_related('tienda').order_by('tienda__nombre', 'id_qr'),
+            self.usuario)
+        self.fields['serie'].widget.attrs['maxlength'] = 100
+        self.fields['conexion'].choices = [('', '— Seleccionar —')] + self.conexiones()
+        self.fields['defrost'].choices = [('', '— Seleccionar —')] + self._meta.model.Defrost.choices
+        self.filas = []
+
+    def conexiones(self):
+        return list(self._meta.model.Conexion.choices)
+
+    def clean(self):
+        datos = super().clean()
+        self.filas, errores = leer_filas(self.data, datos.get('cantidad'), self.prefijo_fila, self.nombre_fila)
+        if errores:
+            self.add_error(None, errores)
+        return datos
+
+    def filas_escritas(self):
+        """Lo que se escribió en las filas, tal cual, para volver a pintarlo si algo falla."""
+        filas = []
+        for n in range(1, MAX_FILAS + 1):
+            fila = {c: self.data.get(f'{self.prefijo_fila}-{n}-{c}', '') for c in CAMPOS_FILA}
+            if any(fila.values()):
+                filas.append({'numero': n, **fila})
+        return filas
+
+    def guardar_filas(self, equipo):
+        self.modelo_fila.objects.bulk_create([
+            self.modelo_fila(**{self.campo_padre: equipo}, **fila) for fila in self.filas])
+
+
+_UBICACION_FRIO = forms.TextInput(attrs={'placeholder': 'Ej: Carnes, lácteos, bodega'})
+
+
+class NeveraForm(EquipoFrioForm):
+    modelo_fila = ModuloNevera
+    campo_padre, prefijo_fila, nombre_fila = 'nevera', 'modulo', 'Módulo'
+    CAMPOS_COMPRESOR = Nevera.CAMPOS_COMPRESOR
+
+    class Meta:
+        model = Nevera
+        fields = ['tienda', 'id_qr', 'marca', 'modelo', 'serie', 'ubicacion', 'conexion', 'rack', 'defrost',
+                  'forma', 'forma_otra', *Nevera.CAMPOS_COMPRESOR]
+        labels = {'serie': 'Serial (opcional)', 'forma': 'Forma'}
+        widgets = {
+            'conexion': forms.Select(attrs={'class': 'form-select'}),
+            'defrost': forms.Select(attrs={'class': 'form-select'}),
+            'forma': forms.Select(attrs={'class': 'form-select'}),
+            'forma_otra': forms.TextInput(attrs={'class': 'form-control', 'list': 'formas-usadas',
+                                                 'autocomplete': 'off'}),
+            'ubicacion': _UBICACION_FRIO,
+            'compresor_marca': forms.TextInput(attrs=dict(_MAYUS)),
+            'compresor_modelo': forms.TextInput(attrs=dict(_MAYUS)),
+            'compresor_rla': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01',
+                                                      'inputmode': 'decimal'}),
+            'compresor_lra': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01',
+                                                      'inputmode': 'decimal'}),
+            'compresor_voltaje': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 115 V'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['cantidad'].label = 'Cantidad de módulos'
+        self.fields['forma'].choices = [('', '— Seleccionar —')] + Nevera.Forma.choices
+
+    def formas_usadas(self):
+        return (Nevera.objects.exclude(forma_otra='').order_by('forma_otra')
+                .values_list('forma_otra', flat=True).distinct())
+
+    def clean_forma_otra(self):
+        return norm.oracion(self.cleaned_data.get('forma_otra'))
+
+
+class CamaraForm(EquipoFrioForm):
+    modelo_fila = Evaporador
+    campo_padre, prefijo_fila, nombre_fila = 'camara', 'evaporador', 'Evaporador'
+
+    class Meta:
+        model = CamaraFrigorifica
+        fields = ['tienda', 'id_qr', 'marca', 'modelo', 'serie', 'ubicacion', 'temperatura', 'conexion', 'rack',
+                  'defrost']
+        labels = {'serie': 'Serial (opcional)', 'temperatura': 'Conservación o congelación'}
+        widgets = {
+            'temperatura': forms.Select(attrs={'class': 'form-select'}),
+            'conexion': forms.Select(attrs={'class': 'form-select'}),
+            'defrost': forms.Select(attrs={'class': 'form-select'}),
+            'ubicacion': _UBICACION_FRIO,
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['cantidad'].label = 'Cantidad de evaporadores'
+        self.fields['temperatura'].choices = [('', '— Seleccionar —')] + CamaraFrigorifica.Temperatura.choices
+
+    def conexiones(self):
+        return [c for c in super().conexiones() if c[0] != CamaraFrigorifica.Conexion.AUTOCONTENIDA]
 
 
 class MarcaForm(forms.ModelForm):

@@ -53,6 +53,10 @@ class InformeCorrectivo(models.Model):
                                related_name='correctivos')
     aire = models.ForeignKey('inventory.AireAcondicionado', on_delete=models.SET_NULL, null=True, blank=True,
                              related_name='correctivos')
+    nevera = models.ForeignKey('inventory.Nevera', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='correctivos')
+    camara = models.ForeignKey('inventory.CamaraFrigorifica', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='correctivos')
     equipo = models.CharField(max_length=120, blank=True)
 
     fecha_inicio = models.DateField(null=True, blank=True, verbose_name='Fecha de inicio')

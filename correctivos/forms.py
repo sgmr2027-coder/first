@@ -118,7 +118,7 @@ class InformeForm(forms.Form):
             for campo in ('uso_materiales', 'paro', 'producto_perdido'):
                 valor = getattr(informe, campo)
                 initial[campo] = None if valor is None else ('si' if valor else 'no')
-            elegido = next((f'{c}:{getattr(informe, c + "_id")}' for c in ('rack', 'planta', 'aire')
+            elegido = next((f'{c}:{getattr(informe, c + "_id")}' for c in services.CAMPOS_EQUIPO
                             if getattr(informe, c + '_id')), '')
             if not elegido and informe.equipo:
                 elegido, initial['equipo_otro'] = OTRO, informe.equipo
@@ -133,7 +133,7 @@ class InformeForm(forms.Form):
         self.equipos = dict(services.equipos_de(tienda))
         # Un equipo que dejó de estar activo se conserva en el informe que ya lo tenía.
         if tienda.pk == informe.tienda_id:
-            for campo in ('rack', 'planta', 'aire'):
+            for campo in services.CAMPOS_EQUIPO:
                 pk = getattr(informe, f'{campo}_id')
                 if pk:
                     self.equipos.setdefault(f'{campo}:{pk}', informe.equipo)
@@ -199,7 +199,7 @@ class InformeForm(forms.Form):
         if cd['producto_perdido'] is False:
             campos['producto_detalle'] = ''
         tipo, _, pk = cd['equipo'].partition(':')
-        campos.update(rack=None, planta=None, aire=None, equipo='')
+        campos.update(dict.fromkeys(services.CAMPOS_EQUIPO), equipo='')
         if tipo == OTRO:
             campos['equipo'] = cd['equipo_otro']
         elif pk:
