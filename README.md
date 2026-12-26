@@ -46,7 +46,7 @@ python manage.py runserver
 
 1. Repositorio en GitHub con este proyecto.
 2. En Render: New → Web Service, conectar el repo.
-3. Variables de entorno: `SECRET_KEY`, `DATABASE_URL` (Supabase), `DEBUG=False`, `ALLOWED_HOSTS=.onrender.com`.
+3. Variables de entorno: `SECRET_KEY`, `DATABASE_URL` (Supabase), `DEBUG=False`, `ALLOWED_HOSTS=.onrender.com`. Opcionales: `EXIGIR_CORREO` (por defecto `True`) y `CORREO_DOMINIO` (por defecto `olimpica.com.co`).
 4. Build: `pip install -r requirements.txt`
 5. Start: `gunicorn config.wsgi`
 6. La cámara en móvil requiere **HTTPS**; Render lo proporciona.
@@ -154,6 +154,12 @@ el primero es el de la zona del punto de venta (se define en *Equipos → Zonas*
 en revisión: el coordinador encargado lo devuelve con un motivo, o lo aprueba respondiendo si el equipo es USE y si
 afecta el SGEn. Según eso queda en la carpeta **USE**, **SGEn** o **General**. El jefe firma después, y se descargan
 uno por uno o en un ZIP con esas carpetas. Requisitos en `docs/prd-correctivos.md`.
+
+## Zonas y correo
+
+En *Equipos → Zonas* cada zona pertenece a un distrito y puede ser subzona de otra (Sur: CEDI y Puntos de venta); lo que se
+asigna a cada persona sigue siendo la zona. Todos los usuarios menos los técnicos registran su correo corporativo en
+*Mi correo* antes de usar SIGMA (el contratista, el de su empresa).
 
 ## Pruebas
 

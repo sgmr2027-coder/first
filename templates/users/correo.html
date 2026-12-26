@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Mi correo | SIGMA{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 46rem;">
+  <h1 class="mb-2">Mi correo</h1>
+  <p class="text-muted">Lo usaremos para enviarte informes y avisos de SIGMA.</p>
+
+  <section class="card mb-3">
+    <div class="card-body">
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <label class="form-label" for="{{ form.correo.id_for_label }}">{% if contratista %}Escribe el correo de tu empresa{% else %}Escribe tu correo corporativo (@{{ dominio }}){% endif %}</label>
+        {{ form.correo }}
+        {% if form.correo.errors %}<div class="invalid-feedback d-block text-break" role="alert">{{ form.correo.errors|join:" " }}</div>{% endif %}
+        <button type="submit" class="btn btn-primary mt-3">Guardar correo</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

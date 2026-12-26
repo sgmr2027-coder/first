@@ -60,6 +60,7 @@
         <div class="dropdown-menu dropdown-menu-end">
           <div class="px-3 py-2 d-lg-none"><strong>{{ nombre }}</strong><div class="text-muted small">{{ user.get_rol_display }}</div></div>
           <a class="dropdown-item" href="{% url 'firmas:mi_firma' %}"><i class="bi bi-pen me-2"></i>Mi firma</a>
+          {% if pide_correo %}<a class="dropdown-item" href="{% url 'users:correo' %}"><i class="bi bi-envelope me-2"></i>Mi correo</a>{% endif %}
           <a class="dropdown-item" href="{% url 'firmas:documentos' %}"><i class="bi bi-shield-check me-2"></i>Datos personales</a>
           {% if user.is_staff %}<a class="dropdown-item" href="{% url 'admin:index' %}"><i class="bi bi-gear me-2"></i>Administración</a>{% endif %}
           <form action="{% url 'users:logout' %}" method="post">
@@ -101,6 +102,7 @@
       <div class="grupo cuenta">
         <div class="grupo-titulo">{{ nombre }} · {{ user.get_rol_display }}</div>
         <a href="{% url 'firmas:mi_firma' %}"><i class="bi bi-pen" aria-hidden="true"></i>Mi firma</a>
+        {% if pide_correo %}<a href="{% url 'users:correo' %}"><i class="bi bi-envelope" aria-hidden="true"></i>Mi correo</a>{% endif %}
         <a href="{% url 'firmas:documentos' %}"><i class="bi bi-shield-check" aria-hidden="true"></i>Datos personales</a>
         {% if user.is_staff %}<a href="{% url 'admin:index' %}"><i class="bi bi-gear" aria-hidden="true"></i>Administración</a>{% endif %}
         <form action="{% url 'users:logout' %}" method="post">

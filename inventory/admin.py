@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from users.models import Rol
 from .models import (
-    Marca, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
+    Marca, Distrito, Zona, Tienda, Rack, Compresor, PlantaElectrica, RegistroPlanta,
     AsignacionTecnico, AireAcondicionado,
 )
 
@@ -15,10 +15,18 @@ class MarcaAdmin(admin.ModelAdmin):
     readonly_fields = ('creada_por', 'creada')
 
 
+@admin.register(Distrito)
+class DistritoAdmin(admin.ModelAdmin):
+    list_display = ('nombre',)
+    search_fields = ('nombre',)
+
+
 @admin.register(Zona)
 class ZonaAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'descripcion', 'encargado', 'total_tiendas', 'aires_activo', 'activo')
-    list_select_related = ('encargado',)
+    list_display = ('nombre', 'distrito', 'grupo', 'subzona', 'descripcion', 'encargado', 'total_tiendas',
+                    'aires_activo', 'activo')
+    list_select_related = ('distrito', 'encargado')
+    list_filter = ('distrito',)
     search_fields = ('nombre',)
     list_editable = ('aires_activo', 'activo')
 

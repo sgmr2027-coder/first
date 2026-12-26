@@ -11,6 +11,7 @@ PERMITIDAS = frozenset({
     'favicon',
     'users:login',
     'users:logout',
+    'users:correo',
     'servicios:mis',
     'servicios:orden',
     'servicios:iniciar',

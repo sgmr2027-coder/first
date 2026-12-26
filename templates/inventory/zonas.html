@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Zonas — SIGMA{% endblock %}
 
 {% block content %}
@@ -63,6 +64,18 @@
               <h2 class="h6 fw-bold mb-1">{{ z.nombre }}{% if not z.activo %} <span class="badge text-bg-secondary">inactiva</span>{% endif %}</h2>
               <span class="badge text-bg-light border align-self-start">{{ z.n_tiendas }} tienda{{ z.n_tiendas|pluralize }}</span>
             </div>
+            <div><span class="text-muted">Distrito:</span> {{ z.distrito|default:"—" }}</div>
+            {% if z.grupo %}<div>Subzona de {{ z.grupo }}</div>{% endif %}
+            {% if es_admin %}
+            <form method="post" class="d-flex gap-2 mt-1 mb-2">
+              {% csrf_token %}<input type="hidden" name="accion" value="distrito_zona"><input type="hidden" name="zona" value="{{ z.pk }}">
+              <select class="form-select form-select-sm" name="distrito" aria-label="Distrito de {{ z.nombre }}">
+                <option value="">Sin distrito</option>
+                {% for d in distritos %}<option value="{{ d.pk }}" {% if d.pk == z.distrito_id %}selected{% endif %}>{{ d }}</option>{% endfor %}
+              </select>
+              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+            </form>
+            {% endif %}
             <div><span class="text-muted">Coordinadores:</span> {% for u in z.coordinadores %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
             <div><span class="text-muted">Técnicos:</span> {% for u in z.tecnicos %}{{ u }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
             {% if z.encargado_activo %}
@@ -112,6 +125,16 @@
 
     {% if es_admin %}
     <form method="post" class="card border-0 shadow-sm mb-3">
+      {% csrf_token %}<input type="hidden" name="accion" value="crear_distrito">
+      <div class="card-body row g-2 align-items-end">
+        <h2 class="h6 fw-bold mb-0">Nuevo distrito</h2>
+        <div class="col-12 col-md-10"><label class="form-label small" for="distrito-nombre">Nombre</label>
+          <input class="form-control" id="distrito-nombre" name="nombre" maxlength="100" required></div>
+        <div class="col-12 col-md-2 d-grid"><button class="btn btn-primary">Crear</button></div>
+      </div>
+    </form>
+
+    <form method="post" class="card border-0 shadow-sm mb-3">
       {% csrf_token %}<input type="hidden" name="accion" value="crear_zona">
       <div class="card-body row g-2 align-items-end">
         <h2 class="h6 fw-bold mb-0">Nueva zona</h2>
@@ -119,6 +142,16 @@
           <input class="form-control" id="zona-nombre" name="nombre" maxlength="100" required></div>
         <div class="col-12 col-md-6"><label class="form-label small" for="zona-desc">Descripción (opcional)</label>
           <input class="form-control" id="zona-desc" name="descripcion" maxlength="255"></div>
+        <div class="col-12 col-md-4"><label class="form-label small" for="zona-distrito">Distrito</label>
+          <select class="form-select" id="zona-distrito" name="distrito">
+            {% if distritos|length != 1 %}<option value="">Sin distrito</option>{% endif %}
+            {% for d in distritos %}<option value="{{ d.pk }}">{{ d }}</option>{% endfor %}
+          </select></div>
+        <div class="col-12 col-md-4"><label class="form-label small" for="zona-grupo">Subzona de (opcional)</label>
+          <input class="form-control" id="zona-grupo" name="grupo" maxlength="50" list="grupos-zona" autocomplete="off">
+          <datalist id="grupos-zona">{% for g in grupos %}<option value="{{ g }}">{% endfor %}</datalist></div>
+        <div class="col-12 col-md-4"><label class="form-label small" for="zona-subzona">Nombre de la subzona (opcional)</label>
+          <input class="form-control" id="zona-subzona" name="subzona" maxlength="50"></div>
         <div class="col-12 col-md-2 d-grid"><button class="btn btn-primary">Crear</button></div>
       </div>
     </form>
@@ -129,15 +162,37 @@
         <ul class="list-group list-group-flush">
           {% for c in coordinadores %}
           <li class="list-group-item px-0">
-            <form method="post">
+            <form method="post" class="form-coordinador">
               {% csrf_token %}<input type="hidden" name="accion" value="coordinador"><input type="hidden" name="usuario" value="{{ c.pk }}">
               <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
                 <span class="fw-semibold text-break">{{ c }}</span>
                 {% if not c.zonas.all %}<span class="badge text-bg-warning">Sin zona: ve todas</span>{% endif %}
               </div>
-              <div class="d-flex flex-wrap align-items-center gap-3 small">
-                {% for z in opciones_zona %}
-                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.nombre }}</label>
+              {% if distritos %}
+              <div class="row g-2 align-items-center small mb-2">
+                <label class="col-auto" for="distrito-{{ c.pk }}">Distrito</label>
+                <div class="col col-md-5">
+                  <select class="form-select form-select-sm" name="distrito" id="distrito-{{ c.pk }}">
+                    <option value="">Todos los distritos</option>
+                    {% for d in distritos %}<option value="{{ d.pk }}" {% if d.pk == c.distrito_elegido %}selected{% endif %}>{{ d }}</option>{% endfor %}
+                  </select>
+                </div>
+              </div>
+              {% endif %}
+              <div class="d-flex flex-wrap align-items-start gap-3 small">
+                {% for o in opciones_agrupadas %}
+                <div data-distrito="{{ o.distrito|default_if_none:'' }}">
+                  {% if o.grupo %}
+                  <label class="fw-semibold"><input class="form-check-input me-1 casilla-grupo" type="checkbox" hidden>{{ o.grupo }}</label>
+                  <div class="subzonas ps-4">
+                    {% for z in o.zonas %}
+                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ z.pk }}" {% if z in c.zonas.all %}checked{% endif %}> {{ z.subzona }}</label>
+                    {% endfor %}
+                  </div>
+                  {% else %}
+                  <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="zonas" value="{{ o.zona.pk }}" {% if o.zona in c.zonas.all %}checked{% endif %}> {{ o.zona.nombre }}</label>
+                  {% endif %}
+                </div>
                 {% endfor %}
                 <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary ms-auto">Guardar</button>
               </div>
@@ -199,4 +254,8 @@
     {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/zonas.js' %}"></script>
 {% endblock %}

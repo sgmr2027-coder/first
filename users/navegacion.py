@@ -7,6 +7,7 @@ detalle de una orden mantiene seleccionado el Calendario).
 """
 from django.urls import reverse
 
+from users.correo import requiere as requiere_correo
 from users.models import Rol
 
 
@@ -117,4 +118,5 @@ def menu(request):
             for it in a['items']:
                 if it['vista'] in cortos:
                     inferior.append({**it, 'etiqueta': cortos[it['vista']]})
-    return {'menu_areas': areas, 'menu_area': area_actual, 'menu_inferior': inferior}
+    return {'menu_areas': areas, 'menu_area': area_actual, 'menu_inferior': inferior,
+            'pide_correo': requiere_correo(user)}

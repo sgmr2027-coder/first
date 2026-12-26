@@ -53,6 +53,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'firmas.middleware.AceptacionMiddleware',
+    'users.middleware.CorreoMiddleware',
     'servicios.middleware.ContratistaMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'users.middleware.PrecargaIngresoMiddleware',
@@ -93,6 +94,9 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 PREVENTIVO_SOLO_PROGRAMADO_DESDE = date.fromisoformat(env('PREVENTIVO_SOLO_PROGRAMADO_DESDE', default='2027-01-01'))
 # Antes de usar SIGMA hay que aceptar el aviso de datos y las condiciones de firma.
 EXIGIR_ACEPTACION = True
+# Todos menos los técnicos registran su correo antes de usar SIGMA (users/correo.py).
+EXIGIR_CORREO = env.bool('EXIGIR_CORREO', default=True)
+CORREO_DOMINIO = env('CORREO_DOMINIO', default='olimpica.com.co').strip().lower()
 # Los informes finalizados antes de esta fecha se hicieron sin firma electrónica: no se pide ni se pone.
 FIRMAS_DESDE = date(2026, 12, 24)
 

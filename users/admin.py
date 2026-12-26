@@ -2,7 +2,9 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.core.exceptions import ValidationError
 
+from . import correo
 from .models import Tecnico
 
 AVISO_NOMBRE = 'Escribe el nombre completo (nombres y apellidos): es lo que se ve en las listas para elegir técnico.'
@@ -19,22 +21,42 @@ class _NombreObligatorio:
         return cd
 
 
-class TecnicoCreationForm(_NombreObligatorio, UserCreationForm):
+class _CorreoValido:
+    """Aplica las reglas del correo cuando se escribe o se cambia; uno viejo sin tocar no estorba."""
+
+    def clean(self):
+        cd = super().clean()
+        if cd.get('email') and 'email' in self.changed_data:
+            usuario = Tecnico(pk=self.instance.pk, rol=cd.get('rol') or self.instance.rol)
+            try:
+                cd['email'] = correo.validar(usuario, cd['email'])
+            except ValidationError as error:
+                self.add_error('email', error)
+        return cd
+
+
+class TecnicoCreationForm(_CorreoValido, _NombreObligatorio, UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = Tecnico
-        fields = ('username', 'first_name', 'last_name')
+        fields = ('username', 'first_name', 'last_name', 'email')
 
 
-class TecnicoChangeForm(_NombreObligatorio, UserChangeForm):
+class TecnicoChangeForm(_CorreoValido, _NombreObligatorio, UserChangeForm):
     class Meta(UserChangeForm.Meta):
         model = Tecnico
+
+
+def _ruta_zona(zona):
+    """«Costa 1 / Sur / CEDI» o «Costa 1 / Norte»."""
+    partes = [zona.grupo, zona.subzona] if zona.grupo else [zona.nombre]
+    return ' / '.join(([zona.distrito.nombre] if zona.distrito else []) + partes)
 
 
 @admin.register(Tecnico)
 class TecnicoAdmin(BaseUserAdmin):
     form = TecnicoChangeForm
     add_form = TecnicoCreationForm
-    list_display = ('username', 'nombre', 'rol', 'empresa', 'activo', 'is_staff')
+    list_display = ('username', 'nombre', 'email', 'rol', 'empresa', 'activo', 'is_staff')
     list_select_related = ('empresa',)
     list_filter = ('rol', 'activo', 'zonas', 'empresa')
     search_fields = ('username', 'first_name', 'last_name', 'nombre_completo')
@@ -43,9 +65,16 @@ class TecnicoAdmin(BaseUserAdmin):
         ('SIGMA', {'fields': ('rol', 'empresa', 'activo', 'nombre_completo', 'zonas')}),
     )
     add_fieldsets = (
-        (None, {'classes': ('wide',), 'fields': ('username', 'first_name', 'last_name', 'password1', 'password2')}),
+        (None, {'classes': ('wide',), 'fields': ('username', 'first_name', 'last_name', 'email', 'password1', 'password2')}),
         ('SIGMA', {'fields': ('rol', 'empresa', 'activo')}),
     )
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        campo = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name == 'zonas':
+            campo.queryset = campo.queryset.select_related('distrito')
+            campo.label_from_instance = _ruta_zona
+        return campo
 
     @admin.display(description='Nombre completo', ordering='first_name')
     def nombre(self, obj):

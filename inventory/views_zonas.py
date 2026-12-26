@@ -19,7 +19,7 @@ from users.models import Rol
 from users.zonas import limitar_a_zonas, zonas_visibles
 
 from . import normalizacion as norm
-from .models import Tienda, Zona
+from .models import Distrito, Tienda, Zona
 
 ROLES_ADMINISTRAN = (Rol.COORDINADOR_TRANSVERSAL, Rol.JEFE)
 ROLES_ENCARGADO = (Rol.COORDINADOR, Rol.COORDINADOR_TRANSVERSAL)
@@ -82,6 +82,36 @@ def _zona(valor):
     return get_object_or_404(Zona, pk=valor)
 
 
+def _distrito(valor):
+    if not str(valor or '').isdigit():
+        raise Http404('Distrito no válido.')
+    return get_object_or_404(Distrito, pk=valor)
+
+
+def _opciones_agrupadas(zonas):
+    """Las casillas de un coordinador: las subzonas de una misma zona principal van juntas."""
+    opciones, grupos = [], {}
+    for zona in zonas:
+        if not zona.grupo:
+            opciones.append({'distrito': zona.distrito_id, 'grupo': '', 'zona': zona})
+            continue
+        llave = (zona.distrito_id, norm.clave(zona.grupo))
+        if llave not in grupos:
+            grupos[llave] = {'distrito': zona.distrito_id, 'grupo': zona.grupo, 'zonas': []}
+            opciones.append(grupos[llave])
+        grupos[llave]['zonas'].append(zona)
+    return opciones
+
+
+def _distrito_elegido(coordinador, distritos):
+    """El distrito de sus zonas; sin zonas, el único que haya. Con zonas de varios distritos (o sin
+    distrito) no se elige ninguno: así guardar no quita nada."""
+    suyos = {z.distrito_id for z in coordinador.zonas.all()}
+    if not suyos:
+        return distritos[0].pk if len(distritos) == 1 else None
+    return suyos.pop() if len(suyos) == 1 else None
+
+
 class ZonasView(GestionRequiredMixin, View):
 
     def get(self, request):
@@ -92,7 +122,7 @@ class ZonasView(GestionRequiredMixin, View):
         es_admin = administra(usuario)
         coordinadores, tecnicos = _personas(Rol.COORDINADOR), _personas(Rol.TECNICO)
         zonas = list(limitar_a_zonas(Zona.objects.annotate(n_tiendas=Count('tiendas')), usuario, 'pk')
-                     .select_related('encargado').order_by('nombre'))
+                     .select_related('distrito', 'encargado').order_by('nombre'))
         for zona in zonas:
             zona.coordinadores = [u for u in coordinadores if zona in u.zonas.all()]
             zona.tecnicos = [u for u in tecnicos if zona in u.zonas.all()]
@@ -109,6 +139,12 @@ class ZonasView(GestionRequiredMixin, View):
             'previa': previa,
         }
         if es_admin:
+            distritos = list(Distrito.objects.all())
+            for coordinador in coordinadores:
+                coordinador.distrito_elegido = _distrito_elegido(coordinador, distritos)
+            ctx['distritos'] = distritos
+            ctx['grupos'] = sorted({z.grupo for z in zonas if z.grupo})
+            ctx['opciones_agrupadas'] = _opciones_agrupadas(zonas)
             ctx['coordinadores'] = coordinadores
             ctx['posibles_encargados'] = sorted(
                 (u for u in coordinadores + _personas(Rol.COORDINADOR_TRANSVERSAL) if u.is_active),
@@ -124,6 +160,10 @@ class ZonasView(GestionRequiredMixin, View):
             raise PermissionDenied('Solo el jefe o el coordinador transversal pueden cambiar esto.')
         if accion == 'crear_zona':
             return self._crear(request)
+        if accion == 'crear_distrito':
+            return self._crear_distrito(request)
+        if accion == 'distrito_zona':
+            return self._distrito_zona(request)
         if accion == 'aires':
             return self._aires(request)
         if accion == 'coordinador':
@@ -138,13 +178,43 @@ class ZonasView(GestionRequiredMixin, View):
 
     def _crear(self, request):
         nombre = norm.frase(request.POST.get('nombre'))[:100]
+        grupo = norm.frase(request.POST.get('grupo'))[:50]
+        subzona = norm.frase(request.POST.get('subzona'))[:50]
+        pk = request.POST.get('distrito', '')
+        distrito = _distrito(pk) if pk else None
         if not nombre:
             messages.error(request, 'Escribe el nombre de la zona.')
         elif any(norm.clave(z.nombre) == norm.clave(nombre) for z in Zona.objects.all()):
             messages.error(request, f'Ya existe una zona llamada {nombre}.')
+        elif bool(grupo) != bool(subzona):
+            messages.error(request, 'Para una subzona escribe «Subzona de» y el nombre de la subzona; '
+                                    'si no, deja los dos vacíos.')
         else:
-            Zona.objects.create(nombre=nombre, descripcion=norm.frase(request.POST.get('descripcion'))[:255])
+            # «sur» y «Sur» son la misma zona principal: se conserva como ya estaba escrita.
+            grupo = next((g for g in Zona.objects.exclude(grupo='').values_list('grupo', flat=True)
+                          if norm.clave(g) == norm.clave(grupo)), grupo)
+            Zona.objects.create(nombre=nombre, descripcion=norm.frase(request.POST.get('descripcion'))[:255],
+                                distrito=distrito, grupo=grupo, subzona=subzona)
             messages.success(request, f'Zona {nombre} creada.')
+        return redirect('inventory:zonas')
+
+    def _crear_distrito(self, request):
+        nombre = norm.frase(request.POST.get('nombre'))[:100]
+        if not nombre:
+            messages.error(request, 'Escribe el nombre del distrito.')
+        elif any(norm.clave(d.nombre) == norm.clave(nombre) for d in Distrito.objects.all()):
+            messages.error(request, f'Ya existe un distrito llamado {nombre}.')
+        else:
+            Distrito.objects.create(nombre=nombre)
+            messages.success(request, f'Distrito {nombre} creado.')
+        return redirect('inventory:zonas')
+
+    def _distrito_zona(self, request):
+        zona = _zona(request.POST.get('zona'))
+        pk = request.POST.get('distrito', '')
+        zona.distrito = _distrito(pk) if pk else None
+        zona.save(update_fields=['distrito'])
+        messages.success(request, f'{zona.nombre}: {zona.distrito or "sin distrito"}.')
         return redirect('inventory:zonas')
 
     def _aires(self, request):
@@ -164,6 +234,13 @@ class ZonasView(GestionRequiredMixin, View):
     def _coordinador(self, request):
         coordinador = self._usuario(request, Rol.COORDINADOR)
         zonas = [_zona(pk) for pk in request.POST.getlist('zonas')]
+        pk = request.POST.get('distrito', '')
+        if pk:
+            distrito = _distrito(pk)
+            ajenas = [z.nombre for z in zonas if z.distrito_id != distrito.pk]
+            if ajenas:
+                messages.error(request, f'{coordinador}: no se guardó. {", ".join(ajenas)} no es del distrito {distrito}.')
+                return redirect('inventory:zonas')
         coordinador.zonas.set(zonas)
         detalle = ', '.join(z.nombre for z in zonas) or 'sin zona: ve todas'
         messages.success(request, f'{coordinador}: {detalle}.')

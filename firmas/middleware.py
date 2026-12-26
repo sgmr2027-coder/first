@@ -17,6 +17,16 @@ EXENTAS = frozenset({
 CLAVE = 'firmas_vigente'
 
 
+def es_navegacion_a_desviar(request, exentas):
+    """¿Un usuario con sesión está abriendo una página (GET de HTML o precarga) no exenta?"""
+    user = getattr(request, 'user', None)
+    if request.method != 'GET' or not user or not user.is_authenticated:
+        return False
+    if request.resolver_match.view_name in exentas:
+        return False
+    return 'text/html' in request.headers.get('Accept', '') or bool(request.headers.get('X-Sigma-Precarga'))
+
+
 class AceptacionMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -25,13 +35,9 @@ class AceptacionMiddleware:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
-        if not settings.EXIGIR_ACEPTACION or request.method != 'GET':
+        if not settings.EXIGIR_ACEPTACION or not es_navegacion_a_desviar(request, EXENTAS):
             return None
-        user = getattr(request, 'user', None)
-        if not user or not user.is_authenticated or request.resolver_match.view_name in EXENTAS:
-            return None
-        if not ('text/html' in request.headers.get('Accept', '') or request.headers.get('X-Sigma-Precarga')):
-            return None
+        user = request.user
         if request.session.get(CLAVE) == documentos.VIGENTE:
             return None
         if services.ha_aceptado(user):

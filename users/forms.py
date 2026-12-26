@@ -1,6 +1,8 @@
 from django import forms
 from django.contrib.auth import authenticate
 
+from . import correo
+
 
 class LoginForm(forms.Form):
     def __init__(self, *args, request=None, **kwargs):
@@ -37,3 +39,16 @@ class LoginForm(forms.Form):
                 raise forms.ValidationError('Tu cuenta está desactivada. Contacta al coordinador.')
             cleaned['user'] = user
         return cleaned
+
+
+class CorreoForm(forms.Form):
+    correo = forms.CharField(widget=forms.EmailInput(attrs={
+        'class': 'form-control', 'autocomplete': 'email', 'maxlength': correo.LARGO_MAXIMO,
+    }))
+
+    def __init__(self, usuario, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.usuario = usuario
+
+    def clean_correo(self):
+        return correo.validar(self.usuario, self.cleaned_data['correo'])

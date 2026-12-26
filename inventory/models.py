@@ -67,6 +67,19 @@ def validar_marca(marca, tipo):
                                         'Pide al coordinador que la agregue.'})
 
 
+class Distrito(models.Model):
+    """Agrupa zonas (p. ej. Costa 1). No limita nada: lo que se asigna es la zona."""
+    nombre = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        verbose_name = 'Distrito'
+        verbose_name_plural = 'Distritos'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+
 class Zona(models.Model):
     """
     Zona geográfica/operativa que agrupa varias tiendas (PDVs).
@@ -74,6 +87,15 @@ class Zona(models.Model):
     """
     nombre = models.CharField(max_length=100, unique=True)
     descripcion = models.CharField(max_length=255, blank=True)
+    distrito = models.ForeignKey(Distrito, on_delete=models.PROTECT, null=True, blank=True, related_name='zonas')
+    grupo = models.CharField(
+        max_length=50, blank=True, verbose_name='Subzona de',
+        help_text='Solo para subzonas: la zona principal a la que pertenece (p. ej. Sur).'
+    )
+    subzona = models.CharField(
+        max_length=50, blank=True, verbose_name='Nombre de la subzona',
+        help_text='Nombre corto dentro de la zona principal (p. ej. CEDI).'
+    )
     activo = models.BooleanField(default=True)
     aires_activo = models.BooleanField(
         default=False, verbose_name='Preventivo de aires acondicionados',
@@ -98,6 +120,11 @@ class Zona(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    def clean(self):
+        self.grupo, self.subzona = norm.frase(self.grupo), norm.frase(self.subzona)
+        if bool(self.grupo) != bool(self.subzona):
+            raise ValidationError('Para una subzona escribe «Subzona de» y el nombre de la subzona; si no, deja los dos vacíos.')
 
 
 class Tienda(models.Model):
