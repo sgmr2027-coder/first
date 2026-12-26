@@ -448,3 +448,22 @@ h6, .h6 { font-weight: 640; }
   .tabla-indicadores td { display: flex; justify-content: space-between; gap: .75rem; }
   .tabla-indicadores td::before { content: attr(data-etiqueta); color: var(--muted); font-weight: 400; }
 }
+
+/* Celular: el encabezado cabe en pantallas angostas y los controles pequeños se tocan con el dedo.
+   Con letra de menos de 16px, iPhone acerca la pantalla al tocar un campo. */
+@media (max-width: 767.98px) {
+  /* :not(#_) solo sube la prioridad: Reportes y el preventivo traen sus propios estilos. */
+  main:not(#_) :is(input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea) { font-size: 1rem; }
+  .form-control-sm, .form-select-sm { min-height: 44px; }
+  .btn-sm { --bs-btn-padding-y: .65rem; min-height: 44px; }
+  html .btn-filtrar { min-height: 44px; }
+}
+@media (max-width: 479.98px) { .marca { margin-right: .5rem; } }
+@media (max-width: 374.98px) {
+  .cabecera-fila { gap: .25rem; }
+  .marca { gap: .5rem; margin-right: 0; }
+  .btn-menu { padding-left: .65rem; padding-right: .65rem; }
+  .marca .wordmark { font-size: 1.1rem; }
+  .marca .significado { font-size: .7rem; }
+}
+@media (max-width: 339.98px) { .marca .significado { display: none; } }
