@@ -28,6 +28,12 @@ def zona_visible(usuario, zona_id):
     return ids is None or zona_id in ids
 
 
+def zona_pedida(request):
+    """El id de zona del filtro `?zona=` como texto; '' si no viene o no es un número."""
+    valor = request.GET.get('zona', '').strip()
+    return valor if valor.isascii() and valor.isdigit() and len(valor) < 19 else ''
+
+
 def limitar_a_zonas(qs, usuario, campo='tienda__zona_id'):
     """Deja en `qs` solo lo de las zonas del usuario. `campo` es la ruta hasta el
     id de la zona; con varias rutas (p. ej. plan: rack o planta) basta que una cumpla.

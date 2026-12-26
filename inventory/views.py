@@ -35,14 +35,14 @@ from django.views import View  # noqa: E402
 from servicios.forms import TrampaForm  # noqa: E402
 from servicios.models import TrampaGrasa  # noqa: E402
 from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
-from users.zonas import limitar_a_zonas, zona_visible  # noqa: E402
+from users.zonas import limitar_a_zonas, zona_pedida, zona_visible  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import (  # noqa: E402
     EN_OTRA_ZONA, AireForm, MarcaForm, PlantaForm, RackForm, UnidadForm, buscar_por_qr, describir_tipo,
     leer_compresores,
 )
-from .models import AireAcondicionado, Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca  # noqa: E402
+from .models import AireAcondicionado, Compresor, Marca, PlantaElectrica, Tienda, TipoEquipoMarca, Zona  # noqa: E402
 
 FORMS = {'rack': RackForm, 'unidad': UnidadForm, 'planta': PlantaForm, 'aire': AireForm, 'trampa': TrampaForm}
 REGISTRADO = {'rack': 'Rack {} registrado', 'unidad': 'Unidad 1 a 1 {} registrada',
@@ -57,6 +57,12 @@ class EquiposView(LoginRequiredMixin, View):
         q = norm.frase(request.GET.get('q'))
         tipo = request.GET.get('tipo', '')
         tienda = request.GET.get('tienda', '')
+        zona = zona_pedida(request)
+        tiendas = limitar_a_zonas(Tienda.objects.order_by('nombre'), request.user, 'zona_id')
+        if zona:
+            tiendas = tiendas.filter(zona_id=zona)
+            if tienda.isdigit() and not Tienda.objects.filter(pk=tienda, zona_id=zona).exists():
+                tienda = ''  # al cambiar de zona, la tienda que quedó de la anterior no aplica
         filas = []
         for clave, base in (('rack', Rack.objects.filter(clase=Rack.Clase.RACK)),
                             ('unidad', Rack.objects.filter(clase=Rack.Clase.UNIDAD)),
@@ -66,6 +72,8 @@ class EquiposView(LoginRequiredMixin, View):
             if tipo and tipo != clave:
                 continue
             qs = limitar_a_zonas(base.filter(activo=True), request.user).select_related('tienda__zona', 'registrado_por')
+            if zona:
+                qs = qs.filter(tienda__zona_id=zona)
             if tienda.isdigit():
                 qs = qs.filter(tienda_id=tienda)
             if q:
@@ -85,7 +93,8 @@ class EquiposView(LoginRequiredMixin, View):
         filtros.pop('page', None)
         return render(request, 'inventory/equipos.html', {
             'pagina': pagina, 'q': q, 'f_tipo': tipo, 'f_tienda': tienda,
-            'tiendas': limitar_a_zonas(Tienda.objects.order_by('nombre'), request.user, 'zona_id'),
+            'tiendas': tiendas, 'f_zona': zona,
+            'zonas': limitar_a_zonas(Zona.objects.filter(activo=True), request.user, 'pk'),
             'query_filtros': filtros.urlencode(),
         })
 

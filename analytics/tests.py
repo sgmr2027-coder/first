@@ -98,11 +98,14 @@ class HistorialServiciosTest(Base):
     def test_csv(self):
         filas = self.csv()
         self.assertEqual(filas[0][1], 'Responsable')
+        self.assertEqual(filas[0][3:5], ['Tienda', 'Zona'])
+        # La zona sale en todos los tipos de fila (visita y servicios).
+        self.assertEqual({(f[3], f[4]) for f in filas[1:]}, {('Tienda Norte Uno', 'Norte'), ('Tienda Sur Uno', 'Sur')})
         fecha = self.hoy - timedelta(days=3)
-        self.assertIn([f'{fecha:%d/%m/%Y}', 'Externa Inventada', '0 equipos', 'Tienda Sur Uno', 'Trampas de grasa',
+        self.assertIn([f'{fecha:%d/%m/%Y}', 'Externa Inventada', '0 equipos', 'Tienda Sur Uno', 'Sur', 'Trampas de grasa',
                        'Mantenimiento', 'Cerrado', '—'], filas)
-        interna = next(f for f in filas if f[4] == 'Cambio de aceite')
-        self.assertEqual((interna[1], interna[5], interna[7]), ('Frío Ficticio', 'Cambio de aceite', '90'))
+        interna = next(f for f in filas if f[5] == 'Cambio de aceite')
+        self.assertEqual((interna[1], interna[6], interna[8]), ('Frío Ficticio', 'Cambio de aceite', '90'))
 
     def test_externa_usa_la_fecha_de_realizacion(self):
         dia = self.hoy - timedelta(days=3)

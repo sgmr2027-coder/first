@@ -129,7 +129,7 @@ class PendientesTest(BaseListado):
         services.aceptar(self.jefe, documentos.OBLIGATORIOS)
         services.firmar(self.v_ana, self.jefe, Metodo.CONTRASENA)
         self.assertEqual(self.csv(), antes)
-        self.assertEqual(len(antes[0]), 8)
+        self.assertEqual(len(antes[0]), 9)
         self.assertEqual(len(self.csv(firma='pendiente')), 3)  # cabecera y las dos que faltan
 
     def test_consultas_constantes_al_crecer_las_filas(self):

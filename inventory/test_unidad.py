@@ -429,5 +429,5 @@ class ReportesUnidadTest(Base):
             self.assertEqual([r.tipo_equipo for r in resp.context['historial']], esperado)
             self.assertEqual(resp.context['visitas_conteo'], len(esperado))
         csv = b''.join(self.client.get(reverse('analytics:exportar') + '?tipo_activo=unidades').streaming_content)
-        self.assertIn('UND-1,Tienda Centro,Unidad 1 a 1,', csv.decode('utf-8'))
+        self.assertIn('UND-1,Tienda Centro,Sin zona,Unidad 1 a 1,', csv.decode('utf-8'))
         self.assertNotIn('RACK-1', csv.decode('utf-8'))

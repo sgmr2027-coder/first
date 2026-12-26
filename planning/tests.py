@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda
+from inventory.models import AsignacionTecnico, Especialidad, PlantaElectrica, Rack, RegistroPlanta, Tienda, Zona
 from operations.models import RegistroActividad, TipoActividad
 from users.models import Rol
 from operations.pruebas import cargar_fotos
@@ -501,6 +501,28 @@ class LineaDeTiempoTest(Base):
         self.plan(creado_por=self.supervisor)
         services.generar_ordenes(dias=90, hoy=date(2027, 1, 1))
         self.assertEqual(EventoProgramacion.objects.filter(tipo=TipoEvento.PROGRAMADA, usuario=self.supervisor).count(), 3)
+
+
+class LineaDeTiempoZonaTest(Base):
+    def test_filtra_por_zona_sin_salirse_del_limite(self):
+        cedi, pdv = Zona.objects.create(nombre='Sur-CEDI'), Zona.objects.create(nombre='Sur-PDV')
+        Tienda.objects.filter(pk=self.tienda.pk).update(zona=cedi)
+        otra = Tienda.objects.create(nombre='Punto Sur', codigo='T2', zona=pdv)
+        plan = self.plan()
+        plan_pdv = self.plan(rack=Rack.objects.create(id_qr='RACK-9', tienda=otra, compresores_media=1))
+        propio = EventoProgramacion.objects.create(tipo=TipoEvento.PROGRAMADA, plan=plan)
+        ajeno = EventoProgramacion.objects.create(tipo=TipoEvento.PROGRAMADA, plan=plan_pdv)
+        EventoProgramacion.objects.create(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
+
+        def eventos(zona):
+            r = self.client.get(reverse('planning:linea_tiempo'), {'zona': zona})
+            return [e.pk for e in r.context['pagina']]
+
+        self.client.login(username='sup', password='x')
+        self.assertEqual(eventos(pdv.pk), [ajeno.pk])
+        self.supervisor.zonas.add(cedi)
+        self.assertEqual(eventos(cedi.pk), [propio.pk])
+        self.assertEqual(eventos(pdv.pk), [])
 
 
 class CumplimientoDashboardTest(Base):

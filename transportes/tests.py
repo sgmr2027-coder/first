@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import Rack, Tienda
+from inventory.models import Rack, Tienda, Zona
 from planning import services as planning
 from users.models import Rol
 
@@ -55,6 +55,23 @@ class TransportesTest(TestCase):
             'fecha': self.hoy.isoformat(), 'tienda': self.t2.pk, 'tipo_ticket': 'MC' if ticket else '',
             'numero_ticket': ticket, 'motivo': motivo, 'valor': valor,
         })
+
+    def test_bandeja_filtra_por_zona_sin_salirse_del_limite(self):
+        cedi, pdv = Zona.objects.create(nombre='Sur-CEDI'), Zona.objects.create(nombre='Sur-PDV')
+        Tienda.objects.filter(pk=self.t1.pk).update(zona=cedi)
+        Tienda.objects.filter(pk=self.t2.pk).update(zona=pdv)
+        self._parada(hora='07:00', valor=1000)
+        self._parada(hora='09:00', valor=7000, tienda=self.t2)
+
+        def bandeja(usuario, zona):
+            self.client.force_login(usuario)
+            r = self.client.get(reverse('transportes:bandeja'), {'zona': zona})
+            return [t.tienda_id for t in r.context['registros']], r.context['total']
+
+        self.assertEqual(bandeja(self.coord, pdv.pk), ([self.t2.pk], 7000))
+        self.coord.zonas.add(cedi)
+        self.coord = get_user_model().objects.get(pk=self.coord.pk)
+        self.assertEqual(bandeja(self.coord, pdv.pk), ([], 0))
 
     # Registro ----------------------------------------------------------------
     def test_primera_parada_del_dia_va_en_cero_y_la_segunda_cobra(self):

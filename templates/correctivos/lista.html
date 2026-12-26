@@ -48,6 +48,52 @@
   </div>
 </form>
 
+{% if indicadores.filas %}
+<div class="card border-0 shadow-sm mb-3">
+  <div class="px-3 py-2 border-bottom">
+    <h2 class="h6 fw-bold mb-0">Indicadores por zona</h2>
+    <div class="text-muted small">Según los filtros. Las horas y el producto perdido salen solo de los informes aprobados.</div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small tabla-indicadores">
+      <thead class="table-light">
+        <tr><th>Zona</th><th class="text-end">Aprobados</th><th class="text-end">USE</th><th class="text-end">SGEn</th><th class="text-end">General</th><th class="text-end">Sin aprobar</th><th class="text-end">Horas fuera de servicio</th><th class="text-end">Siguen fuera de servicio</th><th class="text-end">Con producto perdido</th></tr>
+      </thead>
+      <tbody>
+        {% for z in indicadores.filas %}
+        <tr>
+            <th class="i-zona" scope="row">{% if z.consulta %}<a href="?{{ z.consulta }}">{{ z.zona }}</a>{% else %}{{ z.zona }}{% endif %}</th>
+            <td class="text-end" data-etiqueta="Aprobados">{{ z.aprobados }}</td>
+            <td class="text-end" data-etiqueta="USE">{{ z.use }}</td>
+            <td class="text-end" data-etiqueta="SGEn">{{ z.sgen }}</td>
+            <td class="text-end" data-etiqueta="General">{{ z.general }}</td>
+            <td class="text-end" data-etiqueta="Sin aprobar">{{ z.sin_aprobar }}</td>
+            <td class="text-end" data-etiqueta="Horas fuera de servicio">{{ z.horas }}</td>
+            <td class="text-end" data-etiqueta="Siguen fuera de servicio">{{ z.siguen_fuera }}</td>
+            <td class="text-end" data-etiqueta="Con producto perdido">{{ z.con_producto }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if indicadores.filas|length > 1 %}
+      <tfoot class="fw-semibold">
+        <tr>
+            <th class="i-zona" scope="row">Total</th>
+            <td class="text-end" data-etiqueta="Aprobados">{{ indicadores.total.aprobados }}</td>
+            <td class="text-end" data-etiqueta="USE">{{ indicadores.total.use }}</td>
+            <td class="text-end" data-etiqueta="SGEn">{{ indicadores.total.sgen }}</td>
+            <td class="text-end" data-etiqueta="General">{{ indicadores.total.general }}</td>
+            <td class="text-end" data-etiqueta="Sin aprobar">{{ indicadores.total.sin_aprobar }}</td>
+            <td class="text-end" data-etiqueta="Horas fuera de servicio">{{ indicadores.total.horas }}</td>
+            <td class="text-end" data-etiqueta="Siguen fuera de servicio">{{ indicadores.total.siguen_fuera }}</td>
+            <td class="text-end" data-etiqueta="Con producto perdido">{{ indicadores.total.con_producto }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div id="historial-caja">
 <div class="card border-0 shadow-sm mb-3" id="historial">
   <div class="gold-accent-line"></div>

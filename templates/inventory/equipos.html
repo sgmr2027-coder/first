@@ -8,7 +8,7 @@
 </div>
 
 <form class="row g-2 mb-3" method="get">
-  <div class="col-md-5"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Buscar código, marca, modelo, serial o tienda"></div>
+  <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Buscar código, marca, modelo, serial o tienda"></div>
   <div class="col-6 col-md-2">
     <select class="form-select form-select-sm" name="tipo">
       <option value="">Todos los tipos</option>
@@ -17,6 +17,12 @@
       <option value="planta" {% if f_tipo == 'planta' %}selected{% endif %}>Plantas</option>
       <option value="aire" {% if f_tipo == 'aire' %}selected{% endif %}>Aires acondicionados</option>
       <option value="trampa" {% if f_tipo == 'trampa' %}selected{% endif %}>Trampas de grasa</option>
+    </select>
+  </div>
+  <div class="col-6 col-md-2">
+    <select class="form-select form-select-sm" name="zona" aria-label="Zona">
+      <option value="">Todas las zonas</option>
+      {% for z in zonas %}<option value="{{ z.pk }}" {% if f_zona == z.pk|stringformat:"s" %}selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
     </select>
   </div>
   <div class="col-6 col-md-3">

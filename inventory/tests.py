@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from inventory.models import PlantaElectrica, RegistroPlanta, Tienda
+from inventory.models import PlantaElectrica, RegistroPlanta, Tienda, Zona
 
 
 class RegistroPlantaMarcarCerradoTest(TestCase):
@@ -61,6 +61,28 @@ class NormalizacionTest(TestCase):
             self.assertEqual(norm.refrigerante(escrito), 'R-404A')
         self.assertEqual(norm.refrigerante('co2'), 'R-744')
         self.assertEqual(norm.refrigerante(''), '')
+
+
+class FiltroZonaEquiposTest(TestCase):
+
+    def test_filtra_por_zona_sin_salirse_del_limite(self):
+        cedi, pdv = Zona.objects.create(nombre='Sur-CEDI'), Zona.objects.create(nombre='Sur-PDV')
+        tiendas = [Tienda.objects.create(nombre=z.nombre + ' tienda', codigo=str(z.pk), zona=z) for z in (cedi, pdv)]
+        for n, tienda in enumerate(tiendas):
+            Rack.objects.create(id_qr=f'R-{n}', tienda=tienda, compresores_media=1)
+        coord = get_user_model().objects.create_user(username='c', password='x', rol=Rol.COORDINADOR)
+        jefe = get_user_model().objects.create_user(username='j', password='x', rol=Rol.JEFE)
+        coord.zonas.add(cedi)
+
+        def ver(usuario, **params):
+            self.client.force_login(usuario)
+            r = self.client.get(reverse('inventory:equipos'), params)
+            return [e.id_qr for e in r.context['pagina']], [t.pk for t in r.context['tiendas']]
+
+        self.assertEqual(ver(jefe, zona=pdv.pk), (['R-1'], [tiendas[1].pk]))
+        self.assertEqual(ver(jefe, zona=pdv.pk, tienda=tiendas[0].pk)[0], ['R-1'])
+        self.assertEqual(ver(coord, zona=pdv.pk), ([], []))
+        self.assertEqual(len(ver(jefe, zona='x')[0]), 2)
 
 
 class RegistroEquiposTest(TestCase):

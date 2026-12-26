@@ -437,3 +437,14 @@ h6, .h6 { font-weight: 640; }
   .tabla-correctivos .c-fecha { grid-area: fecha; }
   .tabla-correctivos .c-estado { grid-area: estado; }
 }
+
+/* Indicadores por zona: en celular cada zona es un bloque con etiqueta y valor. */
+@media (max-width: 767.98px) {
+  .tabla-indicadores, .tabla-indicadores tbody, .tabla-indicadores tfoot, .tabla-indicadores tr,
+  .tabla-indicadores th, .tabla-indicadores td { display: block; }
+  .tabla-indicadores thead { display: none; }
+  .tabla-indicadores tr { padding: .5rem .75rem; border-bottom: 1px solid #EEF2F8; }
+  html .tabla-indicadores th, html .tabla-indicadores td { padding: 2px 0; border: 0; }
+  .tabla-indicadores td { display: flex; justify-content: space-between; gap: .75rem; }
+  .tabla-indicadores td::before { content: attr(data-etiqueta); color: var(--muted); font-weight: 400; }
+}

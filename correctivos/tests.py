@@ -457,6 +457,62 @@ class ListaTest(Base):
         self.assertEqual(self.filas(), [pk])
 
 
+class IndicadoresZonaTest(Base):
+
+    def setUp(self):
+        self.cedi = Zona.objects.create(nombre='Sur-CEDI', digito_ticket='2')
+        self.pdv = Zona.objects.create(nombre='Sur-PDV', digito_ticket='2')
+        self.t_cedi = Tienda.objects.create(nombre='Cedi', codigo='9001', zona=self.cedi)
+        self.t_pdv = Tienda.objects.create(nombre='Punto Sur', codigo='9002', zona=self.pdv)
+
+    def informe(self, ticket, tienda, estado=Estado.APROBADO, minutos=None, **campos):
+        desde = timezone.now() - timedelta(days=1)
+        if minutos is not None:
+            campos.update(paro=True, paro_desde=desde, paro_hasta=desde + timedelta(minutes=minutos))
+        return InformeCorrectivo.objects.create(ticket=f'MC{ticket}', tienda=tienda, tecnico=self.tecnico,
+                                                estado=estado, **campos)
+
+    def indicadores(self, usuario=None, **parametros):
+        self.entrar(usuario or self.jefe)
+        return self.ver('lista', **parametros).context['indicadores']
+
+    def test_conteos_exclusivos_horas_y_zonas_separadas(self):
+        self.informe('200001', self.t_cedi, es_use=True, afecta_sgen=True, minutos=90)
+        self.informe('200002', self.t_cedi, es_use=False, afecta_sgen=True, minutos=45, producto_perdido=True)
+        self.informe('200003', self.t_cedi, es_use=False, afecta_sgen=False, paro=True,
+                     paro_desde=timezone.now())
+        self.informe('200004', self.t_cedi, Estado.EN_REVISION, minutos=600, producto_perdido=True)
+        self.informe('200005', self.t_cedi, Estado.DEVUELTO)
+        self.informe('200006', self.t_pdv, es_use=False, afecta_sgen=False, minutos=60)
+        datos = self.indicadores()
+        claves = ('zona', 'aprobados', 'use', 'sgen', 'general', 'sin_aprobar', 'horas', 'siguen_fuera',
+                  'con_producto')
+        self.assertEqual([tuple(f[c] for c in claves) for f in datos['filas']], [
+            ('Sur-CEDI', 3, 1, 1, 1, 2, '2,3', 1, 1),
+            ('Sur-PDV', 1, 0, 0, 1, 0, '1,0', 0, 0),
+        ])
+        self.assertEqual(tuple(datos['total'][c] for c in claves[1:]), (4, 1, 1, 2, 2, '3,3', 1, 1))
+        # La pestaña no cambia los indicadores; la zona sí, y el enlace conserva lo demás.
+        con_pestana = self.indicadores(vista='use')
+        self.assertEqual([(f['zona'], f['aprobados'], f['sin_aprobar']) for f in con_pestana['filas']],
+                         [('Sur-CEDI', 3, 2), ('Sur-PDV', 1, 0)])
+        self.assertEqual(con_pestana['total'], datos['total'])
+        una = self.indicadores(zona=self.pdv.pk, vista='use')
+        self.assertEqual([f['zona'] for f in una['filas']], ['Sur-PDV'])
+        r = self.ver('lista', vista='use', ticket='MC2')
+        self.assertContains(r, 'Indicadores por zona')
+        self.assertContains(r, f'?vista=use&amp;ticket=MC2&amp;zona={self.cedi.pk}')
+
+    def test_el_coordinador_solo_ve_su_zona_y_el_tecnico_ninguna(self):
+        self.informe('300001', self.tienda, es_use=True, afecta_sgen=True)
+        self.informe('200001', self.t_cedi, es_use=True, afecta_sgen=True)
+        self.assertEqual([f['zona'] for f in self.indicadores(self.coordinador)['filas']], ['Magdalena'])
+        self.assertEqual(self.indicadores(self.coordinador, zona=self.cedi.pk)['filas'], [])
+        self.assertNotContains(self.ver('lista', zona=self.cedi.pk), 'Indicadores por zona')
+        self.assertIsNone(self.indicadores(self.tecnico))
+        self.assertIsNone(self.indicadores(self.jefe, firma='pendiente'))
+
+
 class DigitosTest(TestCase):
 
     def test_la_migracion_pone_el_numero_por_nombre(self):

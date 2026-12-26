@@ -33,18 +33,18 @@ def _historial(regs, limite=None):
     Cada tabla se ordena (y se limita) en la base de datos y luego se intercalan
     sin cargar todo en memoria.
     """
-    racks = (regs.racks.select_related('rack__tienda', 'tecnico').order_by('-hora_inicio')
+    racks = (regs.racks.select_related('rack__tienda__zona', 'tecnico').order_by('-hora_inicio')
              .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'tipo_actividad',
-                   'rack__id_qr', 'rack__clase', 'rack__tienda__nombre', *_CAMPOS_TECNICO))
-    plantas = (regs.plantas.select_related('planta__tienda', 'tecnico').order_by('-hora_inicio')
+                   'rack__id_qr', 'rack__clase', 'rack__tienda__nombre', 'rack__tienda__zona__nombre', *_CAMPOS_TECNICO))
+    plantas = (regs.plantas.select_related('planta__tienda__zona', 'tecnico').order_by('-hora_inicio')
                .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'fecha',
-                     'planta__id_qr', 'planta__tienda__nombre', *_CAMPOS_TECNICO))
-    aires = (regs.aires.select_related('tienda', 'tecnico').order_by('-hora_inicio')
+                     'planta__id_qr', 'planta__tienda__nombre', 'planta__tienda__zona__nombre', *_CAMPOS_TECNICO))
+    aires = (regs.aires.select_related('tienda__zona', 'tecnico').order_by('-hora_inicio')
              .annotate(n_aires=Count('revisiones'))
-             .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'tienda__nombre', *_CAMPOS_TECNICO))
+             .only('id', 'hora_inicio', 'hora_fin', 'cerrado', 'tienda__nombre', 'tienda__zona__nombre', *_CAMPOS_TECNICO))
 
     def servicios(qs, orden):
-        return (qs.select_related('tienda', 'empresa', 'tecnico').annotate(n_items=Count('items'))
+        return (qs.select_related('tienda__zona', 'empresa', 'tecnico').annotate(n_items=Count('items'))
                 .defer('datos', 'observaciones', 'notas').order_by(orden, '-pk'))
 
     tablas = {'rack': racks, 'planta': plantas, 'aire': aires,
@@ -308,17 +308,17 @@ class ExportReportesView(GestionRequiredMixin, View):
 
         def filas():
             yield '\ufeff'  # BOM: Excel abre bien las tildes
-            yield writer.writerow(['Fecha / Hora inicio', 'Responsable', 'Equipo', 'Tienda', 'Tipo Equipo',
+            yield writer.writerow(['Fecha / Hora inicio', 'Responsable', 'Equipo', 'Tienda', 'Zona', 'Tipo Equipo',
                                    'Tipo Actividad', 'Estado', 'Duración (min)'])
             for r in historial:
                 if r.es_servicio:
                     equipo = f'{r.n_items} equipo{"" if r.n_items == 1 else "s"}'
-                    tienda, actividad = r.tienda.nombre, r.actividad
+                    tienda, actividad = r.tienda, r.actividad
                 elif r.es_aire:
-                    equipo, tienda, actividad = f'{r.n_aires} aires', r.tienda.nombre, 'Preventivo'
+                    equipo, tienda, actividad = f'{r.n_aires} aires', r.tienda, 'Preventivo'
                 else:
                     eq = r.planta if r.es_planta else r.rack
-                    equipo, tienda = eq.id_qr, eq.tienda.nombre
+                    equipo, tienda = eq.id_qr, eq.tienda
                     actividad = 'Revisión Mensual' if r.es_planta else r.get_tipo_actividad_display()
                 if r.es_servicio and r.solo_fecha:
                     inicio = f'{r.fecha_realizada:%d/%m/%Y}'
@@ -329,7 +329,8 @@ class ExportReportesView(GestionRequiredMixin, View):
                     inicio,
                     _celda(r.responsable),
                     _celda(equipo),
-                    _celda(tienda),
+                    _celda(tienda.nombre),
+                    _celda(tienda.zona.nombre if tienda.zona else 'Sin zona'),
                     r.tipo_equipo,
                     actividad,
                     'Cerrado' if r.cerrado else 'Abierto',

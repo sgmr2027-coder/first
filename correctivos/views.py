@@ -27,16 +27,11 @@ from users.zonas import limitar_a_zonas
 
 from . import pdf, permisos, services
 from .forms import InformeForm, NuevoForm
-from .models import Carpeta, Estado, InformeCorrectivo
+from .indicadores import CARPETAS, por_zona
+from .models import Estado, InformeCorrectivo
 
 POR_PAGINA = 25
 
-APROBADOS = Q(estado=Estado.APROBADO)
-CARPETAS = [
-    ('use', Carpeta.USE.label, APROBADOS & Q(es_use=True)),
-    ('sgen', Carpeta.SGEN.label, APROBADOS & Q(es_use=False, afecta_sgen=True)),
-    ('general', Carpeta.GENERAL.label, APROBADOS & Q(es_use=False, afecta_sgen=False)),
-]
 PESTANAS_TECNICO = [
     ('por_terminar', 'Por terminar', Q(estado__in=services.EDITABLES)),
     ('revision', 'En revisión', Q(estado=Estado.EN_REVISION)),
@@ -112,6 +107,7 @@ class ListaView(RolRequiredMixin, View):
         pendientes = correctivos_pendientes_de(usuario).filter(pk__in=base.values('pk'))
         n_pendientes = pendientes.count()
         firma = request.GET.get('firma') == 'pendiente'
+        indicadores = None if es_tecnico or firma else por_zona(qs)  # antes de aplicar la pestaña
         if firma:  # lo pendiente de firma puede estar en cualquier carpeta
             vista = ''
             qs = qs.filter(pk__in=pendientes.values('pk'))
@@ -134,12 +130,16 @@ class ListaView(RolRequiredMixin, View):
                     parametros[nombre] = valor
             return parametros.urlencode()
 
+        for fila in indicadores['filas'] if indicadores else []:
+            fila['consulta'] = consulta(zona=fila['zona_id']) if fila['zona_id'] else ''
+
         tiendas = Tienda.objects.filter(pk__in=base.values('tienda_id')).order_by('nombre')
         return render(request, 'correctivos/lista.html', {
             'es_tecnico': es_tecnico,
             'pestanas': [{'clave': c, 'titulo': t, 'conteo': conteos[c], 'activa': c == vista,
                           'consulta': consulta(vista=c, firma=None)} for c, t, _ in definidas],
             'vista': vista,
+            'indicadores': indicadores,
             'filas': filas,
             'pagina': pagina,
             'consulta_pagina': consulta(),

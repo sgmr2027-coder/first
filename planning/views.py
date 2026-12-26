@@ -26,7 +26,7 @@ from users.mixins import (
     TecnicoRequiredMixin,
 )
 from users.models import Rol
-from users.zonas import limitar_a_zonas, zonas_visibles
+from users.zonas import limitar_a_zonas, zona_pedida, zonas_visibles
 
 from . import services
 from .forms import (
@@ -687,6 +687,14 @@ class FrecuenciasView(FrecuenciasRequiredMixin, View):
 # Línea de tiempo global
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _eventos_de_zonas(ids):
+    """Eventos de esas zonas: la de la tienda de la orden o, sin orden, la del equipo del plan."""
+    condicion = Q(orden__tienda__zona_id__in=ids)
+    for ruta in ZONA_PLAN:
+        condicion |= Q(orden__isnull=True, **{f'plan__{ruta}__in': ids})
+    return condicion
+
+
 class LineaTiempoView(GestionRequiredMixin, View):
     """Todo lo que pasó en la programación: quién, qué, cuándo y sobre qué ticket."""
 
@@ -695,15 +703,13 @@ class LineaTiempoView(GestionRequiredMixin, View):
         ids = zonas_visibles(request.user)
         if ids is not None:
             # Lo de sus zonas, más las reglas de frecuencia (no pertenecen a ninguna).
-            eventos = eventos.filter(
-                Q(orden__tienda__zona_id__in=ids)
-                | Q(orden__isnull=True, plan__rack__tienda__zona_id__in=ids)
-                | Q(orden__isnull=True, plan__planta__tienda__zona_id__in=ids)
-                | Q(orden__isnull=True, plan__aire__tienda__zona_id__in=ids)
-                | Q(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
-            )
+            eventos = eventos.filter(_eventos_de_zonas(ids) | Q(tipo=TipoEvento.FRECUENCIA_DEFINIDA))
         qs = eventos.select_related('usuario', 'orden__tienda', 'plan').order_by('-momento', '-id')
         f = {k: request.GET.get(k, '').strip() for k in ('tipo', 'usuario', 'ticket', 'desde', 'hasta')}
+        f['zona'] = zona_pedida(request)
+        if f['zona']:
+            # Las reglas de frecuencia no son de ninguna zona: con una elegida no salen.
+            qs = qs.filter(_eventos_de_zonas([f['zona']])).exclude(tipo=TipoEvento.FRECUENCIA_DEFINIDA)
         if f['tipo'] in TipoEvento.values:
             qs = qs.filter(tipo=f['tipo'])
         if f['usuario'].isdigit():
@@ -724,6 +730,7 @@ class LineaTiempoView(GestionRequiredMixin, View):
         return render(request, 'planning/linea_tiempo.html', {
             'pagina': pagina,
             'tipos': TipoEvento.choices,
+            'zonas': _zonas(request.user),
             'usuarios': get_user_model().objects.filter(pk__in=eventos.values('usuario_id'))
                         .order_by('first_name', 'username'),
             'f': f,
