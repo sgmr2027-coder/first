@@ -9,11 +9,18 @@ from django.urls import reverse
 
 from users.correo import requiere as requiere_correo
 from users.models import Rol
+from users.zonas import limitar_a_zonas
 
 
-def _item(etiqueta, icono, vista, activas=(), visible=True, ancla=''):
+def _item(etiqueta, icono, vista, activas=(), visible=True, ancla='', pendientes=0):
     return {'etiqueta': etiqueta, 'icono': icono, 'vista': vista, 'ancla': ancla,
-            'activas': (vista, *activas) if not ancla else (), 'visible': visible}
+            'activas': (vista, *activas) if not ancla else (), 'visible': visible, 'pendientes': pendientes}
+
+
+def _por_aprobar(user):
+    """Verificaciones de inventario esperando aprobación en las zonas del usuario."""
+    from verificaciones.models import Estado, Verificacion
+    return limitar_a_zonas(Verificacion.objects.filter(estado=Estado.ENVIADA), user).count()
 
 
 def _transportes(user):
@@ -70,6 +77,8 @@ def _areas(user):
             ('Equipos', 'bi-hdd-stack', [
                 _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),
                 _item('Registrar equipo', 'bi-plus-circle', 'inventory:registrar'),
+                _item('Por aprobar', 'bi-clipboard2-check', 'verificaciones:por_aprobar',
+                      ('verificaciones:revisar', 'verificaciones:devolver'), pendientes=_por_aprobar(user)),
                 _item('Marcas', 'bi-tags', 'inventory:marcas', visible=user.puede_programar or user.is_superuser),
                 _item('Zonas', 'bi-geo-alt', 'inventory:zonas'),
             ]),

@@ -402,6 +402,41 @@ class PermisosTest(Base):
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)
 
+    def test_otro_tecnico_continua_un_borrador_nunca_enviado(self):
+        v = self.empezar(self.rack)
+        self.fotos(v)
+        self.post(v, 'guardar', resultado='corregir', marca='x', modelo='m')
+        self.client.force_login(self.tec2)
+        url = reverse('verificaciones:tomar', args=[v.pk])
+        for pantalla in (reverse('verificaciones:equipo', args=['rack', self.rack.pk]),
+                         reverse('verificaciones:tienda', args=[self.tienda.pk])):
+            self.assertContains(self.client.get(pantalla), url)
+        self.assertEqual(self.client.get(url).status_code, 405)  # en el GET no cambia de dueño
+        v.refresh_from_db()
+        self.assertEqual(v.tecnico, self.tec)
+        self.assertRedirects(self.client.post(url), reverse('verificaciones:detalle', args=[v.pk]))
+        v.refresh_from_db()
+        self.assertEqual((v.tecnico, v.datos_tecnico['modelo'], v.fotos.count()), (self.tec2, 'M', 2))
+        with self.assertRaises(services.NoDisponible):
+            services.guardar(v.pk, self.tec, {}, enviar=False)
+
+    def test_un_equipo_nuevo_en_borrador_tambien_se_continua(self):
+        v = services.proponer_nuevo(self.tec, self.tienda, 'planta')
+        self.client.force_login(self.tec2)
+        self.assertContains(self.client.get(reverse('verificaciones:tienda', args=[self.tienda.pk])),
+                            reverse('verificaciones:tomar', args=[v.pk]))
+        self.assertEqual(services.tomar(v.pk, self.tec2).tecnico, self.tec2)
+
+    def test_lo_enviado_o_devuelto_no_se_toma(self):
+        v = self.empezar(self.rack)
+        for estado, enviada_en in ((Estado.ENVIADA, timezone.now()), (Estado.DEVUELTA, timezone.now()),
+                                   (Estado.APROBADA, timezone.now()), (Estado.BORRADOR, timezone.now())):
+            Verificacion.objects.filter(pk=v.pk).update(estado=estado, enviada_en=enviada_en)
+            with self.assertRaises(services.NoDisponible):
+                services.tomar(v.pk, self.tec2)
+        v.refresh_from_db()
+        self.assertEqual(v.tecnico, self.tec)
+
     def test_una_foto_por_momento_y_no_cambian_al_enviar(self):
         v = self.empezar(self.rack)
         self.fotos(v)

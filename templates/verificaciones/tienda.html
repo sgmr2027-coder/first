@@ -25,8 +25,18 @@
           {% elif e.v.estado == 'aprobada' %}<span class="badge text-bg-success">Aprobada</span>
           {% else %}<span class="badge text-bg-light border">Borrador</span>{% endif %}
         </div>
+        {% if e.situacion.aviso %}
+          <div class="small mt-1"><span class="badge {{ e.situacion.color }}">{{ e.situacion.etiqueta }}</span> {{ e.situacion.aviso }}</div>
+        {% endif %}
+        {% if e.v.estado == 'devuelta' %}<div class="small mt-1 text-break">Devuelta: {{ e.v.motivo }}</div>{% endif %}
         {% if e.v and e.v.estado != 'aprobada' and not e.mia %}
           <div class="small text-muted mt-1">La tiene {{ e.v.tecnico.nombre_visible }}.</div>
+          {% if e.v.tomable %}
+          <form method="post" action="{% url 'verificaciones:tomar' e.v.pk %}" class="mt-2">
+            {% csrf_token %}
+            <button class="btn btn-outline-primary w-100 py-2" style="min-height:44px">Continuar yo</button>
+          </form>
+          {% endif %}
         {% elif e.v and e.v.estado != 'aprobada' %}
           <a class="btn btn-outline-primary w-100 mt-2 py-2" style="min-height:44px" href="{% url 'verificaciones:detalle' e.v.pk %}">{% if e.v.estado == 'enviada' %}Ver lo enviado{% else %}Continuar{% endif %}</a>
         {% else %}
@@ -52,7 +62,15 @@
         </div>
         {% if v.tecnico_id == user.pk %}
           <a class="btn btn-outline-primary w-100 mt-2 py-2" style="min-height:44px" href="{% url 'verificaciones:detalle' v.pk %}">{% if v.estado == 'enviada' %}Ver lo enviado{% else %}Continuar{% endif %}</a>
-        {% else %}<div class="text-muted">La tiene {{ v.tecnico.nombre_visible }}.</div>{% endif %}
+        {% else %}<div class="text-muted">La tiene {{ v.tecnico.nombre_visible }}.</div>
+          {% if v.tomable %}
+          <form method="post" action="{% url 'verificaciones:tomar' v.pk %}" class="mt-2">
+            {% csrf_token %}
+            <button class="btn btn-outline-primary w-100 py-2" style="min-height:44px">Continuar yo</button>
+          </form>
+          {% endif %}
+        {% endif %}
+        {% if v.estado == 'devuelta' %}<div class="mt-1">Devuelta: {{ v.motivo }}</div>{% endif %}
       </li>
       {% endfor %}
     </ul>

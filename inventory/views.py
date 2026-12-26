@@ -36,6 +36,7 @@ from servicios.forms import TrampaForm  # noqa: E402
 from servicios.models import TrampaGrasa  # noqa: E402
 from users.mixins import GestionRequiredMixin, ProgramadorRequiredMixin  # noqa: E402
 from users.zonas import ids_de_zona, limitar_a_zonas, zona_pedida, zona_visible, zonas_para_filtro  # noqa: E402
+from verificaciones import services as verificaciones  # noqa: E402
 
 from . import normalizacion as norm  # noqa: E402
 from .forms import (  # noqa: E402
@@ -93,6 +94,12 @@ class EquiposView(LoginRequiredMixin, View):
             for e in qs:
                 e.tipo = clave
                 filas.append(e)
+        vigencia = verificaciones.situaciones(filas)
+        for e in filas:
+            e.situacion = vigencia[(e.tipo, e.pk)]
+        f_verificacion = request.GET.get('verificacion', '')
+        if f_verificacion in dict(verificaciones.SITUACIONES):
+            filas = [e for e in filas if e.situacion.estado == f_verificacion]
         filas.sort(key=lambda e: (e.registrado_en is None, -(e.registrado_en.timestamp() if e.registrado_en else 0),
                                   e.tienda.nombre, e.id_qr))
         pagina = Paginator(filas, 50).get_page(request.GET.get('page'))
@@ -103,6 +110,7 @@ class EquiposView(LoginRequiredMixin, View):
             'tiendas': tiendas, 'f_zona': zona,
             'zonas': zonas_para_filtro(request.user),
             'query_filtros': filtros.urlencode(),
+            'f_verificacion': f_verificacion, 'situaciones': verificaciones.SITUACIONES,
         })
 
 

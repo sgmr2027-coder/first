@@ -71,6 +71,7 @@ class TiendaView(TecnicoRequiredMixin, View):
             if v.enviada_en:
                 enviados.add((v.tipo, v.equipo_id))
         equipos = []
+        activos = []
         for modelo in (Rack, PlantaElectrica, AireAcondicionado, Nevera, CamaraFrigorifica, TrampaGrasa):
             for equipo in modelo.objects.filter(tienda=tienda, activo=True).order_by('id_qr'):
                 tipo = datos_equipo.tipo_de_equipo(equipo)
@@ -79,6 +80,10 @@ class TiendaView(TecnicoRequiredMixin, View):
                                 'nombre': getattr(equipo, 'nombre_en_lista', equipo.nombre_tipo),
                                 'mia': bool(v) and v.tecnico_id == request.user.pk,
                                 'enviado': (tipo, equipo.pk) in enviados})
+                activos.append(equipo)
+        vigencia = services.situaciones(activos)
+        for e in equipos:
+            e['situacion'] = vigencia[(e['tipo'], e['equipo'].pk)]
         return render(request, 'verificaciones/tienda.html', {
             'tienda': tienda,
             'tanda': TandaTienda.objects.filter(tienda=tienda).select_related('tanda').first(),
@@ -125,6 +130,18 @@ class EquipoView(TecnicoRequiredMixin, View):
             v = services.iniciar(request.user, equipo)
         except services.NoDisponible as e:
             return _volver(request, equipo.tienda_id, e)
+        return redirect('verificaciones:detalle', pk=v.pk)
+
+
+class TomarView(TecnicoRequiredMixin, View):
+    """POST: «Continuar yo» con el borrador de otro técnico."""
+
+    def post(self, request, pk):
+        v = get_object_or_404(Verificacion, pk=pk)
+        try:
+            v = services.tomar(v.pk, request.user)
+        except services.NoDisponible as e:
+            return _volver(request, v.tienda_id, e)
         return redirect('verificaciones:detalle', pk=v.pk)
 
 

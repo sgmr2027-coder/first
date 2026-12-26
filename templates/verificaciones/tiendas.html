@@ -34,6 +34,7 @@
       <a class="list-group-item list-group-item-action py-3 text-break" href="{% url 'verificaciones:detalle' v.pk %}">
         <span class="badge {% if v.estado == 'devuelta' %}text-bg-warning{% else %}text-bg-light border{% endif %} me-1">{{ v.get_estado_display }}</span>
         {{ v.codigo }} · {{ v.tienda.nombre }}
+        {% if v.estado == 'devuelta' and v.motivo %}<span class="d-block small text-muted">{{ v.motivo }}</span>{% endif %}
       </a>
       {% endfor %}
     </div>

@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Por aprobar — SIGMA{% endblock %}
+{% block extra_css %}<style>.filtros .form-select, .filtros .btn, .paginas .btn { min-height: 44px; }</style>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-10 col-xl-9">
+    <h1 class="h4 fw-bold mb-1">Verificaciones por aprobar</h1>
+    <p class="text-muted small">Lo que los técnicos levantaron en las tiendas. El inventario cambia al aprobar.</p>
+
+    <form method="get" class="row g-2 mb-3 filtros">
+      <div class="col-6 col-md">
+        <select class="form-select" name="zona" aria-label="Zona">
+          <option value="">Todas las zonas</option>
+          {% for z in zonas %}<option value="{{ z.pk }}"{% if f_zona == z.pk|stringformat:"s" %} selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md">
+        <select class="form-select" name="tienda" aria-label="Tienda">
+          <option value="">Todas las tiendas</option>
+          {% for t in tiendas %}<option value="{{ t.pk }}"{% if f_tienda == t.pk|stringformat:"s" %} selected{% endif %}>{{ t.nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md">
+        <select class="form-select" name="tipo" aria-label="Tipo">
+          <option value="">Todos los tipos</option>
+          {% for valor, etiqueta in tipos %}<option value="{{ valor }}"{% if f_tipo == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md">
+        <select class="form-select" name="estado" aria-label="Estado">
+          <option value="enviada">Por aprobar</option>
+          <option value="devuelta"{% if f_estado == 'devuelta' %} selected{% endif %}>Devueltas</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-auto d-grid"><button class="btn btn-outline-primary">Filtrar</button></div>
+    </form>
+
+    <p class="small text-muted mb-2">{{ pagina.paginator.count }} en la lista</p>
+    <div class="list-group mb-3">
+      {% for v in pagina %}
+      <a class="list-group-item list-group-item-action py-3 text-break" href="{% url 'verificaciones:revisar' v.pk %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <span class="fw-semibold" style="min-width:0">{{ v.codigo }} · {{ v.get_tipo_display }}</span>
+          <span class="badge text-bg-light border">{% if v.resultado == 'nuevo' %}Equipo nuevo{% elif v.resultado == 'no_esta' %}No está{% elif v.resultado == 'corregir' %}Corregir{% else %}Correcto{% endif %}</span>
+        </div>
+        <div class="small">{{ v.tienda.nombre }}{% if v.tienda.zona %} · {{ v.tienda.zona }}{% endif %}</div>
+        <div class="small text-muted">{{ v.tecnico.nombre_visible }}{% if v.enviada_en %} · enviada el {{ v.enviada_en|date:"d/m/Y H:i" }}{% endif %}</div>
+      </a>
+      {% empty %}
+      <div class="list-group-item text-muted small py-3">No hay verificaciones con esos filtros.</div>
+      {% endfor %}
+    </div>
+    {% if pagina.has_other_pages %}
+    <nav class="d-flex justify-content-between align-items-center gap-2 paginas">
+      {% if pagina.has_previous %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.previous_page_number }}">Anterior</a>{% else %}<span></span>{% endif %}
+      <span class="small text-muted">{{ pagina.number }} / {{ pagina.paginator.num_pages }}</span>
+      {% if pagina.has_next %}<a class="btn btn-outline-secondary" href="?{{ query_filtros }}&page={{ pagina.next_page_number }}">Siguiente</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

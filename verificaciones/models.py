@@ -116,6 +116,11 @@ class Verificacion(models.Model):
     def editable(self):
         return self.estado in EDITABLES
 
+    @property
+    def tomable(self):
+        """Un borrador que nunca se envió lo puede continuar otro técnico."""
+        return self.estado == Estado.BORRADOR and not self.enviada_en
+
 
 class MomentoVerificacion(models.TextChoices):
     PLACA = 'placa', 'Foto de la placa'

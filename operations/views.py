@@ -517,9 +517,11 @@ def _render_ficha_aires(request, tienda, error=''):
         aires = programacion.estados_aires(list(aires_de_tienda(tienda)))
     faltan = set() if abierta else {a.pk for a in verificaciones.pendientes_obligatorias(
         [a for a in aires if a.permitido])}
+    vigencia = verificaciones.situaciones(aires)
     for aire in aires:
         aire.verificar_url = verificaciones.url_verificar(aire)
         aire.falta_verificar = aire.pk in faltan
+        aire.aviso_verificacion = vigencia[('aire', aire.pk)].aviso
     mia = visita_abierta(request.user)
     return render(request, 'operations/ficha_aires.html', {
         'tienda': tienda,

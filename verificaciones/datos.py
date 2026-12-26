@@ -124,10 +124,13 @@ def _rack_de(equipo, datos):
 
 def _aplicar_filas(relacion, filas):
     """Actualiza las filas por número, crea las que faltan y borra las que sobran."""
+    actuales = {f.numero: f for f in relacion.all()}
     numeros = []
     for fila in filas:
-        valores = {k: v for k, v in fila.items() if k != 'numero'}
-        relacion.update_or_create(numero=fila['numero'], defaults=valores)
+        obj = actuales.get(fila['numero']) or relacion.model(**{relacion.field.name: relacion.instance})
+        for nombre, valor in fila.items():
+            setattr(obj, nombre, valor)
+        obj.save()  # completo: el compresor recalcula su clave de serial
         numeros.append(fila['numero'])
     relacion.exclude(numero__in=numeros).delete()
 

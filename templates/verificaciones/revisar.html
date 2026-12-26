@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Revisar {{ v.codigo }} — SIGMA{% endblock %}
+{% block extra_css %}<style>.verificacion .btn { min-height: 44px; } .verificacion .form-check-input { width: 1.4rem; height: 1.4rem; } .verificacion .foto-revisar { width: 100%; height: 12rem; object-fit: cover; }</style>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-9 col-xl-8 verificacion">
+    <h1 class="h4 fw-bold mb-1 text-break">{% if nuevo %}Equipo nuevo: {% endif %}{{ v.get_tipo_display }} {{ v.codigo }}</h1>
+    <p class="text-muted small">{{ v.tienda.nombre }} · {{ v.tecnico.nombre_visible }} · {{ v.get_estado_display }}{% if v.enviada_en %} · enviada el {{ v.enviada_en|date:"d/m/Y H:i" }}{% endif %}{% if v.estado == 'aprobada' %} · aprobó {{ v.revisada_por.nombre_visible }} el {{ v.revisada_en|date:"d/m/Y H:i" }}{% endif %}</p>
+
+    {% if errores %}<div class="alert alert-danger small" role="alert">
+      <ul class="mb-0 ps-3">{% for e in errores %}<li>{{ e }}</li>{% endfor %}{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      {% if enlace %}<a class="alert-link d-inline-block py-2" href="{{ enlace.0 }}">Revisar {{ enlace.1 }}</a>{% endif %}
+    </div>{% endif %}
+    {% if v.estado == 'borrador' %}<div class="alert alert-info small">El técnico todavía no la ha enviado.</div>{% endif %}
+    {% if v.motivo and v.estado != 'aprobada' %}<div class="alert alert-secondary small text-break">{% if v.estado == 'devuelta' %}Devuelta{% else %}Se había devuelto{% endif %}: {{ v.motivo }}</div>{% endif %}
+    {% if cambio %}<div class="alert alert-warning small" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>El equipo cambió en el inventario después de que lo envió el técnico. Abajo se muestra el dato actual.</div>{% endif %}
+    {% if v.sin_placa %}<div class="alert alert-warning small" role="status"><i class="bi bi-exclamation-triangle me-1"></i>Placa ilegible o sin placa: revisa bien marca, modelo y serial.</div>{% endif %}
+
+    <p class="fw-semibold mb-2">{{ v.get_resultado_display }}</p>
+    {% if v.observacion %}<p class="small text-break">Observación: {{ v.observacion }}</p>{% endif %}
+
+    <div class="card mb-3"><div class="card-body">
+      {% if v.resultado == 'no_esta' %}
+        {% include 'verificaciones/_datos.html' with lineas=lineas_actuales %}
+        <p class="small mt-2 mb-0">Al aprobar, el equipo queda inactivo y conserva su historial.</p>
+      {% elif v.estado == 'aprobada' %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Aprobado' %}
+      {% elif cambio %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Actual' titulo_despues='Propuesto' %}
+      {% else %}
+        {% include 'verificaciones/_comparacion.html' with filas=filas_comparacion titulo_antes='Antes' titulo_despues='Propuesto' %}
+      {% endif %}
+    </div></div>
+
+    {% if ajustes %}<div class="card mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Lo que se corrigió al aprobar</h2>
+      {% include 'verificaciones/_comparacion.html' with filas=ajustes titulo_antes='Enviado' titulo_despues='Aprobado' %}
+    </div></div>{% endif %}
+
+    {% if fotos %}<div class="row g-2 mb-3">
+      {% for foto in fotos %}
+      <figure class="col-6 mb-0">
+        <a href="{{ foto.url }}" target="_blank" rel="noopener"><img class="foto-revisar rounded border" src="{{ foto.url }}" alt="{{ foto.get_momento_display }}"></a>
+        <figcaption class="small"><a class="d-inline-block py-2" href="{{ foto.url }}" target="_blank" rel="noopener">{{ foto.get_momento_display }}: ver grande</a></figcaption>
+      </figure>
+      {% endfor %}
+    </div>{% endif %}
+    {% if faltan and abierta %}<div class="alert alert-warning small">Falta: {{ faltan|join:", "|lower }}.</div>{% endif %}
+
+    {% if puede_aprobar %}
+    <form method="post" action="{% url 'verificaciones:revisar' v.pk %}" id="form-equipo" novalidate>
+      {% csrf_token %}
+      {% if nuevo %}
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="codigo">Código del equipo</label>
+        <input class="form-control text-uppercase" name="codigo" id="codigo" maxlength="100" autocomplete="off" value="{{ request.POST.codigo|default:v.codigo }}">
+      </div>
+      {% endif %}
+      {% if form %}
+      <h2 class="h6 fw-bold">Datos que quedan en el inventario</h2>
+      <p class="small text-muted">Puedes corregirlos antes de aprobar.</p>
+      {% include 'verificaciones/_formulario.html' %}
+      {% endif %}
+      {% if cambio %}
+      <div class="form-check d-flex align-items-center gap-2 mb-3">
+        <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" name="confirmar" value="{{ huella }}" id="confirmar">
+        <label class="form-check-label py-2" for="confirmar">Ya revisé el dato actual y quiero aprobar.</label>
+      </div>
+      {% endif %}
+      <div class="d-grid d-sm-flex gap-2 mb-3">
+        <button class="btn btn-primary px-4">Aprobar</button>
+        {% if v.estado == 'enviada' %}<button type="button" class="btn btn-outline-secondary px-4" data-bs-toggle="modal" data-bs-target="#modal-devolver">Devolver</button>{% endif %}
+      </div>
+    </form>
+    {% endif %}
+    <a class="btn btn-link px-0 py-2 mb-4" href="{% url 'verificaciones:por_aprobar' %}"><i class="bi bi-arrow-left me-1"></i>Por aprobar</a>
+  </div>
+</div>
+
+{% if v.estado == 'enviada' %}
+<div class="modal fade verificacion" id="modal-devolver" tabindex="-1" aria-labelledby="titulo-devolver" aria-hidden="true"{% if modal %} data-abrir{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{% url 'verificaciones:devolver' v.pk %}">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="titulo-devolver">Devolver {{ v.codigo }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {% if modal %}<div class="alert alert-danger" role="alert">{{ errores.0 }}</div>{% endif %}
+        <label class="form-label" for="motivo">¿Qué debe corregir?</label>
+        <textarea class="form-control" name="motivo" id="motivo" rows="4" maxlength="500" required></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-warning">Devolver</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if form and v.tipo == 'nevera' or form and v.tipo == 'camara' %}{{ filas|json_script:"filas-previas" }}{% endif %}
+{% if form and v.tipo == 'rack' %}{{ filas|json_script:"compresores-previos" }}{% endif %}
+{% if form %}<script src="{% static 'js/equipo-form.js' %}"></script>{% endif %}
+<script>
+(function () {
+  var cuadro = document.querySelector('.modal[data-abrir]');
+  if (cuadro && window.bootstrap) bootstrap.Modal.getOrCreateInstance(cuadro).show();
+})();
+</script>
+{% endblock %}

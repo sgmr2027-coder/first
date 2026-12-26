@@ -20,6 +20,7 @@
             {% elif a.proxima %}<div class="text-muted">Próximo: <span class="font-monospace">{{ a.proxima.ticket }}</span> ({{ a.proxima.fecha_programada|date:"d/m/Y" }})</div>
             {% else %}<div class="text-muted">Sin preventivo programado</div>{% endif %}
           {% elif a.revision.orden %}<div class="font-monospace">{{ a.revision.orden.ticket }}</div>{% endif %}
+          {% if a.aviso_verificacion %}<div class="text-warning-emphasis"><i class="bi bi-clock-history me-1"></i>{{ a.aviso_verificacion }}</div>{% endif %}
           {% if a.falta_verificar %}<div class="text-danger fw-semibold">Falta verificar sus datos para iniciar.</div>{% endif %}
           <a class="btn btn-sm mt-1 py-2 {% if a.falta_verificar %}btn-warning{% else %}btn-outline-secondary{% endif %}" style="min-height:44px" href="{{ a.verificar_url }}">Verificar datos</a>
         </div>

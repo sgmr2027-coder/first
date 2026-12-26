@@ -9,6 +9,12 @@
     <div class="card mb-3"><div class="card-body">{% include 'verificaciones/_datos.html' with lineas=actuales %}</div></div>
     {% if abierta %}
     <div class="alert alert-warning small">{{ abierta.tecnico.nombre_visible }} {% if abierta.estado == 'enviada' %}ya envió la verificación; está por aprobar.{% else %}tiene en proceso la verificación.{% endif %}</div>
+    {% if abierta.tomable %}
+    <form method="post" action="{% url 'verificaciones:tomar' abierta.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-primary w-100 py-2" style="min-height:44px">Continuar yo</button>
+    </form>
+    {% endif %}
     {% else %}
     <form method="post">
       {% csrf_token %}

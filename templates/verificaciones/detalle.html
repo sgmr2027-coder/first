@@ -36,57 +36,7 @@
       </fieldset>
       {% endif %}
 
-      {% if v.tipo != 'trampa' %}
-      <div class="form-check mb-3 d-flex align-items-center gap-2" data-ver="correcto corregir nuevo">
-        <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" name="sin_placa" value="1" id="sin_placa"{% if v.sin_placa %} checked{% endif %}>
-        <label class="form-check-label py-2" for="sin_placa">Placa ilegible o sin placa (puedes dejar marca, modelo y serial vacíos, y no se pide la foto de la placa)</label>
-      </div>
-      {% endif %}
-
-      <div data-ver="corregir nuevo">
-        <datalist id="marcas">{% for m in form.marcas %}<option value="{{ m }}">{% endfor %}</datalist>
-        {% if v.tipo == 'nevera' %}<datalist id="formas-usadas">{% for forma in form.formas_usadas %}<option value="{{ forma }}">{% endfor %}</datalist>{% endif %}
-        <div class="row g-3 mb-3">
-          {% for f in form %}{% if f.name != 'cantidad' and f.name|slice:":10" != 'compresor_' or v.tipo == 'unidad' and f.name != 'cantidad' %}
-          <div class="col-md-6" data-campo="{{ f.name }}">
-            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
-            {{ f }}
-            {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
-          </div>
-          {% endif %}{% endfor %}
-        </div>
-
-        {% if v.tipo == 'nevera' %}
-        <div id="sec-compresor">
-          <h2 class="h6 fw-bold text-muted small">Compresor de la nevera autocontenida</h2>
-          <div class="row g-3 mb-3">
-            {% for f in form.campos_compresor %}
-            <div class="col-md-6">
-              <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
-              {{ f }}
-              {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
-              {% if f.name == 'compresor_lra' %}<div class="form-text text-danger" id="aviso-lra" hidden>Revisa: el LRA (arranque) normalmente es mayor que el RLA (trabajo).</div>{% endif %}
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-        {% endif %}
-        {% if v.tipo == 'nevera' or v.tipo == 'camara' %}
-        <h2 class="h6 fw-bold text-muted small">{% if v.tipo == 'nevera' %}Módulos{% else %}Evaporadores{% endif %}</h2>
-        <div class="row g-3 mb-2">
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold" for="{{ form.cantidad.id_for_label }}">{{ form.cantidad.label }}</label>
-            {{ form.cantidad }}
-            {% if form.cantidad.errors %}<div class="invalid-feedback d-block">{{ form.cantidad.errors.0 }}</div>{% endif %}
-          </div>
-        </div>
-        <div class="form-text mb-2">Medida en metros. Si no tiene motores escribe 0; si tiene, el vatiaje y el voltaje son obligatorios.</div>
-        <div id="filas" class="mb-3" data-prefijo="{{ form.prefijo_fila }}" data-nombre="{{ form.nombre_fila }}"></div>
-        {% elif v.tipo == 'rack' %}
-        <div class="form-text mb-2">Modelo y serial de cada compresor (opcionales). Un serial no puede repetirse.</div>
-        <div id="compresores" class="mb-3"></div>
-        {% endif %}
-      </div>
+      {% include 'verificaciones/_formulario.html' %}
 
       <div class="mb-3" data-ver="correcto corregir nuevo no_esta">
         <label class="form-label small fw-semibold" for="observacion">Observación (opcional)</label>

@@ -39,6 +39,8 @@ def agregar(verificacion, momento, archivo):
         fila = _bloqueada(verificacion.pk)
         if fila is None or not fila.editable:
             raise ValidationError(CERRADA)
+        if fila.tecnico_id != verificacion.tecnico_id:
+            raise ValidationError('Otro técnico está continuando esta verificación.')
         if fila.fotos.filter(momento=momento).exists():
             raise ValidationError('Ya hay una foto. Quítala para poner otra.')
         return FotoVerificacion.objects.create(verificacion=fila, momento=momento, imagen=imagen, ancho=ancho,

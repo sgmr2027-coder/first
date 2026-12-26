@@ -42,7 +42,7 @@
           </button>
           <div class="dropdown-menu area-menu" aria-labelledby="{{ area.id }}">
             {% for it in area.items %}
-            <a class="dropdown-item{% if it.activo %} active{% endif %}" href="{{ it.url }}"><i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}</a>
+            <a class="dropdown-item{% if it.activo %} active{% endif %}" href="{{ it.url }}"><i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}{% if it.pendientes %} <span class="badge text-bg-danger ms-1" aria-label="{{ it.pendientes }} pendientes">{{ it.pendientes }}</span>{% endif %}</a>
             {% endfor %}
           </div>
         </div>
@@ -79,7 +79,7 @@
     <div class="funciones-fila">
       {% for it in menu_area.items %}
       <a href="{{ it.url }}" class="funcion{% if it.activo %} activa{% endif %}"{% if it.activo %} aria-current="page"{% endif %}>
-        <i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}</a>
+        <i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}{% if it.pendientes %} <span class="badge text-bg-danger ms-1" aria-label="{{ it.pendientes }} pendientes">{{ it.pendientes }}</span>{% endif %}</a>
       {% endfor %}
     </div>
   </nav>
@@ -95,7 +95,7 @@
       <div class="grupo">
         <div class="grupo-titulo">{{ area.titulo }}</div>
         {% for it in area.items %}
-        <a href="{{ it.url }}" class="{% if it.activo %}activa{% endif %}"><i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}</a>
+        <a href="{{ it.url }}" class="{% if it.activo %}activa{% endif %}"><i class="bi {{ it.icono }}" aria-hidden="true"></i>{{ it.etiqueta }}{% if it.pendientes %} <span class="badge text-bg-danger ms-1" aria-label="{{ it.pendientes }} pendientes">{{ it.pendientes }}</span>{% endif %}</a>
         {% endfor %}
       </div>
       {% endfor %}
