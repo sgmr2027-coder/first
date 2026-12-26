@@ -23,4 +23,5 @@ urlpatterns = [
     path('', include('servicios.urls')),
     path('', include('firmas.urls')),
     path('', include('correctivos.urls')),
+    path('', include('verificaciones.urls')),
 ]

@@ -1,4 +1,4 @@
-<div class="fotos" data-url="{% url 'operations:subir_foto' tipo registro.pk %}" data-csrf="{{ csrf_token }}"{% if request.method == 'POST' %} data-procesado{% endif %}>
+<div class="fotos" data-url="{% if url_subir %}{{ url_subir }}{% else %}{% url 'operations:subir_foto' tipo registro.pk %}{% endif %}" data-csrf="{{ csrf_token }}"{% if request.method == 'POST' %} data-procesado{% endif %}>
   <p class="fotos-nota">{{ nota_fotos|default:"Las marcadas con * son obligatorias para cerrar. Toma la foto o elígela de la galería." }}</p>
   {% if aviso_fotos %}<div class="alert alert-danger fotos-faltan" role="alert">{{ aviso_fotos }}</div>{% endif %}
   {% for seccion in secciones %}
@@ -9,8 +9,8 @@
     </div>
     <ul class="fotos-lista">
       {% for foto in seccion.fotos %}
-      <li class="foto-item" data-eliminar="{% url 'operations:eliminar_foto' foto.pk %}">
-        <img src="{% url 'operations:foto' foto.pk %}" alt="{{ seccion.etiqueta }}, foto {{ forloop.counter }}" loading="lazy">
+      <li class="foto-item" data-eliminar="{% if url_subir %}{{ foto.url_eliminar }}{% else %}{% url 'operations:eliminar_foto' foto.pk %}{% endif %}">
+        <img src="{% if url_subir %}{{ foto.url }}{% else %}{% url 'operations:foto' foto.pk %}{% endif %}" alt="{{ seccion.etiqueta }}, foto {{ forloop.counter }}" loading="lazy">
         <button type="button" class="foto-quitar" aria-label="Quitar foto {{ forloop.counter }} de {{ seccion.etiqueta }}">&times;</button>
       </li>
       {% endfor %}

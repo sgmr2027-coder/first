@@ -81,6 +81,8 @@ def _areas(user):
                    'operations:revision_planta', 'operations:ficha_aires', 'operations:visita_aires')),
             _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda', ('servicios:orden', 'servicios:informe')),
             _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
+            _item('Inventario de la tienda', 'bi-clipboard2-check', 'verificaciones:tiendas',
+                  ('verificaciones:tienda', 'verificaciones:equipo', 'verificaciones:detalle')),
             _item('Correctivos', 'bi-wrench-adjustable', 'correctivos:lista',
                   ('correctivos:nuevo', 'correctivos:editar', 'correctivos:detalle')),
         ]),

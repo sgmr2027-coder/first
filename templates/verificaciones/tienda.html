@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Inventario — {{ tienda.nombre }} — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7">
+    <h1 class="h4 fw-bold mb-1 text-break">{{ tienda.nombre }}</h1>
+    <p class="text-muted small mb-2">
+      {% if tanda %}Tanda {{ tanda.tanda.nombre }}: inicia el {{ tanda.tanda.inicio|date:"d/m/Y" }}; envía antes del {{ tanda.tanda.limite_tecnicos|date:"d/m/Y" }}.
+      {% else %}Esta tienda todavía no tiene fecha de verificación. Puedes adelantarla.{% endif %}
+    </p>
+    <p class="fw-semibold">{{ hechos }} de {{ equipos|length }} equipo{{ equipos|length|pluralize }} enviado{{ equipos|length|pluralize }}</p>
+
+    <ul class="list-group mb-4">
+      {% for e in equipos %}
+      <li class="list-group-item py-3">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div class="small text-break" style="min-width:0">
+            <div class="fw-semibold">{{ e.equipo.id_qr }}</div>
+            <div class="text-muted">{{ e.nombre }}{% if e.equipo.ubicacion %} · {{ e.equipo.ubicacion }}{% endif %}</div>
+          </div>
+          {% if not e.v %}<span class="badge text-bg-secondary">Sin verificar</span>
+          {% elif e.v.estado == 'enviada' %}<span class="badge text-bg-primary">Por aprobar</span>
+          {% elif e.v.estado == 'devuelta' %}<span class="badge text-bg-warning">Devuelta</span>
+          {% elif e.v.estado == 'aprobada' %}<span class="badge text-bg-success">Aprobada</span>
+          {% else %}<span class="badge text-bg-light border">Borrador</span>{% endif %}
+        </div>
+        {% if e.v and e.v.estado != 'aprobada' and not e.mia %}
+          <div class="small text-muted mt-1">La tiene {{ e.v.tecnico.nombre_visible }}.</div>
+        {% elif e.v and e.v.estado != 'aprobada' %}
+          <a class="btn btn-outline-primary w-100 mt-2 py-2" style="min-height:44px" href="{% url 'verificaciones:detalle' e.v.pk %}">{% if e.v.estado == 'enviada' %}Ver lo enviado{% else %}Continuar{% endif %}</a>
+        {% else %}
+          <form method="post" action="{% url 'verificaciones:equipo' e.tipo e.equipo.pk %}" class="mt-2">
+            {% csrf_token %}
+            <button class="btn btn-primary w-100 py-2" style="min-height:44px">Verificar</button>
+          </form>
+        {% endif %}
+      </li>
+      {% empty %}
+      <li class="list-group-item text-muted small">Esta tienda no tiene equipos registrados.</li>
+      {% endfor %}
+    </ul>
+
+    {% if propuestos %}
+    <h2 class="h6 fw-bold">Equipos nuevos propuestos</h2>
+    <ul class="list-group mb-4">
+      {% for v in propuestos %}
+      <li class="list-group-item py-3 small text-break">
+        <div class="d-flex justify-content-between gap-2">
+          <span><strong>{{ v.codigo }}</strong> · {{ v.get_tipo_display }}</span>
+          <span class="badge text-bg-light border align-self-start">{{ v.get_estado_display }}</span>
+        </div>
+        {% if v.tecnico_id == user.pk %}
+          <a class="btn btn-outline-primary w-100 mt-2 py-2" style="min-height:44px" href="{% url 'verificaciones:detalle' v.pk %}">{% if v.estado == 'enviada' %}Ver lo enviado{% else %}Continuar{% endif %}</a>
+        {% else %}<div class="text-muted">La tiene {{ v.tecnico.nombre_visible }}.</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <details class="mb-3">
+      <summary class="btn btn-outline-secondary w-100 py-2" style="min-height:44px"><i class="bi bi-plus-circle me-1"></i>Falta este equipo</summary>
+      <p class="small text-muted mt-2 mb-2">¿Qué equipo hay en la tienda y no está en la lista?</p>
+      <form method="post" action="{% url 'verificaciones:nuevo' tienda.pk %}" class="row g-2">
+        {% csrf_token %}
+        {% for t in tipos_nuevos %}
+        <div class="col-6"><button class="btn btn-outline-primary w-100 h-100 py-2" style="min-height:44px" name="tipo" value="{{ t.value }}">{{ t.label }}</button></div>
+        {% endfor %}
+      </form>
+    </details>
+    <a class="btn btn-link px-0 py-2" href="{% url 'verificaciones:tiendas' %}"><i class="bi bi-arrow-left me-1"></i>Elegir otra tienda</a>
+  </div>
+</div>
+{% endblock %}

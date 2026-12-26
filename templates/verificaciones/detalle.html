@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Verificar {{ v.codigo }} — SIGMA{% endblock %}
+{% block extra_css %}<style>.verificacion .btn { min-height: 44px; } .verificacion .form-check-input { width: 1.4rem; height: 1.4rem; }</style>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7 verificacion">
+    <h1 class="h4 fw-bold mb-1 text-break">{% if v.resultado == 'nuevo' %}Falta este equipo: {{ v.get_tipo_display }}{% else %}{{ v.get_tipo_display }} {{ v.codigo }}{% endif %}</h1>
+    <p class="text-muted small">Código del equipo: <strong>{{ v.codigo }}</strong> · {{ v.tienda.nombre }}</p>
+
+    {% if v.estado == 'devuelta' %}<div class="alert alert-warning small text-break" role="alert">Te la devolvieron{% if v.motivo %}: {{ v.motivo }}{% endif %}</div>{% endif %}
+    {% if errores %}<div class="alert alert-danger small" role="alert">No se envió.
+      <ul class="mb-0 ps-3">{% for e in errores %}<li>{{ e }}</li>{% endfor %}{% if form.non_field_errors %}{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}{% endif %}</ul></div>{% endif %}
+
+    <form method="post" id="form-equipo" novalidate data-esperar-fotos>
+      {% csrf_token %}
+      {# Enter en un campo guarda el borrador, no lo envía ni lo descarta. #}
+      <button class="visually-hidden" name="accion" value="guardar" tabindex="-1" aria-hidden="true">Guardar</button>
+
+      {% if v.resultado == 'nuevo' and v.equipo_id is None %}
+      <input type="hidden" name="resultado" value="nuevo">
+      {% else %}
+      <div class="card mb-3"><div class="card-body">
+        <h2 class="h6 fw-bold">Datos registrados</h2>
+        {% include 'verificaciones/_datos.html' with lineas=actuales %}
+      </div></div>
+      <fieldset class="mb-3">
+        <legend class="h6 fw-bold">¿Qué pasa con este equipo?</legend>
+        <div class="d-grid gap-2">
+          {% for valor, etiqueta in opciones %}
+          <input type="radio" class="btn-check" name="resultado" value="{{ valor }}" id="r-{{ valor }}"{% if v.resultado == valor %} checked{% endif %}>
+          <label class="btn btn-outline-primary text-start py-2" for="r-{{ valor }}">{{ etiqueta }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endif %}
+
+      {% if v.tipo != 'trampa' %}
+      <div class="form-check mb-3 d-flex align-items-center gap-2" data-ver="correcto corregir nuevo">
+        <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" name="sin_placa" value="1" id="sin_placa"{% if v.sin_placa %} checked{% endif %}>
+        <label class="form-check-label py-2" for="sin_placa">Placa ilegible o sin placa (puedes dejar marca, modelo y serial vacíos, y no se pide la foto de la placa)</label>
+      </div>
+      {% endif %}
+
+      <div data-ver="corregir nuevo">
+        <datalist id="marcas">{% for m in form.marcas %}<option value="{{ m }}">{% endfor %}</datalist>
+        {% if v.tipo == 'nevera' %}<datalist id="formas-usadas">{% for forma in form.formas_usadas %}<option value="{{ forma }}">{% endfor %}</datalist>{% endif %}
+        <div class="row g-3 mb-3">
+          {% for f in form %}{% if f.name != 'cantidad' and f.name|slice:":10" != 'compresor_' or v.tipo == 'unidad' and f.name != 'cantidad' %}
+          <div class="col-md-6" data-campo="{{ f.name }}">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+            {{ f }}
+            {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+          </div>
+          {% endif %}{% endfor %}
+        </div>
+
+        {% if v.tipo == 'nevera' %}
+        <div id="sec-compresor">
+          <h2 class="h6 fw-bold text-muted small">Compresor de la nevera autocontenida</h2>
+          <div class="row g-3 mb-3">
+            {% for f in form.campos_compresor %}
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+              {{ f }}
+              {% if f.errors %}<div class="invalid-feedback d-block">{{ f.errors.0 }}</div>{% endif %}
+              {% if f.name == 'compresor_lra' %}<div class="form-text text-danger" id="aviso-lra" hidden>Revisa: el LRA (arranque) normalmente es mayor que el RLA (trabajo).</div>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        {% if v.tipo == 'nevera' or v.tipo == 'camara' %}
+        <h2 class="h6 fw-bold text-muted small">{% if v.tipo == 'nevera' %}Módulos{% else %}Evaporadores{% endif %}</h2>
+        <div class="row g-3 mb-2">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold" for="{{ form.cantidad.id_for_label }}">{{ form.cantidad.label }}</label>
+            {{ form.cantidad }}
+            {% if form.cantidad.errors %}<div class="invalid-feedback d-block">{{ form.cantidad.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+        <div class="form-text mb-2">Medida en metros. Si no tiene motores escribe 0; si tiene, el vatiaje y el voltaje son obligatorios.</div>
+        <div id="filas" class="mb-3" data-prefijo="{{ form.prefijo_fila }}" data-nombre="{{ form.nombre_fila }}"></div>
+        {% elif v.tipo == 'rack' %}
+        <div class="form-text mb-2">Modelo y serial de cada compresor (opcionales). Un serial no puede repetirse.</div>
+        <div id="compresores" class="mb-3"></div>
+        {% endif %}
+      </div>
+
+      <div class="mb-3" data-ver="correcto corregir nuevo no_esta">
+        <label class="form-label small fw-semibold" for="observacion">Observación (opcional)</label>
+        <textarea class="form-control" name="observacion" id="observacion" rows="2" maxlength="2000">{{ v.observacion }}</textarea>
+      </div>
+
+      <div class="card mb-3" data-ver="correcto corregir nuevo">
+        {% include 'operations/_fotos.html' with nota_fotos="Se necesitan para enviar. Toma la foto o elígela de la galería." %}
+      </div>
+
+      <div class="d-grid gap-2 mb-3">
+        <button class="btn btn-primary py-2" name="accion" value="enviar">Enviar</button>
+        <button class="btn btn-outline-secondary py-2" name="accion" value="guardar">Guardar y seguir después</button>
+        {% if v.estado == 'borrador' and not v.enviada_en %}
+        <button class="btn btn-link text-danger py-2" name="accion" value="descartar" onclick="return confirm('¿Descartar este borrador y sus fotos?')">Descartar borrador</button>
+        {% endif %}
+      </div>
+    </form>
+    <a class="btn btn-link px-0 py-2" href="{% url 'verificaciones:tienda' v.tienda_id %}"><i class="bi bi-arrow-left me-1"></i>Inventario de la tienda</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if v.tipo == 'nevera' or v.tipo == 'camara' %}{{ filas|json_script:"filas-previas" }}{% endif %}
+{% if v.tipo == 'rack' %}{{ filas|json_script:"compresores-previos" }}{% endif %}
+<script src="{% static 'js/equipo-form.js' %}"></script>
+<script src="{% static 'js/verificacion.js' %}"></script>
+<script src="{% static 'js/fotos.js' %}"></script>
+{% endblock %}

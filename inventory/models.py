@@ -55,12 +55,14 @@ class Marca(models.Model):
     @classmethod
     def para(cls, tipo):
         """Marcas activas que aplican a 'rack', 'unidad' (las mismas del rack), 'planta', 'aire' o 'frio'
-        (neveras y cámaras: las propias y las de refrigeración, porque el nombre de la marca no se repite)."""
+        (neveras y cámaras: las propias, las de refrigeración y las de aires, porque el nombre de la marca
+        no se repite y varias fabricantes de aires también hacen neveras)."""
         if tipo == TipoEquipoMarca.AIRE:
             return cls.objects.filter(activo=True, para_aires=True)
         if tipo == TipoEquipoMarca.FRIO:
-            return cls.objects.filter(activo=True, tipo_equipo__in=[
-                TipoEquipoMarca.FRIO, TipoEquipoMarca.RACK, TipoEquipoMarca.AMBOS])
+            return cls.objects.filter(models.Q(tipo_equipo__in=[
+                TipoEquipoMarca.FRIO, TipoEquipoMarca.RACK, TipoEquipoMarca.AMBOS]) | models.Q(para_aires=True),
+                activo=True)
         if tipo == 'unidad':
             tipo = TipoEquipoMarca.RACK
         return cls.objects.filter(activo=True, tipo_equipo__in=[tipo, TipoEquipoMarca.AMBOS])

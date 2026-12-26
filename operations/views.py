@@ -28,6 +28,7 @@ from correctivos import permisos as permisos_correctivos
 from correctivos.models import Estado as EstadoCorrectivo, InformeCorrectivo
 from servicios import permisos as permisos_servicios
 from servicios.models import OrdenServicio
+from verificaciones import services as verificaciones
 from .services import (
     tecnico_tiene_tarea_abierta,
     obtener_tarea_abierta,
@@ -157,6 +158,13 @@ class MisIntervencionesView(TecnicoRequiredMixin, View):
         })
 
 
+def _render_ficha_rack(request, rack, preventivo, error=''):
+    return render(request, 'operations/ficha_tecnica.html', {
+        'rack': rack, 'tipos': TipoActividad.choices, 'preventivo': preventivo, 'error': error,
+        'verificacion': verificaciones.estado_ficha(rack),
+    })
+
+
 class FichaTecnicaView(TecnicoRequiredMixin, View):
     """Ficha del rack + botones Preventivo / Correctivo / Emergencia."""
     def get(self, request, rack_id):
@@ -168,11 +176,7 @@ class FichaTecnicaView(TecnicoRequiredMixin, View):
                     'tarea_abierta': tarea,
                     'rack_solicitado': rack,
                 })
-        return render(request, 'operations/ficha_tecnica.html', {
-            'rack': rack,
-            'tipos': TipoActividad.choices,
-            'preventivo': programacion.estado_preventivo(rack),
-        })
+        return _render_ficha_rack(request, rack, programacion.estado_preventivo(rack))
  
  
 class IniciarActividadView(TecnicoRequiredMixin, View):
@@ -184,20 +188,15 @@ class IniciarActividadView(TecnicoRequiredMixin, View):
             return redirect('operations:ficha', rack_id=rack_id)
         preventivo = programacion.estado_preventivo(rack)
         if tipo == TipoActividad.PREVENTIVO and not preventivo['permitido']:
-            return render(request, 'operations/ficha_tecnica.html', {
-                'rack': rack, 'tipos': TipoActividad.choices, 'preventivo': preventivo, 'error': preventivo['mensaje'],
-            })
+            return _render_ficha_rack(request, rack, preventivo, preventivo['mensaje'])
+        if tipo == TipoActividad.PREVENTIVO and verificaciones.pendiente_obligatoria(rack):
+            return _render_ficha_rack(request, rack, preventivo, verificaciones.mensaje_pendiente([rack]))
         try:
             registro = iniciar_actividad(request.user, rack, tipo)
             programacion.vincular_inicio_rack(registro)
             return redirect('operations:checkin', registro_id=registro.pk)
         except ValueError as e:
-            return render(request, 'operations/ficha_tecnica.html', {
-                'rack': rack,
-                'tipos': TipoActividad.choices,
-                'preventivo': preventivo,
-                'error': str(e),
-            })
+            return _render_ficha_rack(request, rack, preventivo, str(e))
  
  
 # ─────────────────────────────────────────────────────────────────────────────
@@ -352,16 +351,21 @@ def api_planta_qr(request, id_qr):
 # PLANTA ELÉCTRICA — Ficha y registro de revisión
 # ─────────────────────────────────────────────────────────────────────────────
  
+def _render_ficha_planta(request, planta, preventivo, error=''):
+    return render(request, 'operations/ficha_planta.html', {
+        'planta': planta,
+        'ultimo_registro': planta.registros.order_by('-fecha').first(),
+        'preventivo': preventivo,
+        'error': error,
+        'verificacion': verificaciones.estado_ficha(planta),
+    })
+
+
 class FichaPlantaView(TecnicoRequiredMixin, View):
     """Ficha de la planta + botón para iniciar revisión mensual."""
     def get(self, request, planta_id):
         planta = get_object_or_404(PlantaElectrica, pk=planta_id, activo=True)
-        ultimo_registro = planta.registros.order_by('-fecha').first()
-        return render(request, 'operations/ficha_planta.html', {
-            'planta': planta,
-            'ultimo_registro': ultimo_registro,
-            'preventivo': programacion.estado_preventivo(planta),
-        })
+        return _render_ficha_planta(request, planta, programacion.estado_preventivo(planta))
  
  
 class IniciarRevisionPlantaView(TecnicoRequiredMixin, View):
@@ -376,12 +380,10 @@ class IniciarRevisionPlantaView(TecnicoRequiredMixin, View):
         if registro is None:
             preventivo = programacion.estado_preventivo(planta)
             if not preventivo['permitido']:
-                return render(request, 'operations/ficha_planta.html', {
-                    'planta': planta,
-                    'ultimo_registro': planta.registros.order_by('-fecha').first(),
-                    'preventivo': preventivo,
-                    'error': preventivo['mensaje'],
-                })
+                return _render_ficha_planta(request, planta, preventivo, preventivo['mensaje'])
+            if verificaciones.pendiente_obligatoria(planta):
+                return _render_ficha_planta(request, planta, preventivo,
+                                            verificaciones.mensaje_pendiente([planta]))
             registro = RegistroPlanta.objects.create(
                 planta=planta,
                 tecnico=request.user,
@@ -513,6 +515,11 @@ def _render_ficha_aires(request, tienda, error=''):
             aires.append(revision.aire)
     else:
         aires = programacion.estados_aires(list(aires_de_tienda(tienda)))
+    faltan = set() if abierta else {a.pk for a in verificaciones.pendientes_obligatorias(
+        [a for a in aires if a.permitido])}
+    for aire in aires:
+        aire.verificar_url = verificaciones.url_verificar(aire)
+        aire.falta_verificar = aire.pk in faltan
     mia = visita_abierta(request.user)
     return render(request, 'operations/ficha_aires.html', {
         'tienda': tienda,

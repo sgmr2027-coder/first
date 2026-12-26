@@ -7,6 +7,7 @@ from django.db.models import Q
 
 from inventory.models import SIN_AIRES, AireAcondicionado, Tienda
 from planning import services as programacion
+from verificaciones import services as verificaciones
 
 from .models import RegistroActividad, RevisionAire, TipoActividad, VisitaAires
 
@@ -98,6 +99,9 @@ def iniciar_visita_aires(tecnico, tienda):
                 raise ValueError('No hay aires con preventivo programado para hoy en esta tienda. '
                                  'Pide al coordinador que los programe.' if aires
                                  else 'Esta tienda no tiene aires activos.')
+            pendientes = verificaciones.pendientes_obligatorias(incluidos)
+            if pendientes:
+                raise verificaciones.VerificacionPendiente(verificaciones.mensaje_pendiente(pendientes))
             visita = VisitaAires.objects.create(tienda=tienda, tecnico=tecnico, hora_inicio=timezone.now())
             RevisionAire.objects.bulk_create(
                 [RevisionAire(visita=visita, aire=a, orden=a.orden) for a in incluidos])

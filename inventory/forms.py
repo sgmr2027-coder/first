@@ -296,9 +296,10 @@ class AireForm(EquipoBaseForm):
         return valor
 
 
-def leer_compresores(data, media, baja, usuario):
+def leer_compresores(data, media, baja, usuario, contra_inventario=True):
     """Filas de compresores enviadas por el formulario (comp-N-modelo / comp-N-serie).
-    Devuelve (lista de dicts, errores). Los seriales no se pueden repetir."""
+    Devuelve (lista de dicts, errores). Los seriales no se pueden repetir; con
+    `contra_inventario=False` solo se revisa que no se repitan entre sí."""
     filas, errores, vistos = [], [], {}
     total = min((media or 0) + (baja or 0), 2 * MAX_COMPRESORES)
     for n in range(1, total + 1):
@@ -311,7 +312,8 @@ def leer_compresores(data, media, baja, usuario):
                 errores.append(f'El serial {serie} está repetido en los compresores C{vistos[k]} y C{n}.')
             else:
                 vistos[k] = n
-                otro = Compresor.objects.filter(clave_serie=k).select_related('rack__tienda').first()
+                otro = (Compresor.objects.filter(clave_serie=k).select_related('rack__tienda').first()
+                        if contra_inventario else None)
                 if otro:
                     dueno = 'de la unidad 1 a 1' if otro.rack.es_unidad else 'del rack'
                     errores.append(_duplicado(

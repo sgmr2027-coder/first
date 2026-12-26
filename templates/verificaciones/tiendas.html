@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Inventario de la tienda — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-7">
+    <h1 class="h4 fw-bold mb-1">Inventario de la tienda</h1>
+    <p class="text-muted small">Revisa que los datos de cada equipo estén bien. Se aprueban antes de cambiar el inventario.</p>
+
+    <form method="get" class="mb-2">
+      <label class="form-label small fw-semibold" for="zona">Zona</label>
+      <select class="form-select" name="zona" id="zona" onchange="this.form.submit()">
+        <option value="">Todas las zonas</option>
+        {% for z in zonas %}<option value="{{ z.pk }}"{% if zona == z.pk|stringformat:"s" %} selected{% endif %}>{{ z.etiqueta }}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-outline-secondary w-100 mt-2" style="min-height:44px">Filtrar</button></noscript>
+    </form>
+
+    <label class="form-label small fw-semibold" for="tienda">Tienda</label>
+    <select class="form-select mb-4" id="tienda">
+      <option value="">— Seleccionar tienda —</option>
+      {% if con_tanda %}<optgroup label="Ya en verificación">
+        {% for t in con_tanda %}<option value="{% url 'verificaciones:tienda' t.pk %}">{% if t.codigo %}{{ t.codigo }} · {% endif %}{{ t.nombre }} (hasta {{ t.limite|date:"d/m" }})</option>{% endfor %}
+      </optgroup>{% endif %}
+      {% if otras %}<optgroup label="Las demás">
+        {% for t in otras %}<option value="{% url 'verificaciones:tienda' t.pk %}">{% if t.codigo %}{{ t.codigo }} · {% endif %}{{ t.nombre }}</option>{% endfor %}
+      </optgroup>{% endif %}
+    </select>
+
+    {% if pendientes %}
+    <h2 class="h6 fw-bold">Por terminar</h2>
+    <div class="list-group">
+      {% for v in pendientes %}
+      <a class="list-group-item list-group-item-action py-3 text-break" href="{% url 'verificaciones:detalle' v.pk %}">
+        <span class="badge {% if v.estado == 'devuelta' %}text-bg-warning{% else %}text-bg-light border{% endif %} me-1">{{ v.get_estado_display }}</span>
+        {{ v.codigo }} · {{ v.tienda.nombre }}
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('tienda').addEventListener('change', function () { if (this.value) location.assign(this.value); });
+</script>
+{% endblock %}
