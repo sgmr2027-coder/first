@@ -1,4 +1,4 @@
-// Historial de visitas: vista previa del informe, selección, descarga masiva y firma.
+// Listados de informes (Reportes y Correctivos): vista previa, selección, descarga masiva y firma.
 // Sin JavaScript cada icono sigue siendo un enlace al PDF.
 (function () {
   'use strict';
@@ -304,7 +304,10 @@
         aviso.textContent = 'Preparando ' + (i + 1) + ' de ' + enlaces.length;
         try {
           const pdf = await bajarPdf(enlaces[i].dataset.informe, control.signal);
-          zip.file(sinRepetir(pdf.nombre, usados), pdf.blob, { compression: 'STORE' });
+          // Con data-carpeta (correctivos aprobados) va en esa carpeta; el nombre no se repite en ella.
+          const carpeta = enlaces[i].dataset.carpeta;
+          const ruta = carpeta ? carpeta + '/' + pdf.nombre : pdf.nombre;
+          zip.file(sinRepetir(ruta, usados), pdf.blob, { compression: 'STORE' });
           listos++;
         } catch (e) {
           if (control.signal.aborted) throw e;

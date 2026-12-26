@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 
 from . import normalizacion as norm
@@ -83,6 +84,11 @@ class Zona(models.Model):
         related_name='zonas_a_cargo', verbose_name='Coordinador encargado',
         limit_choices_to={'activo': True, 'rol__in': ('coordinador', 'coordinador_transversal')},
         help_text='Firma como coordinador los informes de las tiendas de esta zona.'
+    )
+    digito_ticket = models.CharField(
+        max_length=1, blank=True, verbose_name='Primer número del ticket MC',
+        validators=[RegexValidator(r'^[1-9]$', 'Escribe un número del 1 al 9.')],
+        help_text='Los tickets MC de las tiendas de esta zona empiezan por este número.'
     )
 
     class Meta:

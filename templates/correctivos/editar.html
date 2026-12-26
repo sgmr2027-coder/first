@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% load static firmas_tags %}
+{% block title %}{{ informe.ticket }} — Correctivos — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-9 col-xl-8">
+    <h1 class="mb-1">Informe de correctivo {{ informe.ticket }}</h1>
+    <p class="text-muted">{{ request.user.nombre_visible }} · {{ informe.get_estado_display }}</p>
+
+    {% if informe.motivo_devolucion %}
+    <div class="alert alert-warning" role="alert"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i><strong>Devuelto:</strong> {{ informe.motivo_devolucion }}</div>
+    {% endif %}
+    {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+    {% if form.errors %}<div class="alert alert-danger" role="alert">Revisa los campos marcados.</div>{% endif %}
+
+    <form method="post" novalidate data-esperar-fotos>
+      {% csrf_token %}
+      {# Con Enter se envía el primer botón: guardar, nunca finalizar. #}
+      <button type="submit" name="accion" value="guardar" class="visually-hidden" tabindex="-1" aria-hidden="true">Guardar borrador</button>
+
+      <div class="card border-0 shadow-sm mb-3"><div class="card-body row g-3">
+        {% include "correctivos/_punto_venta.html" %}
+        {% include "correctivos/_campo.html" with campo=form.equipo col="col-12 col-md-6" %}
+        <div class="col-12" data-si="equipo:otro">
+          <div class="row">{% include "correctivos/_campo.html" with campo=form.equipo_otro %}</div>
+        </div>
+        {% include "correctivos/_campo.html" with campo=form.fecha_inicio col="col-6 col-md-4" %}
+        {% include "correctivos/_campo.html" with campo=form.fecha_fin col="col-6 col-md-4" %}
+        {% include "correctivos/_campo.html" with campo=form.tipo_servicio col="col-12 col-md-4" %}
+        {% include "correctivos/_campo.html" with campo=form.descripcion %}
+      </div></div>
+
+      <div class="card border-0 shadow-sm mb-3"><div class="card-body row g-3">
+        {% include "correctivos/_campo.html" with campo=form.diagnostico %}
+        {% include "correctivos/_campo.html" with campo=form.trabajo %}
+
+        {% include "correctivos/_si_no.html" with campo=form.uso_materiales %}
+        <div class="col-12" data-si="uso_materiales:si">
+          <div id="materiales" data-maximo="8">
+            {% for m in form.filas_materiales %}
+            <div class="fila-material row g-2 mb-2">
+              <div class="col-12 col-md-6"><input class="form-control" name="mat_descripcion" value="{{ m.descripcion }}" maxlength="100" placeholder="Descripción" aria-label="Descripción del material"></div>
+              <div class="col-4 col-md-2"><input class="form-control" name="mat_cantidad" value="{{ m.cantidad }}" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad"></div>
+              <div class="col-6 col-md-3"><input class="form-control" name="mat_unidad" value="{{ m.unidad }}" maxlength="20" placeholder="Unidad" aria-label="Unidad"></div>
+              <div class="col-2 col-md-1 d-grid"><button type="button" class="btn btn-outline-secondary quitar-material" aria-label="Quitar material" hidden>&times;</button></div>
+            </div>
+            {% endfor %}
+          </div>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="agregar-material" hidden><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar material</button>
+          {% for e in form.errores_materiales %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+        </div>
+
+        {% include "correctivos/_campo.html" with campo=form.conclusiones %}
+      </div></div>
+
+      <div class="card border-0 shadow-sm mb-3"><div class="card-body row g-3">
+        {% include "correctivos/_si_no.html" with campo=form.paro %}
+        <div class="col-12" data-si="paro:si">
+          <div class="row g-3">
+            {% include "correctivos/_campo.html" with campo=form.paro_desde col="col-12 col-md-6" %}
+            {% include "correctivos/_campo.html" with campo=form.paro_hasta col="col-12 col-md-6" ayuda="Déjalo vacío si sigue fuera de servicio." %}
+          </div>
+        </div>
+        {% include "correctivos/_si_no.html" with campo=form.producto_perdido %}
+        <div class="col-12" data-si="producto_perdido:si">
+          <div class="row">{% include "correctivos/_campo.html" with campo=form.producto_detalle %}</div>
+        </div>
+      </div></div>
+
+      <div class="card border-0 shadow-sm mb-3">
+        {% include 'operations/_fotos.html' with tipo='correctivo' registro=informe nota_fotos='Una foto obligatoria y otra opcional en cada sección.' %}
+      </div>
+
+      {% aviso_firma %}
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+        <button type="submit" name="accion" value="guardar" class="btn btn-outline-primary btn-lg">Guardar borrador</button>
+        <button type="submit" name="accion" value="finalizar" class="btn btn-primary btn-lg">Finalizar y enviar</button>
+      </div>
+    </form>
+
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-4">
+      <a class="btn btn-link px-0" href="{% url 'correctivos:lista' %}">Volver a Correctivos</a>
+      <a class="btn btn-link" href="{% url 'correctivos:pdf' informe.pk %}" target="_blank" rel="noopener">Ver PDF guardado</a>
+      {% if informe.estado == 'borrador' %}
+      <form method="post" action="{% url 'correctivos:eliminar' informe.pk %}" onsubmit="return confirm('¿Eliminar este borrador? No se puede deshacer.')">
+        {% csrf_token %}<button type="submit" class="btn btn-link text-danger px-0">Eliminar borrador</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/fotos.js' %}"></script>
+<script src="{% static 'js/correctivos.js' %}"></script>
+{% endblock %}

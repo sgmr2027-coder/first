@@ -20,8 +20,9 @@ def registrar_firma(usuario):
     firmas.guardar_dibujo(usuario, 'data:image/png;base64,' + base64.b64encode(datos.getvalue()).decode('ascii'))
 
 
-def cargar_fotos(registro, momentos=fotos.OBLIGATORIAS):
+def cargar_fotos(registro, momentos=None):
     """Deja una foto en cada sección indicada que esté vacía (por defecto, las obligatorias para cerrar)."""
+    momentos = fotos.obligatorias_de(registro) if momentos is None else momentos
     datos = io.BytesIO()
     Image.new('RGB', (40, 40), 'gray').save(datos, 'JPEG')
     cargados = set(registro.fotos.values_list('momento', flat=True))

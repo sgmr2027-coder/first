@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ informe.ticket }} — Correctivos — SIGMA{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-9 col-xl-8">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h1 class="mb-1">{{ informe.ticket }} {% include "correctivos/_estado.html" %}</h1>
+        <div class="text-muted">{{ informe.tienda.nombre }} · {{ informe.tecnico.nombre_visible }}</div>
+      </div>
+      <a class="btn btn-danger" href="{% url 'correctivos:pdf' informe.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF</a>
+    </div>
+
+    {% if informe.estado == 'devuelto' %}
+    <div class="alert alert-warning"><strong>Devuelto:</strong> {{ informe.motivo_devolucion }}</div>
+    {% endif %}
+    {% if es_dueno and not informe.cerrado %}
+    <p><a class="btn btn-primary" href="{% url 'correctivos:editar' informe.pk %}">{% if informe.estado == 'devuelto' %}Corregir{% else %}Seguir llenando{% endif %}</a></p>
+    {% endif %}
+    {% if es_dueno and sin_firma_tecnico %}
+    <div class="alert alert-warning">Falta tu firma: sin ella no se puede aprobar. <a href="{% url 'firmas:mi_firma' %}">Ir a Mi firma</a>.</div>
+    {% endif %}
+    {% if quien_aprueba %}<div class="alert alert-info">Lo aprueba {{ quien_aprueba }}.</div>{% endif %}
+    {% if puede_revisar %}
+    {% if sin_firma_tecnico %}<div class="alert alert-warning">El técnico todavía no lo ha firmado: no se puede aprobar.</div>{% endif %}
+    <div class="d-flex gap-2 mb-3">
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-devolver">Devolver</button>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-aprobar">Aprobar</button>
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <dl class="row mb-0 text-break">
+        <dt class="col-md-4">Punto de venta</dt><dd class="col-md-8">{{ datos.codigo }} · {{ datos.nombre }}<br>{{ datos.direccion }}</dd>
+        <dt class="col-md-4">Zona</dt><dd class="col-md-8">{{ datos.zona|default:"—" }}</dd>
+        <dt class="col-md-4">Coordinador y jefe</dt><dd class="col-md-8">{{ datos.coordinador }} · {{ datos.jefe }}</dd>
+        <dt class="col-md-4">Equipo</dt><dd class="col-md-8">{{ informe.equipo|default:"—" }}</dd>
+        <dt class="col-md-4">Fechas</dt><dd class="col-md-8">{{ informe.fecha_inicio|date:"d/m/Y"|default:"—" }} a {{ informe.fecha_fin|date:"d/m/Y"|default:"—" }}</dd>
+        <dt class="col-md-4">Tipo de servicio</dt><dd class="col-md-8">{{ informe.get_tipo_servicio_display|default:"—" }}</dd>
+        <dt class="col-md-4">Descripción general</dt><dd class="col-md-8">{{ informe.descripcion|linebreaksbr|default:"—" }}</dd>
+        <dt class="col-md-4">1. Diagnóstico inicial</dt><dd class="col-md-8">{{ informe.diagnostico|linebreaksbr|default:"—" }}</dd>
+        <dt class="col-md-4">2. Trabajo realizado</dt><dd class="col-md-8">{{ informe.trabajo|linebreaksbr|default:"—" }}</dd>
+        <dt class="col-md-4">3. Materiales usados</dt>
+        <dd class="col-md-8">
+          {% if materiales %}<ul class="mb-0 ps-3">{% for m in materiales %}<li>{{ m.descripcion }}: {{ m.cantidad }} {{ m.unidad }}</li>{% endfor %}</ul>
+          {% elif informe.uso_materiales == False %}No{% else %}—{% endif %}
+        </dd>
+        <dt class="col-md-4">4. Conclusiones</dt><dd class="col-md-8">{{ informe.conclusiones|linebreaksbr|default:"—" }}</dd>
+        <dt class="col-md-4">Tiempo fuera de servicio</dt>
+        <dd class="col-md-8">
+          {% if informe.paro %}Desde {{ informe.paro_desde|date:"d/m/Y H:i" }}{% if informe.paro_hasta %} hasta {{ informe.paro_hasta|date:"d/m/Y H:i" }} ({{ informe.horas_paro }} h){% else %}. Sigue fuera de servicio{% endif %}
+          {% elif informe.paro == False %}No paró{% else %}—{% endif %}
+        </dd>
+        <dt class="col-md-4">Producto perdido</dt>
+        <dd class="col-md-8">{% if informe.producto_perdido %}{{ informe.producto_detalle }}{% elif informe.producto_perdido == False %}No hubo{% else %}—{% endif %}</dd>
+        {% if informe.aprobado %}
+        <dt class="col-md-4">Clasificación</dt>
+        <dd class="col-md-8 mb-0">USE: {{ informe.es_use|yesno:"Sí,No" }} · Afecta el SGEn: {{ informe.afecta_sgen|yesno:"Sí,No" }}<br>
+          <span class="text-muted">Respondió {{ informe.aprobado_por.nombre_visible }} el {{ informe.aprobado_en|date:"d/m/Y H:i" }}</span></dd>
+        {% endif %}
+      </dl>
+    </div></div>
+
+    {% if secciones %}
+    <div class="card border-0 shadow-sm mb-3"><div class="fotos">
+      {% for s in secciones %}
+      <div class="fotos-seccion">
+        <div class="fotos-titulo"><h3>{{ s.etiqueta }}</h3></div>
+        <ul class="fotos-lista">
+          {% for f in s.fotos %}<li class="foto-item"><a href="{% url 'operations:foto' f.pk %}" target="_blank" rel="noopener"><img src="{% url 'operations:foto' f.pk %}" alt="{{ s.etiqueta }}, foto {{ forloop.counter }}" loading="lazy"></a></li>{% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div></div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Firmas</h2>
+      <div class="row g-3">
+        {% for f in firmas %}
+        <div class="col-12 col-md-4 text-break">
+          <div class="small text-muted">{{ f.rotulo }}</div>
+          {% if f.imagen %}<img src="{{ f.imagen }}" alt="Firma de {{ f.nombre }}" style="max-width:100%;max-height:3rem">{% endif %}
+          <div class="fw-semibold">{{ f.nombre }}</div>
+          <div class="small text-muted">{% if f.firmada %}{{ f.fecha|date:"d/m/Y H:i" }} · Código {{ f.codigo }}{% else %}Pendiente{% endif %}</div>
+          {% if f.alterado %}<div class="small text-danger">El informe cambió después de esta firma</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div></div>
+
+    {% if eventos %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Línea de tiempo</h2>
+      <ul class="list-group list-group-flush">
+        {% for e in eventos %}
+        <li class="list-group-item px-0"><strong>{{ e.get_tipo_display }}</strong> · {{ e.usuario.nombre_visible|default:"—" }} · {{ e.momento|date:"d/m/Y H:i" }}
+          {% if e.detalle %}<div class="small text-muted text-break">{{ e.detalle|linebreaksbr }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div></div>
+    {% endif %}
+
+    <a class="btn btn-link px-0 mb-4" href="{% url 'correctivos:lista' %}">Volver a Correctivos</a>
+  </div>
+</div>
+
+{% if puede_revisar %}
+<div class="modal fade" id="modal-aprobar" tabindex="-1" aria-labelledby="titulo-aprobar" aria-hidden="true"{% if modal == 'aprobar' %} data-abrir{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{% url 'correctivos:aprobar' informe.pk %}" id="form-aprobar">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="titulo-aprobar">Aprobar informe {{ informe.ticket }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {% if modal == 'aprobar' %}<div class="alert alert-danger" role="alert">{{ error_modal }}</div>{% endif %}
+        <p class="fw-semibold mb-1">¿Seguro que quieres aprobar este informe?</p>
+        <p class="text-muted small">Después no se puede editar.</p>
+        <fieldset class="d-flex justify-content-between align-items-center mb-2">
+          <legend class="fs-6 float-start w-auto mb-0">¿El equipo es un USE?</legend>
+          <div class="d-flex gap-3">
+            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="es_use" value="si" required{% if eleccion.es_use == 'si' %} checked{% endif %}> Sí</label>
+            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="es_use" value="no"{% if eleccion.es_use == 'no' %} checked{% endif %}> No</label>
+          </div>
+        </fieldset>
+        <fieldset class="d-flex justify-content-between align-items-center mb-3">
+          <legend class="fs-6 float-start w-auto mb-0">¿Afecta el SGEn?</legend>
+          <div class="d-flex gap-3">
+            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="afecta_sgen" value="si" required{% if eleccion.afecta_sgen == 'si' %} checked{% endif %}> Sí</label>
+            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="afecta_sgen" value="no"{% if eleccion.afecta_sgen == 'no' %} checked{% endif %}> No</label>
+          </div>
+        </fieldset>
+        <label class="form-label" for="aprobar-clave">Tu contraseña</label>
+        <input type="password" class="form-control" name="password" id="aprobar-clave" autocomplete="current-password" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Aprobar y firmar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="modal-devolver" tabindex="-1" aria-labelledby="titulo-devolver" aria-hidden="true"{% if modal == 'devolver' %} data-abrir{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{% url 'correctivos:devolver' informe.pk %}">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="titulo-devolver">Devolver informe {{ informe.ticket }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        {% if modal == 'devolver' %}<div class="alert alert-danger" role="alert">{{ error_modal }}</div>{% endif %}
+        <label class="form-label" for="motivo">¿Qué debe corregir?</label>
+        <textarea class="form-control" name="motivo" id="motivo" rows="4" minlength="10" maxlength="500" required>{{ eleccion.motivo }}</textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-warning">Devolver</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/correctivos.js' %}"></script>{% endblock %}

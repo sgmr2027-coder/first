@@ -23,7 +23,8 @@ def imagen(ancho=800, alto=600, formato='JPEG', modo='RGB', color=(30, 90, 160),
 
 # El certificado de disposición solo existe en los servicios (aceite y trampas):
 # en los informes de equipos no debe aparecer.
-MOMENTOS = [m for m in MomentoFoto if m != MomentoFoto.CERTIFICADO]
+# Tampoco las secciones de los correctivos.
+MOMENTOS = [m for m in MomentoFoto if m not in (MomentoFoto.CERTIFICADO, *fotos.DE_CORRECTIVO)]
 MAXIMOS_DE_EQUIPOS = {m: fotos.MAXIMOS[m] for m in MOMENTOS}
 
 class FotosBase(TestCase):

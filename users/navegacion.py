@@ -47,6 +47,7 @@ def _areas(user):
                 _item('Reportes', 'bi-file-earmark-text', 'analytics:dashboard'),
                 _item('Historial de visitas (PDF)', 'bi-file-earmark-pdf', 'analytics:dashboard', ancla='#historial'),
                 _item('Cumplimiento', 'bi-graph-up-arrow', 'planning:cumplimiento'),
+                _item('Correctivos', 'bi-wrench-adjustable', 'correctivos:lista', ('correctivos:detalle',)),
             ]),
             ('Programación', 'bi-calendar3', [
                 _item('Calendario', 'bi-calendar3', 'planning:calendario', ('planning:orden',)),
@@ -79,6 +80,8 @@ def _areas(user):
                    'operations:revision_planta', 'operations:ficha_aires', 'operations:visita_aires')),
             _item('Mi agenda', 'bi-calendar-check', 'planning:mi_agenda', ('servicios:orden', 'servicios:informe')),
             _item('Tiendas del mes', 'bi-shop', 'operations:mis_intervenciones'),
+            _item('Correctivos', 'bi-wrench-adjustable', 'correctivos:lista',
+                  ('correctivos:nuevo', 'correctivos:editar', 'correctivos:detalle')),
         ]),
         ('Equipos', 'bi-hdd-stack', [
             _item('Inventario', 'bi-hdd-stack', 'inventory:equipos'),

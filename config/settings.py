@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'transportes',
     'servicios',
     'firmas',
+    'correctivos',
 ]
 
 MIDDLEWARE = [

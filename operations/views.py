@@ -24,6 +24,8 @@ from datetime import timedelta
 from inventory.models import AireAcondicionado, Rack, PlantaElectrica, RegistroPlanta, Tienda, Zona
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, TipoActividad, VisitaAires
 from . import fotos
+from correctivos import permisos as permisos_correctivos
+from correctivos.models import Estado as EstadoCorrectivo, InformeCorrectivo
 from servicios import permisos as permisos_servicios
 from servicios.models import OrdenServicio
 from .services import (
@@ -837,7 +839,8 @@ class PlantaPDFView(LoginRequiredMixin, View):
 # FOTOS de la intervención (antes, después y orden de trabajo)
 # ─────────────────────────────────────────────────────────────────────────────
 
-MODELOS_CON_FOTOS = {'rack': RegistroActividad, 'planta': RegistroPlanta, 'aires': VisitaAires}
+MODELOS_CON_FOTOS = {'rack': RegistroActividad, 'planta': RegistroPlanta, 'aires': VisitaAires,
+                     'correctivo': InformeCorrectivo}
 
 
 def _error_json(error):
@@ -849,6 +852,9 @@ def _registro_con_fotos(request, tipo, registro_id):
     if tipo == 'servicio':
         ejecutables = permisos_servicios.ordenes_ejecutables(request.user)
         return get_object_or_404(ejecutables, pk=registro_id, estado=EstadoOrden.EN_EJECUCION)
+    if tipo == 'correctivo':  # solo su técnico, mientras no esté enviado
+        return get_object_or_404(InformeCorrectivo, pk=registro_id, tecnico=request.user,
+                                 estado__in=(EstadoCorrectivo.BORRADOR, EstadoCorrectivo.DEVUELTO))
     return get_object_or_404(MODELOS_CON_FOTOS[tipo], pk=registro_id, tecnico=request.user, cerrado=False)
 
 
@@ -881,7 +887,9 @@ class FotoView(LoginRequiredMixin, View):
     """Sirve el JPEG: su técnico o gestión; en servicios, quien pueda ver la orden."""
     def get(self, request, foto_id):
         foto = get_object_or_404(FotoIntervencion, pk=foto_id)
-        if foto.orden_servicio_id:
+        if foto.correctivo_id:
+            get_object_or_404(permisos_correctivos.visibles(request.user), pk=foto.correctivo_id)
+        elif foto.orden_servicio_id:
             get_object_or_404(permisos_servicios.ordenes_visibles(request.user), pk=foto.orden_servicio_id)
         else:
             _verificar_acceso_reporte(request.user, foto.registro)

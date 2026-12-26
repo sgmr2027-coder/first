@@ -2,7 +2,6 @@ import io
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -18,15 +17,13 @@ from xhtml2pdf import pisa
 from operations.views import link_callback
 from users.models import Rol
 
-from . import documentos, services
+from . import clave, documentos, services
 from .cierre import CLAVE_CIERRE
 from .middleware import CLAVE
 from .models import Aceptacion, FirmaDibujada, Metodo, Papel
 from .pdf import disposicion
 
 MAX_INFORMES = 50
-MAX_FALLOS = 5
-FALLOS = 'firmas_fallos'
 
 
 def _seguro(request, url):
@@ -120,6 +117,8 @@ def _pendientes(usuario):
     for r in p['servicios'].select_related('tienda').order_by('-completada_en')[:100]:
         agregar('servicio', r.pk, r.completada_en, r.tienda.nombre, f'{r.get_tipo_display()} · {r.ticket}',
                 'servicios:pdf')
+    for r in services.correctivos_pendientes_de(usuario).select_related('tienda').order_by('-enviado_en')[:100]:
+        agregar('correctivo', r.pk, r.enviado_en, r.tienda.nombre, f'Correctivo · {r.ticket}', 'correctivos:pdf')
     return sorted(filas, key=lambda f: f['momento'], reverse=True)[:100]
 
 
@@ -265,20 +264,16 @@ def firmar(request):
             messages.warning(request, f'No se firmaron {len(no_firmados)}. {detalle}')
         return redirect(volver)
 
-    if not request.user.check_password(request.POST.get('password', '')):
-        fallos = request.session.get(FALLOS, 0) + 1
-        if fallos >= MAX_FALLOS:
-            logout(request)
-            aviso = 'Por seguridad cerramos tu sesión: demasiados intentos con la contraseña equivocada.'
-            volver = reverse('users:login')
-            if es_fetch:
-                messages.error(request, aviso)
-                return JsonResponse({'ok': False, 'firmados': [], 'no_firmados': [], 'error': aviso,
-                                     'login': volver}, status=403)
-            return responder(aviso)
-        request.session[FALLOS] = fallos
+    fallo = clave.comprobar(request)
+    if fallo == clave.SESION_CERRADA:
+        volver = reverse('users:login')
+        if es_fetch:
+            messages.error(request, clave.AVISO_CIERRE)
+            return JsonResponse({'ok': False, 'firmados': [], 'no_firmados': [], 'error': clave.AVISO_CIERRE,
+                                 'login': volver}, status=403)
+        return responder(clave.AVISO_CIERRE)
+    if fallo:
         return responder('Contraseña incorrecta. No se firmó ningún informe.')
-    request.session[FALLOS] = 0
     informes = list(dict.fromkeys(request.POST.getlist('informe')))
     if not informes:
         return responder('Selecciona al menos un informe.')

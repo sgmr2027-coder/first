@@ -1,0 +1,10 @@
+<div id="datos-tienda" class="alert alert-light border small mb-0" data-url="{% url 'correctivos:tienda' 0 %}"{% if not datos %} hidden{% endif %}>
+  <dl class="row mb-0">
+    <dt class="col-5 col-md-3">Código</dt><dd class="col-7 col-md-9" data-dato="codigo">{{ datos.codigo|default:"—" }}</dd>
+    <dt class="col-5 col-md-3">Nombre</dt><dd class="col-7 col-md-9" data-dato="nombre">{{ datos.nombre|default:"—" }}</dd>
+    <dt class="col-5 col-md-3">Dirección</dt><dd class="col-7 col-md-9" data-dato="direccion">{{ datos.direccion|default:"—" }}</dd>
+    <dt class="col-5 col-md-3">Zona</dt><dd class="col-7 col-md-9" data-dato="zona">{{ datos.zona|default:"—" }}</dd>
+    <dt class="col-5 col-md-3">Coordinador</dt><dd class="col-7 col-md-9" data-dato="coordinador">{{ datos.coordinador }}</dd>
+    <dt class="col-5 col-md-3">Jefe</dt><dd class="col-7 col-md-9 mb-0" data-dato="jefe">{{ datos.jefe }}</dd>
+  </dl>
+</div>

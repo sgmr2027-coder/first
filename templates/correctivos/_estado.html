@@ -1,0 +1,1 @@
+{% if informe.aprobado %}<span class="badge text-bg-success">{{ informe.carpeta.label }}</span>{% elif informe.estado == 'devuelto' %}<span class="badge text-bg-warning">Devuelto</span>{% elif informe.estado == 'en_revision' %}<span class="badge text-bg-primary">En revisión</span>{% else %}<span class="badge text-bg-secondary">Borrador</span>{% endif %}

@@ -1,0 +1,12 @@
+<fieldset class="col-12">
+  <legend class="form-label fw-semibold fs-6">{{ campo.label }}</legend>
+  <div class="d-flex gap-4">
+    {% for opcion in campo %}
+    <label class="form-check d-flex align-items-center gap-2 mb-0" for="{{ opcion.id_for_label }}">
+      <input class="form-check-input mt-0" type="radio" name="{{ campo.html_name }}" id="{{ opcion.id_for_label }}" value="{{ opcion.data.value }}"{% if opcion.data.selected %} checked{% endif %}>
+      {{ opcion.choice_label }}
+    </label>
+    {% endfor %}
+  </div>
+  {% if campo.errors %}<div class="invalid-feedback d-block">{{ campo.errors.0 }}</div>{% endif %}
+</fieldset>

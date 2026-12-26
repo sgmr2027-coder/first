@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Correctivos — SIGMA{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="mb-0">Correctivos</h1>
+    <div class="text-muted small">Informes técnicos con ticket MC.</div>
+  </div>
+  {% if es_tecnico %}<a class="btn btn-primary" href="{% url 'correctivos:nuevo' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo informe</a>{% endif %}
+</div>
+
+<ul class="nav nav-tabs mb-3">
+  {% for p in pestanas %}
+  <li class="nav-item"><a class="nav-link{% if p.activa %} active{% endif %}" href="?{{ p.consulta }}"{% if p.activa %} aria-current="page"{% endif %}>{{ p.titulo }} <span class="badge text-bg-light border">{{ p.conteo }}</span></a></li>
+  {% endfor %}
+</ul>
+
+<form method="get" class="card border-0 shadow-sm mb-3">
+  {% if vista %}<input type="hidden" name="vista" value="{{ vista }}">{% endif %}
+  {% if firma_pendiente %}<input type="hidden" name="firma" value="pendiente">{% endif %}
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-12 col-sm-6 col-lg-2"><label class="form-label small" for="f-zona">Zona</label>
+      <select class="form-select form-select-sm" name="zona" id="f-zona"><option value="">Todas</option>
+        {% for z in zonas %}<option value="{{ z.pk }}"{% if z.pk|stringformat:"s" == filtros.zona %} selected{% endif %}>{{ z.nombre }}</option>{% endfor %}
+      </select></div>
+    <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="f-tienda">Punto de venta</label>
+      <select class="form-select form-select-sm" name="tienda" id="f-tienda"><option value="">Todos</option>
+        {% for t in tiendas %}<option value="{{ t.pk }}"{% if t.pk|stringformat:"s" == filtros.tienda %} selected{% endif %}>{{ t.nombre }}{% if t.codigo %} · {{ t.codigo }}{% endif %}</option>{% endfor %}
+      </select></div>
+    {% if not es_tecnico %}
+    <div class="col-12 col-sm-6 col-lg-2"><label class="form-label small" for="f-tecnico">Técnico</label>
+      <select class="form-select form-select-sm" name="tecnico" id="f-tecnico"><option value="">Todos</option>
+        {% for t in tecnicos %}<option value="{{ t.pk }}"{% if t.pk|stringformat:"s" == filtros.tecnico %} selected{% endif %}>{{ t.nombre_visible }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    <div class="col-6 col-lg"><label class="form-label small" for="f-desde">Desde</label>
+      <input type="date" class="form-control form-control-sm" name="desde" id="f-desde" value="{{ filtros.desde }}"></div>
+    <div class="col-6 col-lg"><label class="form-label small" for="f-hasta">Hasta</label>
+      <input type="date" class="form-control form-control-sm" name="hasta" id="f-hasta" value="{{ filtros.hasta }}"></div>
+    <div class="col-12 col-sm-6 col-lg"><label class="form-label small" for="f-ticket">Ticket</label>
+      <input type="search" class="form-control form-control-sm" name="ticket" id="f-ticket" value="{{ filtros.ticket }}"></div>
+    <div class="col-12 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary">Filtrar</button>
+      {% if hay_filtros %}<a class="btn btn-sm btn-outline-secondary" href="?{% if vista %}vista={{ vista }}{% endif %}">Limpiar</a>{% endif %}
+    </div>
+  </div>
+</form>
+
+<div id="historial-caja">
+<div class="card border-0 shadow-sm mb-3" id="historial">
+  <div class="gold-accent-line"></div>
+  {% if firma_pendiente %}
+  <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom">
+    <span class="badge text-bg-primary fs-6 fw-semibold">Pendientes de mi firma ({{ pendientes_mios }})</span>
+    <a class="btn btn-sm btn-outline-secondary filtro-firma" href="?{{ consulta_sin_firma }}"><i class="bi bi-x-lg" aria-hidden="true"></i> Quitar filtro de firma</a>
+  </div>
+  {% elif pendientes_mios %}
+  <div class="px-3 py-2 border-bottom">
+    <a class="btn btn-sm btn-outline-primary filtro-firma" href="?{{ consulta_firma }}"><i class="bi bi-pen" aria-hidden="true"></i> Pendientes de mi firma ({{ pendientes_mios }})</a>
+  </div>
+  {% endif %}
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 tabla-informes tabla-correctivos">
+      <thead>
+        <tr>
+          <th class="c-sel">
+            <label class="casilla">
+              <input type="checkbox" class="form-check-input" id="sel-todos" aria-label="Seleccionar todos los de la lista">
+              <span class="casilla-texto">Seleccionar todos los de la lista</span>
+            </label>
+          </th>
+          <th>Ticket</th><th>Punto de venta / zona</th><th>Equipo</th><th>Técnico</th><th>Fecha</th><th>Estado o carpeta</th><th>Firmas</th><th class="text-end">Informe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i in filas %}
+        <tr class="fila-informe">
+          <td class="c-sel">
+            <label class="casilla">
+              <input type="checkbox" class="form-check-input sel-informe" value="correctivo:{{ i.pk }}"
+                     data-firmable="{{ i.puedo_firmar|yesno:'1,0' }}" aria-label="Seleccionar informe {{ i.descripcion }}">
+            </label>
+          </td>
+          <td class="c-ticket"><a class="fw-semibold" href="{% url 'correctivos:detalle' i.pk %}">{{ i.ticket }}</a></td>
+          <td class="c-tienda">{{ i.tienda.nombre }}<br><small class="text-muted">{{ i.tienda.zona.nombre|default:"Sin zona" }}</small></td>
+          <td class="c-equipo">{{ i.equipo|default:"—" }}</td>
+          <td class="c-tecnico">{{ i.tecnico.nombre_visible }}</td>
+          <td class="c-fecha">{{ i.fecha_inicio|date:"d/m/Y"|default:"—" }}</td>
+          <td class="c-estado">{% include "correctivos/_estado.html" with informe=i %}</td>
+          <td class="c-firmas">{% if i.firmas_estado %}{% include "firmas/_marcas.html" with marcas=i.firmas_estado %}{% else %}<span class="text-muted small">—</span>{% endif %}</td>
+          <td class="c-informe text-end">
+            <a href="{{ i.url_pdf }}" class="btn btn-outline-danger btn-informe" target="_blank" rel="noopener"
+               data-informe="{{ i.url_pdf }}" data-titulo="{{ i.descripcion }}" data-valor="correctivo:{{ i.pk }}"
+               data-firmable="{{ i.puedo_firmar|yesno:'1,0' }}"{% if i.carpeta %} data-carpeta="{{ i.carpeta.label }}"{% endif %}
+               aria-label="Ver informe {{ i.descripcion }}" title="Ver informe {{ i.descripcion }}">
+              <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+            </a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-5">No hay informes aquí.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagina.has_other_pages %}
+  <nav class="d-flex justify-content-between align-items-center px-3 py-2 border-top" aria-label="Páginas">
+    {% if pagina.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ consulta_pagina }}&amp;page={{ pagina.previous_page_number }}">Anterior</a>{% else %}<span></span>{% endif %}
+    <span class="small text-muted">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ consulta_pagina }}&amp;page={{ pagina.next_page_number }}">Siguiente</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+
+{% include "firmas/_barra_seleccion.html" %}
+</div>
+
+{% url 'correctivos:lista' as inicio %}
+{% include "firmas/_modales_informe.html" with siguiente=inicio %}
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/informes.js' %}"></script>{% endblock %}

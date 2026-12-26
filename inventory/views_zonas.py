@@ -130,6 +130,8 @@ class ZonasView(GestionRequiredMixin, View):
             return self._coordinador(request)
         if accion == 'encargado':
             return self._encargado(request)
+        if accion == 'digito_ticket':
+            return self._digito(request)
         if accion in ('tiendas_previa', 'tiendas_guardar'):
             return self._tiendas(request, guardar=accion == 'tiendas_guardar')
         return redirect('inventory:zonas')
@@ -187,6 +189,18 @@ class ZonasView(GestionRequiredMixin, View):
                     detalle = ' También se le asignó la zona para que pueda ver sus informes.'
         nombre = f'encargado {encargado}' if encargado else 'sin encargado'
         messages.success(request, f'{zona.nombre}: {nombre}.{detalle}')
+        return redirect('inventory:zonas')
+
+    def _digito(self, request):
+        zona = _zona(request.POST.get('zona'))
+        digito = request.POST.get('digito', '').strip()
+        if digito and digito not in '123456789' or len(digito) > 1:
+            messages.error(request, 'El primer número del ticket es un número del 1 al 9.')
+        else:
+            zona.digito_ticket = digito
+            zona.save(update_fields=['digito_ticket'])
+            detalle = f'los tickets MC empiezan por {digito}' if digito else 'sin número de ticket'
+            messages.success(request, f'{zona.nombre}: {detalle}.')
         return redirect('inventory:zonas')
 
     def _tecnico(self, request):

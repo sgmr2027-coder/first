@@ -71,7 +71,7 @@ class Metodo(models.TextChoices):
     CONTRASENA = 'contrasena', 'Con su contraseña'
 
 
-REGISTROS = ('registro_rack', 'registro_planta', 'registro_aires', 'orden_servicio')
+REGISTROS = ('registro_rack', 'registro_planta', 'registro_aires', 'orden_servicio', 'correctivo')
 
 
 def _solo(campo):
@@ -87,6 +87,8 @@ class FirmaInforme(models.Model):
                                        on_delete=models.PROTECT, related_name='firmas')
     orden_servicio = models.ForeignKey('servicios.OrdenServicio', null=True, blank=True,
                                        on_delete=models.PROTECT, related_name='firmas')
+    correctivo = models.ForeignKey('correctivos.InformeCorrectivo', null=True, blank=True,
+                                   on_delete=models.PROTECT, related_name='firmas')
     papel = models.CharField(max_length=12, choices=Papel.choices)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='firmas_informes')
     nombre = models.CharField(max_length=200)
@@ -105,7 +107,7 @@ class FirmaInforme(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=(_solo('registro_rack') | _solo('registro_planta') | _solo('registro_aires')
-                           | _solo('orden_servicio')),
+                           | _solo('orden_servicio') | _solo('correctivo')),
                 name='firma_de_un_solo_registro'),
             *[models.UniqueConstraint(fields=[c, 'papel'], condition=Q(**{f'{c}__isnull': False}),
                                       name=f'firma_unica_{c}') for c in REGISTROS],

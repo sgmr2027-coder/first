@@ -127,11 +127,22 @@ class MomentoFoto(models.TextChoices):
     DESPUES = 'despues', 'Fotos después'
     ORDEN = 'orden', 'Orden de trabajo firmada y sellada'
     CERTIFICADO = 'certificado', 'Certificado de disposición'  # solo servicios
+    # Solo informes de correctivos.
+    DIAGNOSTICO = 'diagnostico', 'Diagnóstico inicial'
+    TRABAJO = 'trabajo', 'Trabajo realizado'
+    CONCLUSION = 'conclusion', 'Conclusión'
+
+
+REGISTROS_FOTO = ('registro_rack', 'registro_planta', 'registro_aires', 'orden_servicio', 'correctivo')
+
+
+def _solo(campo):
+    return models.Q(**{f'{c}__isnull': c != campo for c in REGISTROS_FOTO})
 
 
 class FotoIntervencion(models.Model):
     """
-    Foto adjunta a una intervención (de rack, de planta, visita de aires u orden de servicio).
+    Foto adjunta a una intervención (de rack, de planta, visita de aires, orden de servicio o correctivo).
     Se guarda en la base de datos: en producción el disco es efímero.
     """
     registro_rack = models.ForeignKey(
@@ -146,6 +157,9 @@ class FotoIntervencion(models.Model):
     orden_servicio = models.ForeignKey(
         'servicios.OrdenServicio', null=True, blank=True, on_delete=models.CASCADE, related_name='fotos'
     )
+    correctivo = models.ForeignKey(
+        'correctivos.InformeCorrectivo', null=True, blank=True, on_delete=models.CASCADE, related_name='fotos'
+    )
     momento = models.CharField(max_length=15, choices=MomentoFoto.choices)
     imagen = models.BinaryField()  # JPEG ya reducido y sin EXIF
     ancho = models.PositiveIntegerField()
@@ -159,16 +173,8 @@ class FotoIntervencion(models.Model):
         ordering = ['creada', 'pk']
         constraints = [
             models.CheckConstraint(
-                condition=(
-                    models.Q(registro_rack__isnull=False, registro_planta__isnull=True,
-                             registro_aires__isnull=True, orden_servicio__isnull=True)
-                    | models.Q(registro_rack__isnull=True, registro_planta__isnull=False,
-                               registro_aires__isnull=True, orden_servicio__isnull=True)
-                    | models.Q(registro_rack__isnull=True, registro_planta__isnull=True,
-                               registro_aires__isnull=False, orden_servicio__isnull=True)
-                    | models.Q(registro_rack__isnull=True, registro_planta__isnull=True,
-                               registro_aires__isnull=True, orden_servicio__isnull=False)
-                ),
+                condition=(_solo('registro_rack') | _solo('registro_planta') | _solo('registro_aires')
+                           | _solo('orden_servicio') | _solo('correctivo')),
                 name='foto_de_un_solo_registro',
             ),
         ]
@@ -178,6 +184,8 @@ class FotoIntervencion(models.Model):
 
     @property
     def registro(self):
+        if self.correctivo_id:
+            return self.correctivo
         if self.orden_servicio_id:
             return self.orden_servicio
         if self.registro_aires_id:

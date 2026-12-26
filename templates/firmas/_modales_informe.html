@@ -1,0 +1,50 @@
+<div class="modal fade" id="modal-informe" tabindex="-1" aria-labelledby="modal-informe-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold" id="modal-informe-titulo">Informe</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body" id="visor-cuerpo">
+        <div class="text-center py-5" id="visor-cargando" role="status">
+          <div class="spinner-border text-danger" aria-hidden="true"></div>
+          <p class="mt-2 mb-0">Cargando informe…</p>
+        </div>
+        <div class="text-center py-5" id="visor-error" role="alert" hidden>
+          <p>No se pudo cargar el informe.</p>
+          <a class="btn btn-outline-danger" id="visor-abrir" href="#" target="_blank" rel="noopener">Abrir el informe</a>
+          <button type="button" class="btn btn-outline-secondary" id="visor-reintentar">Reintentar</button>
+        </div>
+        <div id="visor-paginas"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="visor-firmar" hidden><i class="bi bi-pen" aria-hidden="true"></i> Firmar</button>
+        <a class="btn btn-danger" id="visor-descargar" href="#"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modal-firmar" tabindex="-1" aria-labelledby="modal-firmar-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{% url 'firmas:firmar' %}" id="form-firmar">
+      {% csrf_token %}
+      <input type="hidden" name="next" id="firmar-next" value="{{ siguiente }}#historial">
+      <div id="firmar-ocultos"></div>
+      <div class="modal-header">
+        <h2 class="modal-title h6 fw-bold" id="modal-firmar-titulo">Firmar informes</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fw-semibold">Vas a firmar <span id="firmar-cuantos"></span> como {{ user.nombre_visible }}.</p>
+        <p>Declaro que revisé estos informes y los apruebo.</p>
+        <label for="firmar-clave" class="form-label">Contraseña</label>
+        <input type="password" class="form-control" name="password" id="firmar-clave" autocomplete="current-password" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="firmar-enviar">Firmar</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,6 @@
+<div class="{{ col|default:'col-12' }}">
+  <label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+  {{ campo }}
+  {% if campo.errors %}<div class="invalid-feedback d-block">{{ campo.errors.0 }}</div>{% endif %}
+  {% if ayuda %}<div class="form-text">{{ ayuda }}</div>{% endif %}
+</div>

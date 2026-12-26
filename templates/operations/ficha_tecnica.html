@@ -34,15 +34,20 @@
       <i class="bi {% if preventivo.orden %}bi-calendar-check{% else %}bi-info-circle{% endif %} me-1"></i>{{ preventivo.mensaje }}
     </div>
     {% endif %}
-    <p class="mb-2">Selecciona el tipo de actividad (se inicia el cronómetro):</p>
+    <p class="mb-2">Selecciona el tipo de actividad (el preventivo y la emergencia inician el cronómetro):</p>
     <form method="post" action="{% url 'operations:iniciar' rack_id=rack.pk %}">
       {% csrf_token %}
       <div class="d-grid gap-2">
         {% for value, label in tipos %}
+          {% if value == 'correctivo' %}
+          {# El correctivo se registra como informe con ticket MC (no inicia cronómetro aquí). #}
+          <a href="{% url 'correctivos:nuevo' %}?rack={{ rack.pk }}" class="btn btn-primary btn-tipo">{{ label }}</a>
+          {% else %}
           <button type="submit" name="tipo_actividad" value="{{ value }}" class="btn btn-primary btn-tipo"
             {% if value == 'preventivo' and not preventivo.permitido %}disabled title="No hay preventivo programado"{% endif %}>
             {{ label }}{% if value == 'preventivo' and preventivo.orden %} · {{ preventivo.orden.ticket }}{% endif %}
           </button>
+          {% endif %}
         {% endfor %}
       </div>
     </form>

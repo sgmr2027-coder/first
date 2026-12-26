@@ -1,0 +1,16 @@
+<div class="col-12">
+  <label class="form-label fw-semibold" for="{{ form.tienda.id_for_label }}">{{ form.tienda.label }}</label>
+  <input type="search" class="form-control mb-2" id="buscar-tienda" placeholder="Buscar por nombre o código" aria-label="Buscar punto de venta" autocomplete="off" hidden>
+  {{ form.tienda }}
+  {% if form.tienda.errors %}<div class="invalid-feedback d-block">{{ form.tienda.errors.0 }}</div>{% endif %}
+</div>
+<div class="col-12">{% include "correctivos/_tienda.html" %}</div>
+<div class="col-12 col-md-6">
+  <label class="form-label fw-semibold" for="{{ form.ticket.id_for_label }}">{{ form.ticket.label }}</label>
+  <div class="input-group">
+    <span class="input-group-text">MC</span>
+    {{ form.ticket }}
+  </div>
+  {% if form.ticket.errors %}<div class="invalid-feedback d-block">{{ form.ticket.errors.0 }}</div>{% endif %}
+  <div class="form-text" id="ayuda-digito">{% if datos.digito %}En esta zona el número empieza por {{ datos.digito }}.{% endif %}</div>
+</div>

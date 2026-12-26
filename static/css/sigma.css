@@ -377,3 +377,63 @@ h6, .h6 { font-weight: 640; }
 .fotos-seccion { scroll-margin-block: 6rem; }
 .fotos-mensaje, .fotos-aviso { color: var(--rojo); font-size: .9rem; font-weight: 560; margin: 0 0 .5rem; }
 .fotos-aviso { margin: .75rem 0 0; }
+
+/* ── Informes: selección, firmas y vista previa ── */
+#historial { scroll-margin-top: 130px; }  /* que el encabezado fijo no tape el aviso */
+.btn-informe { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+.casilla { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 40px; min-height: 40px; margin: 0; cursor: pointer; }
+.casilla .form-check-input { width: 1.35rem; height: 1.35rem; margin: 0; cursor: pointer; }
+.casilla-texto { display: none; }
+.tabla-informes .c-sel { padding-left: 8px; padding-right: 0; width: 48px; }
+.firmas-marcas { display: inline-flex; gap: .4rem; white-space: nowrap; }
+.firma-marca { display: inline-flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--muted); line-height: 1.2; }
+.firma-marca .bi { font-size: 15px; }
+.firma-marca.ok { color: var(--verde); }
+.filtro-firma { min-height: 40px; display: inline-flex; align-items: center; gap: .35rem; }
+
+.barra-seleccion { position: sticky; bottom: 0; z-index: 1025; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 -4px 16px rgba(0, 0, 0, .12); padding: .6rem .9rem; margin: -.5rem 0 1.25rem; }
+.barra-seleccion .btn { min-height: 40px; }
+
+#visor-cuerpo { background: #EEF2F8; min-height: 50vh; }
+.visor-pagina { background: #fff; margin: 0 auto .75rem; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
+.visor-pagina canvas { display: block; width: 100%; height: auto; }
+
+@media (max-width: 991.98px) {
+  .barra-seleccion { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; border-radius: 0; padding-bottom: calc(.6rem + env(safe-area-inset-bottom)); }
+  .con-tabbar .barra-seleccion { bottom: calc(57px + env(safe-area-inset-bottom)); padding-bottom: .6rem; }
+  body.con-seleccion #historial-caja { padding-bottom: 9rem; }
+}
+
+/* En celular cada visita es una ficha: nada se sale por el lado. */
+@media (max-width: 767.98px) {
+  .tabla-informes, .tabla-informes tbody, .tabla-informes thead, .tabla-informes thead tr, .tabla-informes tbody td { display: block; }
+  .tabla-informes thead th { display: none; }
+  .tabla-informes thead th.c-sel { display: block; width: auto; white-space: normal; }
+  .casilla-texto { display: inline; }
+  .tabla-informes tbody tr.fila-informe {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: .5rem; padding: .6rem .5rem;
+    grid-template-areas: "sel inicio informe" "sel resp informe" "sel tipo informe" "sel equipo informe" "sel actividad informe" "sel firmas firmas";
+    border-bottom: 1px solid #EEF2F8;
+  }
+  html .tabla-informes tbody tr.fila-informe td { padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .tabla-informes .fila-informe .c-sel { grid-area: sel; }
+  .tabla-informes .c-inicio { grid-area: inicio; }
+  .tabla-informes .c-resp { grid-area: resp; }
+  .tabla-informes .c-tipo { grid-area: tipo; }
+  .tabla-informes .c-equipo { grid-area: equipo; }
+  .tabla-informes .c-actividad { grid-area: actividad; }
+  .tabla-informes .c-firmas { grid-area: firmas; }
+  .tabla-informes .c-informe { grid-area: informe; align-self: center; }
+}
+
+/* Correctivos: la misma tabla, con sus columnas. */
+@media (max-width: 767.98px) {
+  .tabla-informes.tabla-correctivos tbody tr.fila-informe {
+    grid-template-areas: "sel ticket informe" "sel tienda informe" "sel equipo informe" "sel tecnico informe" "sel fecha informe" "sel estado informe" "sel firmas firmas";
+  }
+  .tabla-correctivos .c-ticket { grid-area: ticket; }
+  .tabla-correctivos .c-tienda { grid-area: tienda; }
+  .tabla-correctivos .c-tecnico { grid-area: tecnico; }
+  .tabla-correctivos .c-fecha { grid-area: fecha; }
+  .tabla-correctivos .c-estado { grid-area: estado; }
+}

@@ -12,6 +12,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from PIL import Image
 
+from correctivos.models import Estado as EstadoCorrectivo, InformeCorrectivo
 from inventory.models import RegistroPlanta, Zona
 from operations.models import RegistroActividad, VisitaAires
 from planning.models import EstadoOrden
@@ -30,6 +31,7 @@ TIPOS = {
     'planta': (RegistroPlanta, 'registro_planta'),
     'aires': (VisitaAires, 'registro_aires'),
     'servicio': (OrdenServicio, 'orden_servicio'),
+    'correctivo': (InformeCorrectivo, 'correctivo'),
 }
 
 
@@ -178,6 +180,11 @@ _CAMPOS = {
     'aires': ('hora_inicio', 'hora_fin', 'observaciones', 'tecnico_id', 'tienda_id'),
     'servicio': ('ticket', 'tipo', 'iniciada_en', 'completada_en', 'ejecutado_por', 'ejecutado_usuario_id',
                  'observaciones', 'datos', 'tienda_id'),
+    # Lo que escribe el técnico. La clasificación (USE y SGEn) y la aprobación llegan después de
+    # su firma: si entraran en la huella, aprobar lo marcaría como alterado.
+    'correctivo': ('ticket', 'tienda_id', 'tecnico_id', 'equipo', 'fecha_inicio', 'fecha_fin', 'tipo_servicio',
+                   'descripcion', 'diagnostico', 'trabajo', 'conclusiones', 'uso_materiales', 'materiales', 'paro',
+                   'paro_desde', 'paro_hasta', 'producto_perdido', 'producto_detalle', 'enviado_en'),
 }
 
 
@@ -310,6 +317,8 @@ def firmar(registro, usuario, metodo):
         papel = papel_de(usuario, bloqueado)
         if not papel:
             raise ValidationError('No te corresponde firmarlo.')
+        if isinstance(bloqueado, InformeCorrectivo) and papel != Papel.EJECUTA and not bloqueado.aprobado:
+            raise ValidationError('Primero lo aprueba el coordinador.')
         firmadas = FirmaInforme.objects.filter(**{campo: bloqueado}, papel=papel)
         existente = firmadas.first()
         if existente:
@@ -400,6 +409,7 @@ _DATOS_FILA = {
     'planta': ('cerrado', 'hora_fin', 'tecnico_id', 'planta__tienda__zona_id'),
     'aires': ('cerrado', 'hora_fin', 'tecnico_id', 'tienda__zona_id'),
     'servicio': ('estado', 'fecha_realizada', 'completada_en', 'ejecutado_usuario_id', 'tienda__zona_id', 'empresa_id'),
+    'correctivo': ('estado', 'enviado_en', 'tecnico_id', 'tienda__zona_id'),
 }
 
 
@@ -445,13 +455,17 @@ def marcar_firmas(filas, usuario):
             if d['estado'] != EstadoOrden.COMPLETADA or d['fecha_realizada']:
                 continue
             ejecutor_id = d['ejecutado_usuario_id']
+        elif fila.tipo_informe == 'correctivo':
+            if d['estado'] in (EstadoCorrectivo.BORRADOR, EstadoCorrectivo.DEVUELTO):
+                continue
+            ejecutor_id = d['tecnico_id']
         else:
             if not d['cerrado']:
                 continue
             ejecutor_id = d['tecnico_id']
         zona_id = next(v for k, v in d.items() if k.endswith('zona_id'))
         hechas = firmas.get((fila.tipo_informe, fila.pk), {})
-        fin = d['completada_en'] if fila.tipo_informe == 'servicio' else d['hora_fin']
+        fin = d[{'servicio': 'completada_en', 'correctivo': 'enviado_en'}.get(fila.tipo_informe, 'hora_fin')]
         pide_firma = bool(fin and fin >= desde)
         ejecutor = ejecutores.get(ejecutor_id)
         encargado = coordinador(zona_id)
@@ -470,6 +484,10 @@ def marcar_firmas(filas, usuario):
                 'firmada': bool(f), 'fecha': f['firmada_en'] if f else None})
         papel = _papel(usuario, ejecutor_id, zona_id, lambda: encargado)
         fila.puedo_firmar = pide_firma and bool(papel) and papel not in hechas
+        if fila.tipo_informe == 'correctivo':
+            # El coordinador firma al aprobar (en el detalle) y el jefe, solo lo aprobado.
+            fila.puedo_firmar = fila.puedo_firmar and (
+                papel == Papel.EJECUTA or (papel == Papel.JEFE and d['estado'] == EstadoCorrectivo.APROBADO))
     return filas
 
 
@@ -500,3 +518,16 @@ def pendientes_de(usuario):
             qs = qs.none()
         resultado[clave] = qs
     return resultado
+
+
+def correctivos_pendientes_de(usuario):
+    """Correctivos sin la firma que `usuario` puede poner fuera del detalle: el técnico, los que
+    envió; el jefe, los aprobados. El coordinador firma al aprobar. No entran en `pendientes_de`
+    porque Reportes no lista correctivos."""
+    qs = InformeCorrectivo.objects.filter(enviado_en__gte=_desde())
+    if usuario.rol == Rol.JEFE:
+        return qs.filter(estado=EstadoCorrectivo.APROBADO).exclude(firmas__papel=Papel.JEFE)
+    if usuario.rol == Rol.TECNICO:
+        return (qs.filter(tecnico=usuario, estado__in=(EstadoCorrectivo.EN_REVISION, EstadoCorrectivo.APROBADO))
+                .exclude(firmas__papel=Papel.EJECUTA))
+    return qs.none()

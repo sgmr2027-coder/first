@@ -55,6 +55,8 @@ class Base(TestCase):
 
         hoy = timezone.localdate()
         cls.manana = hoy + timedelta(days=1)
+        while cls.manana.weekday() >= 5:  # la programación masiva solo usa días hábiles
+            cls.manana += timedelta(days=1)
         cls.plan_a, cls.oa = cls.plan_de(cls.ra, cls.tec_a, cls.coord)
         cls.plan_b, cls.ob = cls.plan_de(cls.rb, cls.tec_b, cls.coord_b)
         cls.plan_pb, cls.opb = cls.plan_de(cls.pb, cls.tec_b, cls.coord_b)

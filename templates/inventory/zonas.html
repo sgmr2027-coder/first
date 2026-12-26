@@ -82,6 +82,15 @@
               <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
             </form>
             {% endif %}
+            <div class="mt-2"><span class="text-muted">Primer número del ticket MC:</span>
+              {% if z.digito_ticket %}<strong>{{ z.digito_ticket }}</strong>{% else %}<span class="text-warning-emphasis">sin definir</span>{% endif %}</div>
+            {% if es_admin %}
+            <form method="post" class="d-flex gap-2 mt-1">
+              {% csrf_token %}<input type="hidden" name="accion" value="digito_ticket"><input type="hidden" name="zona" value="{{ z.pk }}">
+              <input class="form-control form-control-sm" name="digito" value="{{ z.digito_ticket }}" maxlength="1" inputmode="numeric" pattern="[1-9]" aria-label="Primer número del ticket MC de {{ z.nombre }}">
+              <button class="btn text-nowrap flex-shrink-0 btn-sm btn-outline-primary">Guardar</button>
+            </form>
+            {% endif %}
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
               <span><i class="bi bi-thermometer-snow me-1"></i>Aires acondicionados:
                 <strong>{% if z.aires_activo %}activos{% else %}inactivos{% endif %}</strong></span>

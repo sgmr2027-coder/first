@@ -549,54 +549,6 @@
   .cov-card .cov-pct { font-weight: 640; }
   .tipo-pill { text-transform: none; }
   .dash-titulo { font-stretch: 118%; font-weight: 660; font-size: clamp(1.35rem, 1.1rem + .8vw, 1.7rem); margin: 0; color: var(--ink); }
-
-  /* ── Informes: selección, firmas y vista previa ── */
-  #historial { scroll-margin-top: 130px; }  /* que el encabezado fijo no tape el aviso */
-  .btn-informe { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
-  .casilla { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 40px; min-height: 40px; margin: 0; cursor: pointer; }
-  .casilla .form-check-input { width: 1.35rem; height: 1.35rem; margin: 0; cursor: pointer; }
-  .casilla-texto { display: none; }
-  .tabla-informes .c-sel { padding-left: 8px; padding-right: 0; width: 48px; }
-  .firmas-marcas { display: inline-flex; gap: .4rem; white-space: nowrap; }
-  .firma-marca { display: inline-flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--gray-500); line-height: 1.2; }
-  .firma-marca .bi { font-size: 15px; }
-  .firma-marca.ok { color: var(--verde); }
-  .filtro-firma { min-height: 40px; display: inline-flex; align-items: center; gap: .35rem; }
-
-  .barra-seleccion { position: sticky; bottom: 0; z-index: 1025; background: var(--white); border: 1px solid var(--gray-200); border-radius: 12px; box-shadow: 0 -4px 16px rgba(0, 0, 0, .12); padding: .6rem .9rem; margin: -.5rem 0 1.25rem; }
-  .barra-seleccion .btn { min-height: 40px; }
-
-  #visor-cuerpo { background: var(--gray-100); min-height: 50vh; }
-  .visor-pagina { background: #fff; margin: 0 auto .75rem; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
-  .visor-pagina canvas { display: block; width: 100%; height: auto; }
-
-  @media (max-width: 991.98px) {
-    .barra-seleccion { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; border-radius: 0; padding-bottom: calc(.6rem + env(safe-area-inset-bottom)); }
-    .con-tabbar .barra-seleccion { bottom: calc(57px + env(safe-area-inset-bottom)); padding-bottom: .6rem; }
-    body.con-seleccion #historial-caja { padding-bottom: 9rem; }
-  }
-
-  /* En celular cada visita es una ficha: nada se sale por el lado. */
-  @media (max-width: 767.98px) {
-    .tabla-informes, .tabla-informes tbody, .tabla-informes thead, .tabla-informes thead tr, .tabla-informes tbody td { display: block; }
-    .tabla-informes thead th { display: none; }
-    .tabla-informes thead th.c-sel { display: block; width: auto; white-space: normal; }
-    .casilla-texto { display: inline; }
-    .tabla-informes tbody tr.fila-informe {
-      display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: .5rem; padding: .6rem .5rem;
-      grid-template-areas: "sel inicio informe" "sel resp informe" "sel tipo informe" "sel equipo informe" "sel actividad informe" "sel firmas firmas";
-      border-bottom: 1px solid var(--gray-100);
-    }
-    .tabla-informes tbody tr.fila-informe td { padding: 2px 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
-    .tabla-informes .fila-informe .c-sel { grid-area: sel; }
-    .tabla-informes .c-inicio { grid-area: inicio; }
-    .tabla-informes .c-resp { grid-area: resp; }
-    .tabla-informes .c-tipo { grid-area: tipo; }
-    .tabla-informes .c-equipo { grid-area: equipo; }
-    .tabla-informes .c-actividad { grid-area: actividad; }
-    .tabla-informes .c-firmas { grid-area: firmas; }
-    .tabla-informes .c-informe { grid-area: informe; align-self: center; }
-  }
 </style>
 {% endblock %}
 
@@ -1085,15 +1037,7 @@
           </td>
           <td class="c-firmas">
             {% if r.url_pdf and r.firmas_estado %}
-            <span class="firmas-marcas">
-              {% for m in r.firmas_estado %}
-              <span class="firma-marca {% if m.firmada %}ok{% endif %}" title="{{ m.etiqueta }}: {% if m.firmada %}{{ m.nombre }} firmó el {{ m.fecha|date:'d/m/Y' }}{% else %}pendiente{% endif %}">
-                <i class="bi {% if m.firmada %}bi-check-circle-fill{% else %}bi-circle{% endif %}" aria-hidden="true"></i>
-                <span aria-hidden="true">{% if m.papel == 'coordinador' %}Coord{% elif m.papel == 'jefe' %}Jefe{% elif m.etiqueta == 'Contratista' %}Contr{% else %}Téc{% endif %}</span>
-                <span class="visually-hidden">{{ m.etiqueta }}: {% if m.firmada %}{{ m.nombre }} firmó el {{ m.fecha|date:'d/m/Y' }}{% else %}pendiente{% endif %}.</span>
-              </span>
-              {% endfor %}
-            </span>
+            {% include "firmas/_marcas.html" with marcas=r.firmas_estado %}
             {% else %}<span class="text-muted small">—</span>{% endif %}
           </td>
           <td class="c-informe text-end">
@@ -1129,68 +1073,11 @@
   {% if hay_mas %}<p class="text-muted small px-3 py-2 mb-0 border-top">Se muestran los 100 más recientes; usa los filtros para ver otros.</p>{% endif %}
 </div>
 
-<div class="barra-seleccion" id="barra-seleccion" role="region" aria-label="Informes seleccionados" hidden>
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <strong id="sel-conteo" class="me-auto"></strong>
-    <button type="button" class="btn btn-danger" id="sel-descargar"><i class="bi bi-download" aria-hidden="true"></i> Descargar</button>
-    <button type="button" class="btn btn-primary" id="sel-firmar"><i class="bi bi-pen" aria-hidden="true"></i> Firmar</button>
-    <button type="button" class="btn btn-outline-secondary" id="sel-cancelar" hidden>Cancelar descarga</button>
-    <button type="button" class="btn btn-link" id="sel-quitar">Quitar selección</button>
-  </div>
-  <div class="small" id="sel-aviso" role="status" aria-live="polite"></div>
-</div>
+{% include "firmas/_barra_seleccion.html" %}
 </div>
 
-<div class="modal fade" id="modal-informe" tabindex="-1" aria-labelledby="modal-informe-titulo" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h2 class="modal-title h6 fw-bold" id="modal-informe-titulo">Informe</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-      </div>
-      <div class="modal-body" id="visor-cuerpo">
-        <div class="text-center py-5" id="visor-cargando" role="status">
-          <div class="spinner-border text-danger" aria-hidden="true"></div>
-          <p class="mt-2 mb-0">Cargando informe…</p>
-        </div>
-        <div class="text-center py-5" id="visor-error" role="alert" hidden>
-          <p>No se pudo cargar el informe.</p>
-          <a class="btn btn-outline-danger" id="visor-abrir" href="#" target="_blank" rel="noopener">Abrir el informe</a>
-          <button type="button" class="btn btn-outline-secondary" id="visor-reintentar">Reintentar</button>
-        </div>
-        <div id="visor-paginas"></div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="visor-firmar" hidden><i class="bi bi-pen" aria-hidden="true"></i> Firmar</button>
-        <a class="btn btn-danger" id="visor-descargar" href="#"><i class="bi bi-download" aria-hidden="true"></i> Descargar</a>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="modal fade" id="modal-firmar" tabindex="-1" aria-labelledby="modal-firmar-titulo" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content" method="post" action="{% url 'firmas:firmar' %}" id="form-firmar">
-      {% csrf_token %}
-      <input type="hidden" name="next" id="firmar-next" value="{% url 'analytics:dashboard' %}#historial">
-      <div id="firmar-ocultos"></div>
-      <div class="modal-header">
-        <h2 class="modal-title h6 fw-bold" id="modal-firmar-titulo">Firmar informes</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-      </div>
-      <div class="modal-body">
-        <p class="fw-semibold">Vas a firmar <span id="firmar-cuantos"></span> como {{ user.nombre_visible }}.</p>
-        <p>Declaro que revisé estos informes y los apruebo.</p>
-        <label for="firmar-clave" class="form-label">Contraseña</label>
-        <input type="password" class="form-control" name="password" id="firmar-clave" autocomplete="current-password" required>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button type="submit" class="btn btn-primary" id="firmar-enviar">Firmar</button>
-      </div>
-    </form>
-  </div>
-</div>
+{% url 'analytics:dashboard' as inicio %}
+{% include "firmas/_modales_informe.html" with siguiente=inicio %}
 
 <script>
   // Al cambiar un filtro, los selectores de tienda y responsable se ajustan sin recargar.

@@ -6,11 +6,15 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from PIL import Image, ImageOps
 
+from correctivos.models import InformeCorrectivo
 from servicios.models import OrdenServicio
 
 from .models import FotoIntervencion, MomentoFoto, RegistroActividad, VisitaAires
 
-MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2, MomentoFoto.CERTIFICADO: 2}
+MAXIMOS = {MomentoFoto.ANTES: 4, MomentoFoto.DESPUES: 4, MomentoFoto.ORDEN: 2, MomentoFoto.CERTIFICADO: 2,
+           MomentoFoto.DIAGNOSTICO: 2, MomentoFoto.TRABAJO: 2, MomentoFoto.CONCLUSION: 2}
+# Las secciones de un informe de correctivo: solo existen ahí y son todas obligatorias.
+DE_CORRECTIVO = (MomentoFoto.DIAGNOSTICO, MomentoFoto.TRABAJO, MomentoFoto.CONCLUSION)
 # Obligatorias para cerrar cualquier informe (el certificado de disposición es opcional).
 OBLIGATORIAS = (MomentoFoto.ANTES, MomentoFoto.DESPUES, MomentoFoto.ORDEN)
 FALTAN_FOTOS = 'Falta al menos una foto en: {}.'
@@ -31,8 +35,16 @@ CAJAS_PDF = {
 
 
 def momentos_de(registro):
-    """El certificado de disposición solo existe en las órdenes de servicio."""
-    return [m for m in MomentoFoto if m != MomentoFoto.CERTIFICADO or isinstance(registro, OrdenServicio)]
+    """Los correctivos tienen sus propias secciones; el certificado de disposición solo existe en
+    las órdenes de servicio."""
+    if isinstance(registro, InformeCorrectivo):
+        return list(DE_CORRECTIVO)
+    return [m for m in MomentoFoto
+            if m not in DE_CORRECTIVO and (m != MomentoFoto.CERTIFICADO or isinstance(registro, OrdenServicio))]
+
+
+def obligatorias_de(registro):
+    return DE_CORRECTIVO if isinstance(registro, InformeCorrectivo) else OBLIGATORIAS
 
 
 def procesar_imagen(archivo, momento):
@@ -77,6 +89,8 @@ def _bloqueo(modelo, pk):
 
 
 def _campo(registro):
+    if isinstance(registro, InformeCorrectivo):
+        return 'correctivo'
     if isinstance(registro, OrdenServicio):
         return 'orden_servicio'
     if isinstance(registro, VisitaAires):
@@ -120,7 +134,7 @@ def secciones(registro, *momentos):
         por_momento.setdefault(foto.momento, []).append(foto)
     return [
         {'valor': m.value, 'etiqueta': m.label, 'maximo': MAXIMOS[m], 'fotos': por_momento.get(m.value, []),
-         'obligatoria': m in OBLIGATORIAS}
+         'obligatoria': m in obligatorias_de(registro)}
         for m in momentos_de(registro)
         if not momentos or m in momentos
     ]
@@ -129,7 +143,7 @@ def secciones(registro, *momentos):
 def faltantes(registro):
     """Etiquetas de las secciones obligatorias que aún no tienen fotos, en orden."""
     cargadas = set(registro.fotos.values_list('momento', flat=True))
-    return [m.label for m in OBLIGATORIAS if m not in cargadas]
+    return [m.label for m in obligatorias_de(registro) if m not in cargadas]
 
 
 def aviso_faltantes(registro):

@@ -60,6 +60,7 @@ python manage.py runserver
 | `operations` | Cronómetro, check-in/check-out, bitácora        |
 | `analytics`  | Reportes y MTTR                                 |
 | `planning`   | Programación de preventivos (planes, calendario, agenda) |
+| `correctivos` | Informes técnicos de correctivos (ticket MC, aprobación y carpetas) |
 
 ## Programación de preventivos
 
@@ -145,6 +146,14 @@ Por ahora es un piloto: solo lo ven el **Coordinador transversal** y el **Jefe**
 - Se puede registrar hasta 3 días atrás. Después de enviar no se edita: el aprobador aprueba (puede ajustar el valor con motivo), **devuelve con un comentario** para que se corrija y reenvíe, o rechaza (final).
 - Cada registro tiene su línea de tiempo; el técnico no la ve.
 - El rol **Planeación** solo entra a Transportes (consulta). El consolidado con Excel y PDF es la fase 2.
+
+## Correctivos
+
+El técnico llena en **Correctivos** (o desde la ficha del equipo) el informe técnico con su ticket `MC` y 6 números;
+el primero es el de la zona del punto de venta (se define en *Equipos → Zonas*). Al finalizar lo firma y queda
+en revisión: el coordinador encargado lo devuelve con un motivo, o lo aprueba respondiendo si el equipo es USE y si
+afecta el SGEn. Según eso queda en la carpeta **USE**, **SGEn** o **General**. El jefe firma después, y se descargan
+uno por uno o en un ZIP con esas carpetas. Requisitos en `docs/prd-correctivos.md`.
 
 ## Pruebas
 
