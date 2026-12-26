@@ -18,7 +18,8 @@ from inventory import normalizacion as norm
 from inventory.forms import _describir, _duplicado, buscar_por_qr, leer_compresores
 from inventory.models import Marca, RegistroPlanta, Tienda, TipoEquipoMarca
 from operations.models import RegistroActividad, VisitaAires
-from planning.models import EstadoOrden
+from planning import services as programacion
+from planning.models import EstadoOrden, TipoEvento
 from servicios.models import OrdenServicio
 from users.zonas import zona_visible
 
@@ -384,6 +385,22 @@ def _trabajo_abierto(tipo, equipo):
     return errores
 
 
+def _dar_de_baja(tipo, equipo, usuario):
+    """Deja inactivo el equipo que «no está»: pausa sus planes y cancela sus preventivos sin iniciar.
+    Su historial se conserva."""
+    equipo.activo = False
+    equipo.save(update_fields=['activo'])
+    if tipo not in (Tipo.RACK, Tipo.UNIDAD, Tipo.PLANTA, Tipo.AIRE):
+        return
+    motivo = 'El equipo no está en la tienda, según la verificación del inventario.'
+    for plan in equipo.planes.filter(activo=True):
+        plan.activo = False
+        plan.save(update_fields=['activo'])
+        programacion.registrar_evento(TipoEvento.PLAN_MODIFICADO, usuario, plan=plan, detalle=f'Plan pausado. {motivo}')
+    for orden in equipo.ordenes_preventivas.filter(estado=EstadoOrden.PROGRAMADA):
+        programacion.cancelar(orden, motivo, usuario)
+
+
 def _codigo_nuevo(v, usuario, post):
     codigo = norm.texto(post.get('codigo', v.codigo))
     if not norm.clave(codigo) or len(codigo) > 100:
@@ -454,7 +471,7 @@ def aprobar(pk, usuario, post):
         raise NoAprobado(['El técnico no ha dicho qué pasa con el equipo.'])
     equipo, actual, cambio, codigo = None, None, False, v.codigo
     if v.equipo_id:
-        equipo = datos_equipo.MODELOS[v.tipo].objects.select_for_update().filter(pk=v.equipo_id).first()
+        equipo = datos_equipo.MODELOS[v.tipo].objects.select_for_update().filter(pk=v.equipo_id).order_by('pk').first()
         if equipo is None:
             raise NoAprobado(['Este equipo ya no existe en el inventario.'])
         if not _visible(usuario, equipo.tienda_id):
@@ -471,8 +488,7 @@ def aprobar(pk, usuario, post):
         errores = _trabajo_abierto(v.tipo, equipo)
         if errores:
             raise NoAprobado(['No se puede dejar inactivo.', *errores])
-        equipo.activo = False
-        equipo.save(update_fields=['activo'])
+        _dar_de_baja(v.tipo, equipo, usuario)
     else:
         v.sin_placa = v.tipo != Tipo.TRAMPA and bool(post.get('sin_placa'))
         tienda = equipo.tienda if equipo else v.tienda

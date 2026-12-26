@@ -13,6 +13,7 @@ from inventory.models import (
 )
 from operations import services as campo
 from operations.models import RegistroActividad
+from planning.models import OrdenPreventiva, PlanMantenimiento
 from servicios.models import ItemServicio, OrdenServicio, TrampaGrasa
 from verificaciones import datos, services
 from verificaciones.models import Estado, FotoVerificacion, Verificacion
@@ -435,6 +436,21 @@ class PermisosGestionTest(Aprobacion):
                 self.assertContains(r, 'Cambió')
                 self.assertContains(r, 'id="form-equipo"')
                 self.assertEqual('Placa ilegible o sin placa: revisa' in r.content.decode(), equipo is self.planta)
+
+    def test_no_esta_pausa_planes_y_cancela_preventivos(self):
+        plan = PlanMantenimiento.objects.create(planta=self.planta, fecha_inicio=timezone.localdate())
+        orden = OrdenPreventiva.objects.create(plan=plan, planta=self.planta, tienda=self.planta.tienda,
+                                               fecha_programada=timezone.localdate() + timedelta(days=5),
+                                               fecha_original=timezone.localdate() + timedelta(days=5))
+        hecha = OrdenPreventiva.objects.create(planta=self.planta, tienda=self.planta.tienda, estado='completada',
+                                               fecha_programada=timezone.localdate() - timedelta(days=30),
+                                               fecha_original=timezone.localdate() - timedelta(days=30))
+        services.aprobar(self.enviar(self.planta, 'no_esta').pk, self.coord, {})
+        for fila in (plan, orden, hecha, self.planta):
+            fila.refresh_from_db()
+        self.assertEqual((plan.activo, orden.estado, hecha.estado, self.planta.activo),
+                         (False, 'cancelada', 'completada', False))
+        self.assertIn('no está en la tienda', orden.notas)
 
     def test_no_esta_y_fotos(self):
         v = self.empezar(self.rack)
