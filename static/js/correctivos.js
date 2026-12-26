@@ -18,6 +18,7 @@
   function marcarTicket(mensaje) {
     errorTicket.textContent = mensaje;
     ticket.classList.toggle('is-invalid', !!mensaje);
+    ayudaDigito.hidden = !!mensaje;  // el aviso ya lo dice
     ticket.setAttribute('aria-invalid', mensaje ? 'true' : 'false');
   }
 
@@ -26,7 +27,8 @@
     const numero = ticket.value.replace(/\s+/g, '').replace(/^MC/i, '');
     const mal = !!digito && !!numero && numero[0] !== digito;
     const zona = caja.querySelector('[data-dato="zona"]').textContent;
-    marcarTicket(mal ? 'Este ticket no corresponde a ' + zona + ': debe empezar por ' + digito + '.' : '');
+    marcarTicket(mal ? 'Error: este código no es de esta zona. Los tickets de ' + zona
+      + ' inician con el número ' + digito + '.' : '');
   }
 
   if (ticket && errorTicket) {

@@ -94,8 +94,8 @@ class TicketTest(Base):
         for texto in ('', '30001', 'MC3000012', 'OT300001', 'MC30000A'):
             with self.assertRaisesMessage(ValidationError, 'El ticket son 6 números después de MC.'):
                 services.validar_ticket(texto, self.tienda)
-        with self.assertRaisesMessage(ValidationError, 'MC100001 no corresponde a Magdalena: en esa zona el número '
-                                                       'empieza por 3.'):
+        with self.assertRaisesMessage(ValidationError, 'Error: este código no es de esta zona. Los tickets de '
+                                                      'Magdalena inician con el número 3.'):
             services.validar_ticket('100001', self.tienda)
 
     def test_sin_zona_o_sin_numero(self):
@@ -113,7 +113,7 @@ class TicketTest(Base):
 
     def test_cambiar_de_tienda_revalida_ticket_y_equipo(self):
         informe = self.borrador()
-        with self.assertRaisesMessage(ValidationError, 'no corresponde a Norte'):
+        with self.assertRaisesMessage(ValidationError, 'Los tickets de Norte inician con el número 1'):
             services.guardar(informe, {'tienda': self.tienda_norte, 'rack': None})
         with self.assertRaisesMessage(ValidationError, 'no es de este punto de venta'):
             services.guardar(informe, {'rack': self.rack_norte})
@@ -187,7 +187,7 @@ class VistasTecnicoTest(Base):
     def test_nuevo_con_ticket_de_otra_zona(self):
         self.entrar(self.tecnico)
         r = self.client.post(reverse('correctivos:nuevo'), {'tienda': self.tienda.pk, 'ticket': '100001'})
-        self.assertContains(r, 'no corresponde a Magdalena')
+        self.assertContains(r, 'Los tickets de Magdalena inician con el número 3')
         self.assertFalse(InformeCorrectivo.objects.exists())
 
     def test_datos_de_la_tienda(self):
@@ -231,7 +231,7 @@ class VistasTecnicoTest(Base):
                                ({'trabajo': '\n'.join('abcdefghij')}, 'Máximo 8 saltos'),
                                ({'mat_cantidad': ['dos', '']}, 'La cantidad es un número'),
                                ({'equipo': f'rack:{self.rack_norte.pk}'}, 'no es de este punto de venta'),
-                               ({'ticket': '100001'}, 'no corresponde a Magdalena')):
+                               ({'ticket': '100001'}, 'Los tickets de Magdalena inician con el número 3')):
             self.assertContains(self.enviar_form(informe, **cambios), texto)
         informe.refresh_from_db()
         self.assertEqual(informe.descripcion, '')

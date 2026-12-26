@@ -37,8 +37,8 @@ def validar_ticket(ticket, tienda, informe=None):
     if not zona.digito_ticket:
         raise ValidationError(f'La zona {zona.nombre} no tiene número de ticket. Pide que lo pongan en Zonas.')
     if numero[0] != zona.digito_ticket:
-        raise ValidationError(f'{ticket} no corresponde a {zona.nombre}: en esa zona el número empieza por '
-                              f'{zona.digito_ticket}.')
+        raise ValidationError('Error: este código no es de esta zona. '
+                              f'Los tickets de {zona.nombre} inician con el número {zona.digito_ticket}.')
     repetidos = InformeCorrectivo.objects.filter(ticket=ticket).select_related('tecnico')
     if informe is not None:
         repetidos = repetidos.exclude(pk=informe.pk)
