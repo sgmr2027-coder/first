@@ -6,7 +6,7 @@
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-12 col-md-9 col-lg-7 verificacion">
-    <h1 class="h4 fw-bold mb-1 text-break">{% if v.resultado == 'nuevo' %}Falta este equipo: {{ v.get_tipo_display }}{% else %}{{ v.get_tipo_display }} {{ v.codigo }}{% endif %}</h1>
+    <h1 class="h4 fw-bold mb-1 text-break">{% if v.resultado == 'nuevo' %}Equipo nuevo: {{ v.get_tipo_display }}{% else %}{{ v.get_tipo_display }} {{ v.codigo }}{% endif %}</h1>
     <p class="text-muted small">Código del equipo: <strong>{{ v.codigo }}</strong> · {{ v.tienda.nombre }}</p>
 
     {% if v.estado == 'devuelta' %}<div class="alert alert-warning small text-break" role="alert">Te la devolvieron{% if v.motivo %}: {{ v.motivo }}{% endif %}</div>{% endif %}

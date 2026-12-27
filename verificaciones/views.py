@@ -95,7 +95,7 @@ class TiendaView(TecnicoRequiredMixin, View):
 
 
 class NuevoView(TecnicoRequiredMixin, View):
-    """POST: «Falta este equipo»."""
+    """POST: «Agregar un equipo nuevo»."""
 
     def post(self, request, tienda_id):
         tienda = get_object_or_404(Tienda.objects.select_related('zona'), pk=tienda_id)

@@ -157,7 +157,7 @@ def tipos_nuevos(tienda):
 
 
 def proponer_nuevo(tecnico, tienda, tipo):
-    """«Falta este equipo». Si ya tiene una propuesta vacía igual, la retoma (doble toque)."""
+    """«Agregar un equipo nuevo». Si ya tiene una propuesta vacía igual, la retoma (doble toque)."""
     if tipo not in tipos_nuevos(tienda):
         raise NoDisponible('Ese tipo de equipo no se puede agregar en esta tienda.')
     vacia = Verificacion.objects.filter(
@@ -243,7 +243,7 @@ def guardar(pk, tecnico, post, enviar=False):
 
 @transaction.atomic
 def descartar(pk, tecnico):
-    """Borra un borrador que nunca se envió (p. ej. un «Falta este equipo» por error)."""
+    """Borra un borrador que nunca se envió (p. ej. un «Agregar un equipo nuevo» por error)."""
     v = _bloquear(pk, tecnico)
     if v.estado != Estado.BORRADOR or v.enviada_en:
         raise NoDisponible('Ya se envió una vez; no se puede descartar.')
